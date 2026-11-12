@@ -55,13 +55,10 @@
 }
 \newcommand{\Headword}[3]{%
   \global\Dictionary@afterlabelfalse
+  \global\Dictionary@inheadtrue
   \DictionaryEntry{%
     \HT{#1}{#2}\unskip\space\ignorespaces#3%
   }%
-}
-\newcommand{\Redirect}[3]{%
-  \hi
-  #1~:~\HL{#2}{#3}%
 }
 
 % Text arguments of structural macros take a plain /, set as \slash with any
@@ -181,6 +178,89 @@
 }
 \newcommand{\Dialect}[1]{,\space\textsc{#1}}
 
+% Variants and redirects. \Variant[labels]{word}{body} declares another form
+% of the headword inside its entry; the body holds only \Pronunciation and
+% \DialectForm and is empty when the form is pronounced like the headword.
+% Without a label, or with coll., it prints "or" ("or coll.") before the word.
+% In the head, before the first \Grammar, any other label gathers with the
+% variants right after it into one bracket: (dual men, trial pxen, pl. ayen).
+% Below the head the text around it names the form, so a labelled variant
+% prints only the word and its body. \Redirect[labels]{anchor}{display}{target}
+% is a line of its own: the display in bold, the labels, " : ", the \Ref
+% targets with commas between them, and the period. Labels come from the
+% closed list in scripts/validate_dictionary.py; perf and imperf are set in
+% small capitals, the others in italics.
+\newif\ifDictionary@inhead
+\newif\ifDictionary@invariants
+\ExplSyntaxOn
+\cs_new_protected:Npn \Dictionary@labels #1
+  {
+    \clist_map_inline:nn {#1}
+      {
+        \Dictionary@labelsep
+        \str_case:nnF {##1}
+          {
+            {perf} {\textsc{perf}}
+            {imperf} {\textsc{imperf}}
+          }
+          {\emph{##1}}
+        \def\Dictionary@labelsep{,\space}
+      }
+    \let\Dictionary@labelsep\@empty
+  }
+\let\Dictionary@labelsep\@empty
+\NewDocumentCommand{\Variant}{O{} m m}
+  {
+    \bool_lazy_or:nnTF { \tl_if_blank_p:n {#1} } { \str_if_eq_p:nn {#1} {coll.} }
+      {
+        \ifDictionary@invariants \Dictionary@variantsclose \space \fi
+        \emph{or\tl_if_blank:nF {#1} {\space#1}}\space
+        \Dictionary@variantword {#2} {#3}
+      }
+      {
+        \legacy_if:nTF { Dictionary@inhead }
+          {
+            \legacy_if:nTF { Dictionary@invariants } { ,\space } { ( }
+            \Dictionary@labels {#1} \space
+            \Dictionary@variantword {#2} {#3}
+            \global\Dictionary@invariantstrue
+            \futurelet\Dictionary@next\Dictionary@variantnext
+          }
+          { \Dictionary@variantword {#2} {#3} }
+      }
+  }
+\cs_new:Npn \Dictionary@variantword #1#2
+  {
+    \B{\Dictionary@text{#1}}
+    \tl_if_blank:nF {#2} { \space\ignorespaces#2\Dictionary@variantend }
+  }
+\ExplSyntaxOff
+\newcommand{\Dictionary@variantend}{\unskip}
+\newcommand{\Dictionary@variantnext}{%
+  \ifx\Dictionary@next\@sptoken
+    \Dictionary@spaceaftertrue
+  \else
+    \Dictionary@spaceafterfalse
+  \fi
+  \@ifnextchar\Variant{}{\Dictionary@variantsclose
+    \ifDictionary@spaceafter\space\fi}%
+}
+\newcommand{\Dictionary@variantsclose}{%
+  \ifDictionary@invariants)\global\Dictionary@invariantsfalse\fi
+}
+\NewDocumentCommand{\Redirect}{O{} m m m}{%
+  \hi
+  \HT{#2}{\B{\Dictionary@text{#3}}}%
+  \if\relax\detokenize{#1}\relax\else\space\Dictionary@labels{#1}\fi
+  ~:~%
+  \begingroup
+    \let\Ref\Dictionary@listitem
+    \Dictionary@firstitemtrue
+    \ignorespaces#4\unskip
+  \endgroup
+  .%
+}
+
 % Word labels in the entry head, from closed lists the validator checks.
 % \Grammar{n., adv.} sets the word types in italics, adp.+ with an upright +.
 % \Category{fauna, nfp.} follows it with every other label, each after a
@@ -198,6 +278,7 @@
   \tl_replace_all:Nnn \l__dictionary_labels_tl {adp.+} {adp.\textup{\texttt{+}}}
   \emph{\l__dictionary_labels_tl}
   \global\Dictionary@afterlabeltrue
+  \global\Dictionary@inheadfalse
 }
 \NewDocumentCommand{\Category}{m}{
   \unskip
@@ -372,6 +453,13 @@
 %   \Pronunciation[coll.]{..} for a colloquial one; \I{[]} only in free text
 % \DialectForm{rn}{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]); \Dialect{rn} after the
 %   word type of a word used only in that dialect; tags rn and fn
+% \Variant[dual]{men}{} for another form of the headword, in its entry: in the head,
+%   after the pronunciation; body only \Pronunciation and \DialectForm, empty when
+%   pronounced like the headword; \Variant{\cp{tse}nge}{\Pronunciation{..}} prints or
+% \Redirect[dual]{men}{men}{\Ref{'en}{'en}} for every variant not spelled like a
+%   headword, a line of its own in alphabetical place; no IPA, no final period;
+%   labels coll., short, dual, trial, pl., short pl., gen., dat., agent., pat., top.,
+%   perf, imperf, the same on the variant and its redirect
 % \Grammar{n., adv.} for the word types after the pronunciation, \Category{fauna, nfp.}
 %   right after it for every other label, \InfixPositions{2,3} for a verb's infix
 %   positions; labels from the closed lists in scripts/validate_dictionary.py, in

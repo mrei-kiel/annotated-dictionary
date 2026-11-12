@@ -9,6 +9,7 @@ from pathlib import Path
 from validate_dictionary import (
     CATEGORIES,
     GRAMMAR,
+    VARIANT_LABELS,
     abbreviation_key,
     agrees,
     check_abbreviations,
@@ -19,6 +20,7 @@ from validate_dictionary import (
     check_references,
     check_examples,
     check_sources,
+    check_variants,
     headword_displays,
     headword_keys,
     walk,
@@ -348,26 +350,20 @@ class HeadTests(unittest.TestCase):
             [],
         )
 
-    def test_pointers_are_skipped(self) -> None:
-        self.assertEqual(
-            head_errors(
-                r"\Headword{eng}{\B{eng}}{}",
-                r"\Headword{fo}{\B{fo}}{: \Ref{ayfo}{ayfo}}",
-                r"\Headword{sar2}{\B{sar}}{: \B{'u} (\emph{short form})}",
-                r"\Headword{sal}{\B{sal}}{\Pronunciation{sal}~:~\B{'u}}",
-            ),
-            [],
+    def test_entry_that_only_points_is_an_error(self) -> None:
+        messages = head_errors(
+            r"\Headword{eng}{\B{eng}}{}",
+            r"\Headword{fo}{\B{fo}}{: \Ref{ayfo}{ayfo}}",
         )
+        self.assertEqual(len(messages), 4)
+        self.assertEqual(sum("\\Pronunciation" in message for message in messages), 2)
 
-    def test_colon_after_the_label_is_not_a_pointer(self) -> None:
-        messages = head_errors(r"\Headword{kxu}{\B{kxu}}{\Grammar{n.} harm: much.}")
+    def test_variant_pronunciation_is_not_the_entrys(self) -> None:
+        messages = head_errors(
+            r"\Headword{kxu}{\B{kxu}}{\Variant{kxù}{\Pronunciation{k'U}} \Grammar{n.} harm.}"
+        )
         self.assertEqual(len(messages), 1)
-
-    def test_colon_in_the_ipa_does_not_make_a_pointer(self) -> None:
-        self.assertEqual(
-            head_errors(r"\Headword{sa}{\B{sa}}{\Pronunciation{sa:} \Grammar{intj.} cry.}"),
-            [],
-        )
+        self.assertIn("\\Pronunciation", messages[0])
 
     def test_empty_pronunciation_is_an_error(self) -> None:
         messages = head_errors(r"\Headword{kxu}{\B{kxu}}{\Pronunciation{ } \Grammar{n.} harm.}")
@@ -454,24 +450,6 @@ class HeadTests(unittest.TestCase):
         self.assertEqual(len(messages), 1)
         self.assertIn("\\Grammar", messages[0])
 
-    def test_colon_in_braces_or_brackets_does_not_make_a_pointer(self) -> None:
-        for text in (
-            r"\LINK{https://naviteri.org/}{b}",
-            r"[lit.: a word]",
-            r"(\emph{lit.}: a word)",
-        ):
-            with self.subTest(text=text):
-                messages = head_errors(
-                    r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} harm. " + text + "}"
-                )
-                self.assertEqual(len(messages), 1)
-                self.assertIn("\\Grammar", messages[0])
-
-    def test_colon_before_the_word_type_is_a_pointer(self) -> None:
-        self.assertEqual(
-            head_errors(r"\Headword{fo}{\B{fo}}{\Pronunciation{fo} : \Ref{ayfo}{ayfo} \Grammar{pn.}}"),
-            [],
-        )
 
 
 def label_errors(*entries: str) -> list[str]:
@@ -616,7 +594,7 @@ class LabelTests(unittest.TestCase):
                 self.assertEqual(label_errors(entry(head)), [])
 
     def test_label_missing_from_the_abbreviations_is_an_error(self) -> None:
-        rows = {abbreviation_key(label) for label in GRAMMAR + CATEGORIES}
+        rows = {abbreviation_key(label) for label in GRAMMAR + CATEGORIES + VARIANT_LABELS}
         self.assertEqual(check_abbreviations(rows), [])
         rows -= {r"\emph{n.}", r"\ding{96}", r"\emph{adp.}\texttt{+}"}
         messages = check_abbreviations(rows)
@@ -795,6 +773,171 @@ class ExampleTests(unittest.TestCase):
             example_errors(r"\Example{Fmi mi\-vak\-to pa'\-lit!}{Try.}{b-x} \B{Stxe\-lit.}"),
             [],
         )
+
+
+ENTRIES = r"""
+\Headword{'en}{\B{'en}}{\Pronunciation{PEn} \Variant[dual]{men}{} \Variant[trial]{pxen}{} \Grammar{n.} guess.}
+\Headword{pxen}{\B{pxen}}{\Pronunciation{p'En} \Grammar{vtr.} turn.}
+\Headword{tsa'u}{\B{\cp{tsa}'u}}{\Pronunciation{"\t{ts}a.Pu} \Variant[short pl., agent.]{sal}{\Pronunciation{sal}} \Grammar{n.} that.}
+\Headword{tseng}{\B{tseng}}{\Pronunciation{\t{ts}EN} \Variant{\cp{tse}nge}{\Pronunciation{"\t{ts}E.NE}} \Grammar{n.} place.}
+\Headword{tsatseng}{\B{tsatseng}}{\Pronunciation{"\t{ts}a.\t{ts}EN} \Variant{tsa\cp{tseng}}{\Pronunciation{\t{ts}a."\t{ts}EN}} \Grammar{adv.} there.}
+"""
+
+REDIRECTS = r"""
+\Redirect[dual]{men}{men}{\Ref{'en}{'en}}
+\Redirect[trial]{pxen2}{pxen\textsuperscript{\on{2}}}{\Ref{'en}{'en}}
+\Redirect[short pl., agent.]{sal}{sal}{\Ref{tsa'u}{tsa'u}}
+\Redirect{tsenge}{\cp{tse}nge}{\Ref{tseng}{tseng}}
+\Redirect{tsatsenge}{tsa\cp{tse}nge}{\Ref{tsatseng}{tsatseng} \Ref{tseng}{tseng}}
+"""
+
+
+def variant_errors(*extra: str, entries: str = ENTRIES, redirects: str = REDIRECTS) -> list[str]:
+    source = entries + redirects + "\n".join(extra)
+    macros = [
+        macro
+        for macro in walk(source, Path("t.tex"), 0, len(source))
+        if macro.complete
+    ]
+    return [message for _, message in check_variants(macros)]
+
+
+class VariantTests(unittest.TestCase):
+    def test_declared_variants_and_redirects_pass(self) -> None:
+        self.assertEqual(variant_errors(), [])
+
+    def test_redirect_with_empty_anchor_or_display_is_an_error(self) -> None:
+        for line in (
+            r"\Redirect{}{fil}{\Ref{'en}{'en}}",
+            r"\Redirect{fil}{ }{\Ref{'en}{'en}}",
+        ):
+            with self.subTest(line=line):
+                messages = variant_errors(line)
+                self.assertEqual(len(messages), 1)
+                self.assertIn("empty", messages[0])
+
+    def test_redirect_target_holding_more_than_references_is_an_error(self) -> None:
+        for target in (r"\B{'en}", r"\Ref{'en}{'en} (\emph{dual})", ""):
+            with self.subTest(target=target):
+                messages = variant_errors(r"\Redirect{fil}{fil}{" + target + "}")
+                self.assertEqual(len(messages), 1)
+                self.assertIn("\\Ref", messages[0])
+
+    def test_redirect_to_something_other_than_a_headword_is_an_error(self) -> None:
+        messages = variant_errors(r"\Redirect{fil}{fil}{\Ref{men}{men}}")
+        self.assertEqual(len(messages), 1)
+        self.assertIn("'men'", messages[0])
+
+    def test_hand_written_final_period_is_an_error(self) -> None:
+        for line in (
+            r"\Redirect{fil}{fil}{\Ref{'en}{'en}}.",
+            r"\Redirect{fil}{fil}{\Ref{'en}{'en}} .",
+            r"\Redirect{fil}{fil}{\Ref{'en}{'en}.}",
+        ):
+            with self.subTest(line=line):
+                messages = variant_errors(line)
+                self.assertEqual(len(messages), 1)
+                self.assertIn("period", messages[0])
+
+    def test_variant_outside_an_entry_is_an_error(self) -> None:
+        messages = variant_errors(
+            r"\Variant{tsenge}{}",
+            r"\Redirect{fil}{fil \Variant{fìl}{}}{\Ref{'en}{'en}}",
+        )
+        self.assertEqual(len(messages), 2)
+        self.assertTrue(all("entry" in message for message in messages))
+
+    def test_variant_body_holding_more_than_pronunciations_is_an_error(self) -> None:
+        for body in (r"\Pronunciation{t} \Grammar{n.}", r"\I{[t]}", "guess"):
+            with self.subTest(body=body):
+                messages = variant_errors(
+                    entries=r"\Headword{tseng}{\B{tseng}}{\Pronunciation{t} \Variant{tseng}{"
+                    + body
+                    + r"} \Grammar{n.} place.}",
+                    redirects="",
+                )
+                self.assertIn("\\Pronunciation", "".join(messages))
+
+    def test_variant_body_with_dialect_form_passes(self) -> None:
+        self.assertEqual(
+            variant_errors(
+                entries=r"\Headword{tseng}{\B{tseng}}{\Pronunciation{t} \Variant{tseng}{"
+                r"\Pronunciation{t} \DialectForm{rn}{tsèng}{t}} \Grammar{n.} place.}",
+                redirects="",
+            ),
+            [],
+        )
+
+    def test_empty_variant_word_is_an_error(self) -> None:
+        messages = variant_errors(
+            entries=r"\Headword{tseng}{\B{tseng}}{\Pronunciation{t} \Variant{ }{} \Grammar{n.} place.}",
+            redirects="",
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn("empty", messages[0])
+
+    def test_variant_without_redirect_or_headword_is_an_error(self) -> None:
+        messages = variant_errors(
+            redirects=REDIRECTS.replace(r"\Redirect{tsenge}{\cp{tse}nge}{\Ref{tseng}{tseng}}", "")
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn("'tsenge'", messages[0])
+
+    def test_redirect_to_another_headword_does_not_declare_the_variant(self) -> None:
+        messages = variant_errors(
+            redirects=REDIRECTS.replace(r"{\Ref{tseng}{tseng}}" + "\n", r"{\Ref{'en}{'en}}" + "\n", 1)
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn("'tsenge'", messages[0])
+
+    def test_variant_spelled_like_its_headword_needs_no_redirect(self) -> None:
+        self.assertNotIn("tsatseng", "".join(variant_errors()))
+
+    def test_variant_with_a_headword_of_its_spelling_needs_no_redirect(self) -> None:
+        self.assertEqual(
+            variant_errors(
+                redirects=REDIRECTS.replace(r"\Redirect[trial]{pxen2}{pxen\textsuperscript{\on{2}}}{\Ref{'en}{'en}}", "")
+            ),
+            [],
+        )
+
+    def test_variant_and_redirect_with_different_labels_are_an_error(self) -> None:
+        messages = variant_errors(redirects=REDIRECTS.replace("[dual]", "[trial]"))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("'men'", messages[0])
+        self.assertIn("label", messages[0])
+
+    def test_label_check_skips_a_variant_with_a_full_entry(self) -> None:
+        self.assertEqual(
+            variant_errors(
+                entries=ENTRIES.replace("[trial]{pxen}", "{pxen}"),
+                redirects=REDIRECTS.replace(r"\Redirect[trial]{pxen2}{pxen\textsuperscript{\on{2}}}{\Ref{'en}{'en}}", ""),
+            ),
+            [],
+        )
+
+    def test_label_off_the_list_is_an_error(self) -> None:
+        messages = variant_errors(
+            entries=ENTRIES.replace("[dual]", "[duel]"),
+            redirects=REDIRECTS.replace("[dual]", "[duel]"),
+        )
+        self.assertEqual(len(messages), 2)
+        self.assertTrue(all("'duel'" in message for message in messages))
+
+    def test_labels_out_of_order_are_an_error(self) -> None:
+        messages = variant_errors(
+            entries=ENTRIES.replace("[short pl., agent.]", "[agent., short pl.]"),
+            redirects=REDIRECTS.replace("[short pl., agent.]", "[agent., short pl.]"),
+        )
+        self.assertEqual(len(messages), 2)
+        self.assertTrue(all("order" in message for message in messages))
+
+    def test_variant_label_missing_from_the_abbreviations_is_an_error(self) -> None:
+        rows = {abbreviation_key(label) for label in GRAMMAR + CATEGORIES + VARIANT_LABELS}
+        self.assertEqual(check_abbreviations(rows), [])
+        rows -= {r"\emph{dual}", r"\textsc{perf}"}
+        messages = check_abbreviations(rows)
+        self.assertEqual(len(messages), 2)
 
 
 class PronunciationOrderTests(unittest.TestCase):

@@ -43,7 +43,8 @@ SIGNATURES = {
     "HL": (TARGET, TEXT),
     "Ref": (TARGET, TEXT),
     "Headword": (ANCHOR, TEXT, TEXT),
-    "Redirect": (TEXT, TARGET, TEXT),
+    "Redirect": (ANCHOR, TEXT, TEXT),
+    "Variant": (TEXT, TEXT),
     "Derivatives": (TEXT,),
     "Derivative": (TARGET, TEXT, TEXT),
     "SeeAlso": (TEXT,),
@@ -70,6 +71,8 @@ OPTIONS = {
     "Derivative": FORM,
     "Pronunciation": COLLOQUIAL,
     "DefineSource": None,  # the origin code, checked by check_sources
+    "Redirect": None,  # variant labels, checked by check_variants
+    "Variant": None,
 }
 # Macros with a starred form of their own signature.
 STARRED = ("Example",)
@@ -82,9 +85,6 @@ SLASH_PATTERN = re.compile(r"\\slash(?![A-Za-z])")
 HAND_LITERAL_PATTERN = re.compile(r"(?<![\w'\\-])lit[.:](?!\s*and fig\.)", re.IGNORECASE)
 
 DIALECTS = ("rn", "fn")
-# A body that reaches : before its word type is a pointer to another entry.
-WORD_TYPE_PATTERN = re.compile(r"\\Grammar(?![A-Za-z])")
-POINTER_END_PATTERN = re.compile(r"\\emph(?![A-Za-z])")
 # An entry whose word types sit in its lettered senses, opened on the head's
 # line by (\emph{a. vtr.}), has no \Grammar until those senses get a macro of
 # their own.
@@ -104,12 +104,23 @@ CATEGORIES = (
     "name", "male name", "female name", "family name", "clan name", "loan",
     "coll.", "vulg.", "slang", "proverbial", "nfp.", "ofp.",
 )
+# The labels of a \Variant and its \Redirect, in the order they are written.
+VARIANT_LABELS = (
+    "coll.", "short", "dual", "trial", "pl.", "short pl.",
+    "gen.", "dat.", "agent.", "pat.", "top.", "perf", "imperf",
+)
+# A period written after a \Redirect, on its line.
+HAND_PERIOD_PATTERN = re.compile(r"[ \t]*\.")
+# What a variant's body may hold besides spaces.
+VARIANT_BODY = ("Pronunciation", "DialectForm")
 # How a label is written in the Abbreviations chapter, where it is not \emph.
 ABBREVIATION_KEYS = {
     "adp.+": r"\emph{adp.}\texttt{+}",
     "flora": r"\ding{96}",
     "military": r"\ding{246}",
     "loan": r"\textsc{lw}",
+    "perf": r"\textsc{perf}",
+    "imperf": r"\textsc{imperf}",
 }
 ABBREVIATIONS_FILE = "05_abbr.tex"
 ABBREVIATION_ROW_PATTERN = re.compile(r"^\s*(\S.*?)\s*&\s*=\s*&", re.MULTILINE)
@@ -619,27 +630,12 @@ def check_lists(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]]:
                 )
 
 
-def is_pointer(entry: Macro) -> bool:
-    """Whether an entry only points to another: an empty body, or a body
-    reaching : outside any braces or brackets before its word type or, in an
-    entry without one, before its first \\emph."""
-    body = entry.arguments[2].text
-    if not body.strip():
-        return True
-    head_end = WORD_TYPE_PATTERN.search(body) or POINTER_END_PATTERN.search(body)
-    depth = 0
-    escaped = False
-    for character in body[: head_end.start() if head_end else None]:
-        if escaped:
-            escaped = False
-        elif character == "\\":
-            escaped = True
-        elif character in "{[(":
-            depth += 1
-        elif character in "}])":
-            depth = max(depth - 1, 0)
-        elif character == ":" and depth == 0:
+def in_variant(macro: Macro) -> bool:
+    parent = macro.parent
+    while parent is not None:
+        if parent.name == "Variant":
             return True
+        parent = parent.parent
     return False
 
 
@@ -681,7 +677,7 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 )
             previous_end[macro.path] = macro.end
             entry = enclosing_headword(macro)
-            if entry is not None:
+            if entry is not None and not in_variant(macro):
                 pronounced.setdefault(entry, macro)
         elif macro.name == "DialectForm":
             yield from check_dialect(macro)
@@ -692,7 +688,7 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield from check_dialect(macro)
 
     for macro in macros:
-        if macro.name != "Headword" or is_pointer(macro):
+        if macro.name != "Headword":
             continue
         anchor = macro.arguments[0].text.strip()
         pronunciation = pronounced.get(macro)
@@ -708,9 +704,13 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield macro, f"entry {anchor!r} has no \\Grammar"
 
 
-def check_label_list(macro: Macro, allowed: tuple[str, ...]) -> Iterator[tuple[Macro, str]]:
+def check_label_list(
+    macro: Macro, allowed: tuple[str, ...], text: str | None = None
+) -> Iterator[tuple[Macro, str]]:
     """Comma-separated labels, each from its list, once, in the list's order."""
-    labels = [label.strip() for label in macro.arguments[0].text.split(",")]
+    if text is None:
+        text = macro.arguments[0].text
+    labels = [label.strip() for label in text.split(",")]
     seen: set[str] = set()
     previous = -1
     for label in labels:
@@ -780,7 +780,7 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     for macro in macros:
         if macro.name == "Pronunciation":
             entry = enclosing_headword(macro)
-            if entry is not None:
+            if entry is not None and not in_variant(macro):
                 first_ipa.setdefault(entry, macro.arguments[0].text)
 
     for macro in macros:
@@ -803,6 +803,104 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 yield macro, (
                     f"hand-written label {text!r} after the {place} must be "
                     "\\Grammar, \\Category or \\InfixPositions"
+                )
+
+
+def variant_labels(macro: Macro) -> str:
+    """A variant's or redirect's labels, normalised for comparison."""
+    return ", ".join(label.strip() for label in (macro.option or "").split(",") if label.strip())
+
+
+def remainder(
+    macro: Macro, argument: Argument, children: list[Macro], allowed: tuple[str, ...]
+) -> str:
+    """An argument's text without its direct children named in allowed."""
+    text = ""
+    cursor = argument.start
+    for child in children:
+        if child.container is argument and child.name in allowed:
+            text += macro.source[cursor : child.start]
+            cursor = child.end
+    return text + macro.source[cursor : argument.end]
+
+
+def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """Variants in the entries and the redirects that send their spelling to
+    the headword."""
+    children: dict[Macro, list[Macro]] = defaultdict(list)
+    for macro in macros:
+        if macro.parent is not None:
+            children[macro.parent].append(macro)
+
+    headwords = {
+        macro.arguments[0].text.strip(): macro
+        for macro in macros
+        if macro.name == "Headword"
+    }
+    spelled_headwords: set[str] = set()
+    for macro in headwords.values():
+        spelled_headwords |= word_forms(macro.arguments[1].text)
+    # (spelling, headword anchor) -> labels of each redirect sending it there
+    redirected: dict[tuple[str, str], list[str]] = defaultdict(list)
+
+    for macro in macros:
+        if macro.name != "Redirect":
+            continue
+        anchor, display = (argument.text for argument in macro.arguments[:2])
+        if macro.option is not None:
+            yield from check_label_list(macro, VARIANT_LABELS, macro.option)
+        if not anchor.strip():
+            yield macro, "\\Redirect has an empty anchor"
+        if not display.strip():
+            yield macro, "\\Redirect has an empty display"
+        references = [
+            child for child in children[macro]
+            if child.container is macro.arguments[2] and child.name == "Ref"
+        ]
+        rest = remainder(macro, macro.arguments[2], children[macro], ("Ref",))
+        if FINAL_PERIOD_PATTERN.search(rest.strip()) or HAND_PERIOD_PATTERN.match(macro.source, macro.end):
+            yield macro, "\\Redirect must not end in a hand-written period; the macro sets it"
+            rest = rest.strip().rstrip(".")
+        if not references or rest.strip():
+            yield macro, "\\Redirect target may hold only \\Ref to a headword"
+        for reference in references:
+            target_anchor = reference.arguments[0].text.strip()
+            if target_anchor not in headwords:
+                yield reference, f"\\Redirect target {target_anchor!r} is not a headword"
+            for spelling in word_forms(display):
+                redirected[(spelling, target_anchor)].append(variant_labels(macro))
+
+    for macro in macros:
+        if macro.name != "Variant":
+            continue
+        word = macro.arguments[0].text
+        entry = enclosing_headword(macro)
+        if entry is None:
+            yield macro, "\\Variant must be inside an entry"
+        if macro.option is not None:
+            yield from check_label_list(macro, VARIANT_LABELS, macro.option)
+        if not word.strip():
+            yield macro, "\\Variant has an empty word"
+        if remainder(macro, macro.arguments[1], children[macro], VARIANT_BODY).strip():
+            yield macro, "\\Variant body may hold only \\Pronunciation and \\DialectForm"
+        if entry is None or not word.strip():
+            continue
+        anchor = entry.arguments[0].text.strip()
+        own = word_forms(entry.arguments[1].text)
+        for spelling in sorted(word_forms(word) - own):
+            if spelling in spelled_headwords:
+                continue
+            labels = redirected.get((spelling, anchor))
+            if labels is None:
+                yield macro, (
+                    f"\\Variant {spelling!r} has no headword of its spelling and no "
+                    f"\\Redirect of its spelling to {anchor!r}"
+                )
+            elif variant_labels(macro) not in labels:
+                yield macro, (
+                    f"\\Variant {spelling!r} has the label "
+                    f"{variant_labels(macro) or 'none'!r}, its \\Redirect "
+                    f"{' or '.join(repr(label or 'none') for label in labels)}"
                 )
 
 
@@ -943,7 +1041,7 @@ def check_abbreviations(rows: set[str]) -> list[str]:
     return [
         f"label {label!r} is missing from the Abbreviations chapter "
         f"(a row starting {abbreviation_key(label)})"
-        for label in GRAMMAR + CATEGORIES
+        for label in dict.fromkeys(GRAMMAR + CATEGORIES + VARIANT_LABELS)
         if abbreviation_key(label) not in rows
     ]
 
@@ -1031,6 +1129,10 @@ def main() -> int:
         errors += 1
 
     for macro, message in check_labels(macros):
+        report_error(macro, message)
+        errors += 1
+
+    for macro, message in check_variants(macros):
         report_error(macro, message)
         errors += 1
 

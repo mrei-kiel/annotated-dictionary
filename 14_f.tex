@@ -269,7 +269,7 @@
   }
 
   % feyä
-  \Redirect{\B{feyä}}{ayfo}{\B{ayfo}}
+  \Redirect[short, gen.]{feyA}{feyä}{\Ref{ayfo}{ayfo}}
 
   % fil
   \Headword{fil}{\B{fil}\textsuperscript{\on{1}}}{
@@ -277,7 +277,7 @@
   }
 
   %
-  \Redirect{\B{fil}\textsuperscript{\on{2}}}{pil}{\B{pil}}
+  \Redirect[short pl.]{fil2}{fil\textsuperscript{\on{2}}}{\Ref{pil}{pil}}
 
   % fì-
   \Headword{fI-}{\B{\mbox{fì-}}}{
@@ -317,6 +317,21 @@
       \Derivative{fwa}{fwa}{that (\emph{subjective})}
     }
   }
+
+  % fì'u a
+  \Redirect{fI'u a}{fì\-\cp{'u} a}{\Ref{fwa}{fwa}}
+
+  % fì'ul a
+  \Redirect{fI'ul a}{fì\-\cp{'ul} a}{\Ref{fula}{fula}}
+
+  % fì'ur a
+  \Redirect{fI'ur a}{fì\-\cp{'ur} a}{\Ref{fura}{fura}}
+
+  % fì'uri a
+  \Redirect{fI'uri a}{fì\-\cp{'u}\-ri a}{\Ref{furia}{furia}}
+
+  % fì'ut a
+  \Redirect{fI'ut a}{fì\-\cp{'ut} a}{\Ref{futa}{futa}}
 
   % fìfya
   \Headword{fIfya}{\B{fì\cp{fya}}}{
@@ -385,9 +400,12 @@
     }
   }
 
+  % fìpeyä
+  \Redirect[gen.]{fIpeyA}{fìpeyä}{\Ref{fIpo}{fìpo}}
+
   % fìpo
   \Headword{fIpo}{\B{fì\cp{po}}}{
-    \Pronunciation{fI."po} (\emph{gen.}~\B{fìpeyä}) \Grammar{pn.} this one (person or thing).
+    \Pronunciation{fI."po} \Variant[gen.]{fìpeyä}{} \Grammar{pn.} this one (person or thing).
     \Example{Fì\-po\-ti oel tspì\-yang, fte tì\-ke\-nong li\-ye\-vu ay\-la\-ru.}{I will kill this one as a lesson to the others.}{ln-capturing-avatar}
     \Example{Fì\-por syaw fko Ìstaw.}{This is Ìstaw.}{b-getting-know-you-part-1} (\emph{a. in contrastive demonstratives}, !stress change!)
     \Example{Fì\-kar\-yu alu \cp{fì}\-po lu tsul\-fä\-tu; tsa\-kar\-yu alu \cp{tsa}\-po lu \mbox{skxawng}.}{This teacher is a master; that teacher is a fool.}{b-one-2011}
@@ -466,7 +484,7 @@
 
   % fìtseng
   \Headword{fItseng}{\B{fì\cp{tseng}}}{
-    \Pronunciation{fI."\t{ts}EN} \emph{or} \B{fì\cp{tse}nge} \Pronunciation{fI."\t{ts}E.NE} \Grammar{n., adv.} here, this place.
+    \Pronunciation{fI."\t{ts}EN} \Variant{fì\cp{tse}nge}{\Pronunciation{fI."\t{ts}E.NE}} \Grammar{n., adv.} here, this place.
     \Example{Fay\-vrr\-tep fì\-tse\-nge lu kxa\-nì.}{These demons are forbidden here.}{wiki-corpus-times-online-a}
     \Example{Nga za\-'u fì\-tseng pxìm srak?}{Do you come here often?}{ld-lemondrop-pick-up-lines}
     \Example{Nì\-'i'a tok oel nì\-mun fì\-tse\-nget!}{Finally, I'm here again.}{b-txantsana-ultxa-mi-siatll-great}
@@ -476,6 +494,9 @@
       \Ref[form]{tseng}{tse\-nge}
     }
   }
+
+  % fìtsenge
+  \Redirect{fItsenge}{fì\cp{tse}nge}{\Ref{fItseng}{fìtseng}}
 
   % fìvospxì
   \Headword{fIvospxI}{\B{fìvo\cp{spxì}}}{
@@ -538,7 +559,7 @@
   }
 
   % fkeyä
-  \Redirect{\B{\cp{fke}yä}}{fko}{\B{fko}}
+  \Redirect[gen.]{fkeyA}{\cp{fke}yä}{\Ref{fko}{fko}}
 
   % fkio
   \Headword{fkio}{\B{\cp{fki}o}}{
@@ -560,7 +581,7 @@
 
   % fko
   \Headword{fko}{\B{fko}}{
-    \Pronunciation{fko} (\emph{gen.}~\B{fkeyä}) \Grammar{pn.} (\emph{in the general sense}) one, you, they; (\emph{also used to convey passive voice}).
+    \Pronunciation{fko} \Variant[gen.]{fkeyä}{} \Grammar{pn.} (\emph{in the general sense}) one, you, they; (\emph{also used to convey passive voice}).
     \Example{Oe\-ru syaw fko Ney\-ti\-ri.}{My name is Neytiri \Literally{one calls (to) me Neytiri}.}{ln-reflexive-frommer-email}
     \Example{Ney\-ti\-ri\-ti fkol pä\-nu\-to\-lìng oe\-ru!}{Neytiri was promised to me.}{ln-panuting}
     \Example{Pa\-lu\-lu\-kan new fkot yi\-vom.}{Thanator wants to eat you.}{b-mipa-vospxi-mipa-ayliu-new}
@@ -918,7 +939,7 @@
 
   % fnepe
   \Headword{fnepe}{\B{\cp{fne}pe}}{
-    \Pronunciation{"fnE.pE} \emph{or} \HT{pefnel}{\B{pe\cp{fnel}}} \Pronunciation{pE."fnEl} \Grammar{inter.} which kind.
+    \Pronunciation{"fnE.pE} \Variant{pe\cp{fnel}}{\Pronunciation{pE."fnEl}} \Grammar{inter.} which kind.
     \SeeAlso{
       \Ref{fnel}{fnel}
       \Ref{-pe}{\mbox{-pe}}
@@ -998,9 +1019,7 @@
   }
 
   % fo
-  \Headword{fo}{\B{fo}}{
-    : \Ref{ayfo}{ayfo}
-  }
+  \Redirect[short]{fo}{fo}{\Ref{ayfo}{ayfo}}
 
   % fpak
   \Headword{fpak}{\B{fpak}}{
@@ -1205,7 +1224,7 @@
     \Example{Tse \dots za\-'u fra\-'u ne tu\-te lem\-wey\-pey, ke\-fyak?}{Well, everything comes to the patient people, doesn't it?}{b-spring-vocabulary-part-2}
     \Example{Sra\-ke tso\-lun fra\-'ut tsli\-vam kxey\-ey\-lu\-ke?}{Could you understand everything without error?}{b-txon-eywaevenga-text-translation}
     \Example{Fra\-'uä ran ngä\-pop fa fra\-syon tseyä.}{The \emph{ran} of each thing arises from the totality of its attributes.}{b-mipa-vospxi-mipa-ayliu-new}
-    (\emph{a. coll. shortened to} \B{fraw}) \Example{'U\-pe ke zo?--Fraw mì la\-'ang.}{What's the matter?--Everything is screwed up.}{b-vospxivol-lefpom-happy-august}
+    (\emph{a. coll. shortened to} \Variant[coll., short]{fraw}{\Pronunciation{fRaw}}) \Example{'U\-pe ke zo?--Fraw mì la\-'ang.}{What's the matter?--Everything is screwed up.}{b-vospxivol-lefpom-happy-august}
     \SeeAlso{
       \Ref{fra-}{\mbox{fra-}}
       \Ref{'u}{'u}
@@ -1253,9 +1272,12 @@
     }
   }
 
+  % frapeyä
+  \Redirect[gen.]{frapeyA}{frapeyä}{\Ref{frapo}{frapo}}
+
   % frapo
   \Headword{frapo}{\B{\cp{fra}po}}{
-    \Pronunciation{"fRa.po} (\emph{gen.}~\B{frapeyä}) \Grammar{pn.} everyone, everybody.
+    \Pronunciation{"fRa.po} \Variant[gen.]{frapeyä}{} \Grammar{pn.} everyone, everybody.
     \Example{Fra\-po ne mì\-fa!}{Everbody inside!}{b-meetings-waterfalls}
     \Example{tslam fra\-pol fu\-ta slu po O\-lo'\-eyk\-tan a\-mip}{everyone understood that he had become the new Clan Leader.}{b-spring-vocabulary-part-3}
     \Example{Po\-leng Ney\-ti\-ril hang\-vur\-it a fra\-pot hey\-kang\-ham.}{Neytiri told a joke that made everyone laugh.}{b-mipa-zisit-ayliu-amip-new}
@@ -1313,9 +1335,7 @@
 
 
   % fraw
-  \Headword{fraw}{\B{fraw}}{
-    \Pronunciation{fRaw}~:~\Ref{fra'u}{fra'u}
-  }
+  \Redirect[coll., short]{fraw}{fraw}{\Ref{fra'u}{fra'u}}
 
   % frawzo
   \Headword{frawzo}{\B{fraw\cp{zo}}}{
@@ -1387,7 +1407,7 @@
   }
 
   % fta
-  \Redirect{\B{fta}\textsuperscript{\on{2}}}{futa}{\B{futa}}
+  \Redirect[coll.]{fta2}{fta\textsuperscript{\on{2}}}{\Ref{futa}{futa}}
 
   % fta si
   \Headword{fta si}{\B{fta si}}{
@@ -1680,8 +1700,8 @@
   }
 
   % fula
-  \Headword{fula}{\B{\cp{fu}la},}{
-    \B{fì\-\cp{'ul} a}, \emph{or} \B{a fì\-\cp{'ul}} \Pronunciation{"fu.la} \Grammar{conj.} that (\emph{to nominalize an agentive subordinate clause})
+  \Headword{fula}{\B{\cp{fu}la}}{
+    \Pronunciation{"fu.la} \Variant{fì\-\cp{'ul} a}{} \Variant{a fì\-\cp{'ul}}{} \Grammar{conj.} that (\emph{to nominalize an agentive subordinate clause})
     \Example{Fu\-la ho\-ren sì ay\-lì'\-fya\-vi a\-mip le\-sar sa\-yi me\-ngar oe\-ti nit\-ram 'ey\-ke\-fu nì\-txan.}{That the rules and new expressions are useful to you two makes me feel very happy.}{b-spring-vocabulary-part-3-1515}
     \Example{Vì\-ming\-kap oe\-ti fu\-la poe ke li ke pol\-txe san oe za\-sya\-'u.}{It just occurred to me that she hasn't yet said she's coming.}{b-way-what-you-reading}
     \Example{Fay\-lì\-'u su\-nu ay\-ngar a fì\-'ul oe\-ti nit\-ram sley\-ke\-i\-u nì\-txan.}{That you all like these words makes me very happy.}{b-spring-vocabulary-part-1-1443}
@@ -1689,23 +1709,23 @@
   }
 
   % fura
-  \Headword{fura}{\B{\cp{fu}ra},}{
-    \B{fì\-\cp{'ur} a}, \emph{or} \B{a fì\-\cp{'ur}} \Pronunciation{"fu.Ra} \Grammar{conj.} that (\emph{to introduce a dative subordinate clause})
+  \Headword{fura}{\B{\cp{fu}ra}}{
+    \Pronunciation{"fu.Ra} \Variant{fì\-\cp{'ur} a}{} \Variant{a fì\-\cp{'ur}}{} \Grammar{conj.} that (\emph{to introduce a dative subordinate clause})
     \Example{Fì\-'u\-pxa\-re ka\-ngay si fu\-ra po za\-ya\-'u.}{This message confirms that he will come.}{b-aawa-u-amip-few-new}
     (\ding{43}~\Ref{fI'u}{fì\-'u}, \Ref{-r}{\mbox{-r}}, \Ref{a}{a}, \Ref{tsara}{tsa\-ra} \emph{exists but is rarely in use})
   }
 
   % furia
-  \Headword{furia}{\B{\cp{fu}ria},}{
-    \B{fì\-\cp{'u}\-ri a}, \emph{or} \B{a fì\-\cp{'u}\-ri} \Pronunciation{"fu.Ri.a} \Grammar{conj.} that (\emph{to nominalize a topic subordinate clause})
+  \Headword{furia}{\B{\cp{fu}ria}}{
+    \Pronunciation{"fu.Ri.a} \Variant{fì\-\cp{'u}\-ri a}{} \Variant{a fì\-\cp{'u}\-ri}{} \Grammar{conj.} that (\emph{to nominalize a topic subordinate clause})
     \Example{Fu\-ri\-a nì\-'Ìng\-lì\-sì pam\-rel si\-vi, oe\-ru txoa li\-vu.}{Forgive me that I write in English.}{ln-verb-write-139677}
     \Example{Ngal oe\-yä 'u\-pxa\-ret ay\-su\-te\-ru fpo\-le' a fì\-'u\-ri, nga\-ru ir\-ayo sei\-yi oe nì\-txan!}{Concerning the fact, that you sent my message to the people, I thank you very much!}{wiki-canon-extracts-various-emails}
     (\ding{43}~\Ref{fI'u}{fì\-'u}, \Ref{-ri}{\mbox{-ri}}, \Ref{a}{a}, \emph{nominalizer of} \ding{43}~\Ref{tsa'u}{tsa\-'u}, \emph{i.e.} \Ref{tsaria}{tsa\-ri\-a} \emph{exists but is rarely in use})
   }
 
   % futa
-  \Headword{futa}{\B{\cp{fu}ta},}{
-    \B{fì\-\cp{'ut} a}, \emph{or} \B{a fì\-\cp{'ut}} \Pronunciation{"fu.ta} \Pronunciation[coll.]{fta} \Grammar{conj.} that (\emph{to nominalize a patientive subordinate clause})
+  \Headword{futa}{\B{\cp{fu}ta}}{
+    \Pronunciation{"fu.ta} \Variant[coll.]{fta}{\Pronunciation{fta}} \Variant{fì\-\cp{'ut} a}{} \Variant{a fì\-\cp{'ut}}{} \Grammar{conj.} that (\emph{to nominalize a patientive subordinate clause})
     (\emph{a. with vtr.}) \Example{Ul\-te omum oel fu\-ta tì\-fya\-wìn\-txu\-ri oe\-yä pe\-rey ay\-nga nì\-wotx.}{And I know that you all are waiting for my guidance.}{ln-response-paul-frommer}
     (\emph{b. with transitive modals}, requires \Ref{iv}{‹iv›} in the dependent verb) \Example{\mbox{Oel} new fu\-ta ta\-ron\-yu ki\-vä.}{I want the hunter to go.}{ln-frommerian-email}
     \Example{Po\-el sto\-la\-tso fu\-ta me\-fo ti\-va\-ron tsa\-ha'\-ngir.}{She must have refused to hunt that afternoon.}{ln-sto-has-same-syntax-new-567034}
@@ -1715,8 +1735,8 @@
   }
 
   % fwa
-  \Headword{fwa}{\B{fwa},}{
-    \B{fì\-\cp{'u} a}, \emph{or} \B{a fì\-\cp{'u}} \Pronunciation{fwa} \Grammar{conj.} that (\emph{to nominalize a subordinate clause}). (\emph{a. with adj.}) \Example{Tsun oe nga\-hu nì\-Na'\-vi pi\-väng\-kxo a fì\-'u oe\-ru prr\-te' lu.}{It's a pleasure to be able to chat with you in Na'vi.}{wiki-corpus-times-online}
+  \Headword{fwa}{\B{fwa}}{
+    \Pronunciation{fwa} \Variant{fì\-\cp{'u} a}{} \Variant{a fì\-\cp{'u}}{} \Grammar{conj.} that (\emph{to nominalize a subordinate clause}). (\emph{a. with adj.}) \Example{Tsun oe nga\-hu nì\-Na'\-vi pi\-väng\-kxo a fì\-'u oe\-ru prr\-te' lu.}{It's a pleasure to be able to chat with you in Na'vi.}{wiki-corpus-times-online}
     \Example{Swey lu fwa nga fì\-kem ke si\-vi nì\-sngum.}{It's best that you not do this fretfully.}{b-new-year-new-vocabulary}
     (\emph{b. with vin.}) \Example{Su\-nu oe\-ru fwa fì\-tseng\-it te\-rok oel nì\-mun.}{I like that I'm here again.}{b-navi-alphabet}
     \Example{Lam oer fwa po lu ka\-nu nì\-txan.}{It seems to me that he is very clever.}{ln-txelanit-hivawl}
@@ -1914,7 +1934,7 @@
 
   % fyape
   \Headword{fyape}{\B{\cp{fya}pe}}{
-    \emph{or} \HT{pefya}{\B{pe\cp{fya}}} \Pronunciation{"fja.pE} \Pronunciation{pE."fja} \Grammar{inter.} how?
+    \Pronunciation{"fja.pE} \Variant{pe\cp{fya}}{\Pronunciation{pE."fja}} \Grammar{inter.} how?
     \Example{Fya\-pe fko syaw ngar?}{What's your name?}{ln-reflexive-frommer-email}
     \Example{'Ìn nga fya\-pe nì\-fkrr?}{What's been keeping you busy lately?}{b-getting-know-you-part-3}
     \Example{Ya\-fkeyk za\-'u fya\-pe?}{How's the weather?}{b-yafkeykiri-plltxe-frapo-everyone-talks}
@@ -2028,7 +2048,7 @@
 
   % fyinep'angpe
   \Headword{fyinep'angpe}{\B{fyinep\cp{'ang}pe}}{
-    \Pronunciation{fjin.Ep\textcorner."PaN.pE} \emph{or} \HT{pefyinep'ang}{\B{pefyinep\cp{'ang}}} \Pronunciation{pE.fjin.Ep."PaN} \Grammar{inter.} how complex?
+    \Pronunciation{fjin.Ep\textcorner."PaN.pE} \Variant{pefyinep\cp{'ang}}{\Pronunciation{pE.fjin.Ep."PaN}} \Grammar{inter.} how complex?
     \Example{Ngal ke tslä\-ngam teyng\-ta fì\-tì\-ngä\-zìk\-ì\-ri pe\-fyin\-ep\-'ang.}{Unfortunately you don't understand how complex this problem is.}{b-fivospxiya-aylifyavi-amip-this-months}
     \SeeAlso{
       \Ref{fyinep'ang}{fyin\-ep\-'ang}
