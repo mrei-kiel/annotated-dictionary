@@ -105,10 +105,6 @@ SLASH_PATTERN = re.compile(r"\\slash(?![A-Za-z])")
 HAND_LITERAL_PATTERN = re.compile(r"(?<![\w'\\-])lit[.:](?!\s*and fig\.)", re.IGNORECASE)
 
 DIALECTS = ("rn", "fn")
-# An entry whose word types sit in its lettered senses, opened on the head's
-# line by (\emph{a. vtr.}), has no \Grammar until those senses get a macro of
-# their own.
-LETTERED_LABEL_PATTERN = re.compile(r"\(\\emph\{a\.\s*[^}]")
 
 # The word types \Grammar holds and the labels \Category holds, each list in
 # the order its labels are written.
@@ -875,8 +871,7 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield word_type, (
                 f"entry {anchor!r} has its \\Grammar before its first \\Pronunciation"
             )
-        head_line = macro.arguments[2].text.strip().split("\n", 1)[0]
-        if word_type is None and not LETTERED_LABEL_PATTERN.search(head_line):
+        if word_type is None:
             yield macro, f"entry {anchor!r} has no \\Grammar"
 
 

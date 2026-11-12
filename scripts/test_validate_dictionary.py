@@ -442,19 +442,10 @@ class HeadTests(unittest.TestCase):
         self.assertEqual(len(messages), 1)
         self.assertIn("before", messages[0])
 
-    def test_lettered_senses_supply_the_word_type(self) -> None:
-        self.assertEqual(
-            head_errors(
-                r"\Headword{kan}{\B{kan}}{\Pronunciation{kan} (\emph{a. vtr.}) aim."
-                r" (\emph{b. vin.}) aim.}"
-            ),
-            [],
-        )
-
-    def test_lettered_sense_below_the_head_does_not_supply_the_word_type(self) -> None:
+    def test_hand_written_letters_do_not_supply_the_word_type(self) -> None:
         messages = head_errors(
-            r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} harm."
-            "\n" r"    (\emph{a. proverb}) \B{Kxu.}}"
+            r"\Headword{kan}{\B{kan}}{\Pronunciation{kan} (\emph{a. vtr.}) aim."
+            r" (\emph{b. vin.}) aim.}"
         )
         self.assertEqual(len(messages), 1)
         self.assertIn("\\Grammar", messages[0])
