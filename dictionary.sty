@@ -333,15 +333,14 @@
 \NewDocumentCommand { \Source } { m }
   { \unskip \nobreakspace \__dictionary_cite:n {#1} }
 \ExplSyntaxOff
-% Whether the Na'vi ends a sentence: in . ? or !, an ellipsis, or one of
-% these before a closing quote.
+% Whether the Na'vi ends a sentence: in . ? or !, also before a closing
+% quote. An ellipsis does not, so a comma follows it.
 \newif\ifDictionary@sentenceend
 \def\Dictionary@endsin#1#2{%
   \in@{#2\@nil}{#1\@nil}\ifin@\Dictionary@sentenceendtrue\fi}
 \newcommand{\Dictionary@sentenceend}[1]{%
   \Dictionary@sentenceendfalse
   \Dictionary@endsin{#1}{.}\Dictionary@endsin{#1}{?}\Dictionary@endsin{#1}{!}%
-  \Dictionary@endsin{#1}{…}\Dictionary@endsin{#1}{\ldots}\Dictionary@endsin{#1}{\dots}%
   \Dictionary@endsin{#1}{.'}\Dictionary@endsin{#1}{?'}\Dictionary@endsin{#1}{!'}%
   \Dictionary@endsin{#1}{.''}\Dictionary@endsin{#1}{?''}\Dictionary@endsin{#1}{!''}%
 }
