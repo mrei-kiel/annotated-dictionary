@@ -78,7 +78,7 @@ GRAMMAR = (
 )
 CATEGORIES = (
     "flora", "fauna", "funga", "astr.", "text.", "military",
-    "male name", "female name", "clan name", "loan",
+    "name", "male name", "female name", "family name", "clan name", "loan",
     "coll.", "vulg.", "slang", "proverbial", "nfp.", "ofp.",
 )
 # How a label is written in the Abbreviations chapter, where it is not \emph.

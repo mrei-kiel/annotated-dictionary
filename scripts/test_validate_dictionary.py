@@ -495,6 +495,8 @@ class LabelTests(unittest.TestCase):
                 entry(r"\Grammar{adp.+}"),
                 entry(r"\Grammar{n.} \Category{flora, loan}"),
                 entry(r"\Grammar{n.} \Category{male name}, \emph{of a clan}"),
+                entry(r"\Grammar{n.} \Category{name} \emph{of a sacred river}"),
+                entry(r"\Grammar{n.} \Category{family name}"),
             ),
             [],
         )
@@ -594,7 +596,7 @@ class LabelTests(unittest.TestCase):
 
     def test_free_text_after_the_word_type_passes(self) -> None:
         for head in (
-            r"\Grammar{n.} \emph{name of a clan}",
+            r"\Grammar{n.} \emph{term of affection for children}",
             r"\Grammar{n.} \Category{flora} \emph{atokirina}",
             r"\Grammar{n.} (\ding{43}~\Ref{x}{x})",
         ):
