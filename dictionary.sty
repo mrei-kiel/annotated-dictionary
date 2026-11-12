@@ -52,10 +52,12 @@
   \hi
   \ignorespaces#1\unskip\par
   \endgroup
+  \global\Dictionary@afterpartfalse
 }
 \newcommand{\Headword}[3]{%
   \global\Dictionary@afterlabelfalse
   \global\Dictionary@inheadtrue
+  \Dictionary@countuses{#3}%
   \DictionaryEntry{%
     \HT{#1}{#2}\unskip\space\ignorespaces#3%
   }%
@@ -115,7 +117,7 @@
 \newcommand{\SeeAlso}[1]{\Dictionary@list{43}{#1}}
 \newcommand{\Opposite}[1]{\Dictionary@list{214}{#1}}
 \newcommand{\Dictionary@list}[2]{%
-  \ifDictionary@inlist;\space\else\Dictionary@listopen\fi
+  \ifDictionary@inlist;\space\else\Dictionary@wholeword\Dictionary@listopen\fi
   \def\Dictionary@symbol{#1}%
   \ifx\Dictionary@symbol\Dictionary@listsymbol\else\ding{#1}~\fi
   \global\let\Dictionary@listsymbol\Dictionary@symbol
@@ -283,14 +285,18 @@
   \global\Dictionary@afterlabeltrue
   \global\Dictionary@inheadfalse
 }
+\tl_new:N \l__dictionary_separator_tl
 \NewDocumentCommand{\Category}{m}{
-  \unskip
+  \legacy_if:nTF { Dictionary@afterlabel }
+    { \unskip \tl_set:Nn \l__dictionary_separator_tl {,\space} }
+    { \tl_clear:N \l__dictionary_separator_tl }
   \clist_map_inline:nn {#1} {
     \str_case:nnF {##1} {
-      {flora} {,\space\ding{96}}
-      {military} {,\space\ding{246}}
-      {loan} {,\space\textsc{lw}}
-    } {\emph{,\space ##1}}
+      {flora} {\l__dictionary_separator_tl\ding{96}}
+      {military} {\l__dictionary_separator_tl\ding{246}}
+      {loan} {\l__dictionary_separator_tl\textsc{lw}}
+    } {\emph{\l__dictionary_separator_tl ##1}}
+    \tl_set:Nn \l__dictionary_separator_tl {,\space}
   }
   \global\Dictionary@afterlabeltrue
 }
@@ -306,6 +312,137 @@
 \ExplSyntaxOff
 % The two positions in old-style figures with a plain comma between them.
 \def\Dictionary@positions#1,#2\@nil{\on{#1},\on{#2}}
+
+% Parts of an entry. \Sense{body} is a meaning that stands apart from the
+% word's others, numbered in small capitals (i.); the first runs on after
+% the head, each later one starts a new line. \Use[label]{body} is a way a
+% sense, or an entry without senses, is used: (a. label). \SubUse[label]{body}
+% is part of a use: (a.1 label). Each scope counts its own parts; a \Use or
+% \SubUse with no second one in its scope prints no letter: (idiom). The
+% label is set in italics, with \Ref and \B upright and \Grammar and
+% \Category printing their labels. A \SeeAlso or \Opposite outside every
+% part, after one, belongs to the whole word and starts its own line.
+\newcounter{DictionarySense}
+\newcounter{DictionaryUse}
+\newcounter{DictionarySubUse}
+\newif\ifDictionary@afterpart
+\newcommand{\Dictionary@labelref}[3][]{\textup{\Dictionary@Ref[#1]{#2}{#3}}}
+\newcommand{\Dictionary@labelbold}[1]{\textup{\textbf{#1}}}
+\ExplSyntaxOn
+\int_new:N \g__dictionary_uses_int
+\int_new:N \g__dictionary_subuses_int
+\int_new:N \g__dictionary_depth_int
+\tl_new:N \l__dictionary_number_tl
+% How often #1 stands in the body #2 outside braces, into the integer #3.
+\cs_new_protected:Npn \__dictionary_count:NnN #1#2#3
+  {
+    \int_gzero:N #3
+    \tl_map_inline:nn {#2} { \tl_if_eq:nnT {##1} {#1} { \int_gincr:N #3 } }
+  }
+\cs_new_protected:Npn \Dictionary@countuses #1
+  {
+    \setcounter{DictionarySense}{0}
+    \setcounter{DictionaryUse}{0}
+    \global\Dictionary@afterpartfalse
+    \__dictionary_count:NnN \Use {#1} \g__dictionary_uses_int
+  }
+\cs_new_protected:Npn \__dictionary_body:n #1
+  {
+    \global\Dictionary@inheadfalse
+    \int_gincr:N \g__dictionary_depth_int
+    \ignorespaces #1 \unskip
+    \int_gdecr:N \g__dictionary_depth_int
+    \global\Dictionary@afterparttrue
+  }
+% (a. label): the number set in \l__dictionary_number_tl, the label #1.
+\cs_new_protected:Npn \__dictionary_label:n #1
+  {
+    (
+    \emph
+      {
+        \l__dictionary_number_tl
+        \bool_lazy_or:nnF
+          { \tl_if_empty_p:N \l__dictionary_number_tl } { \tl_if_blank_p:n {#1} }
+          { \space }
+        \group_begin:
+          \cs_set_eq:NN \Ref \Dictionary@labelref
+          \cs_set_eq:NN \B \Dictionary@labelbold
+          \cs_set_eq:NN \Grammar \__dictionary_label_grammar:n
+          \cs_set_eq:NN \Category \__dictionary_label_category:n
+          \int_gincr:N \g__dictionary_depth_int
+          \tl_if_blank:nF {#1} { \Dictionary@text {#1} }
+          \int_gdecr:N \g__dictionary_depth_int
+        \group_end:
+      }
+    )
+  }
+\cs_new_protected:Npn \__dictionary_label_grammar:n #1
+  {
+    \tl_set:Nn \l__dictionary_labels_tl {#1}
+    \tl_replace_all:Nnn \l__dictionary_labels_tl {adp.+} {adp.\textup{\texttt{+}}}
+    \l__dictionary_labels_tl
+  }
+\cs_new_protected:Npn \__dictionary_label_category:n #1
+  {
+    \tl_clear:N \l__dictionary_separator_tl
+    \clist_map_inline:nn {#1}
+      {
+        \l__dictionary_separator_tl
+        \str_case:nnF {##1}
+          {
+            {flora} {\textup{\ding{96}}}
+            {military} {\textup{\ding{246}}}
+            {loan} {\textup{\textsc{lw}}}
+          }
+          {##1}
+        \tl_set:Nn \l__dictionary_separator_tl {,\space}
+      }
+  }
+\NewDocumentCommand{\Sense}{m}
+  {
+    \stepcounter{DictionarySense}
+    \int_compare:nNnT { \value{DictionarySense} } > { 1 } { \unskip \\ }
+    \textsc{\roman{DictionarySense}}.\space
+    \setcounter{DictionaryUse}{0}
+    \__dictionary_count:NnN \Use {#1} \g__dictionary_uses_int
+    \global\Dictionary@afterlabelfalse
+    \__dictionary_body:n {#1}
+  }
+\NewDocumentCommand{\Use}{O{} m}
+  {
+    \stepcounter{DictionaryUse}
+    \setcounter{DictionarySubUse}{0}
+    \__dictionary_count:NnN \SubUse {#2} \g__dictionary_subuses_int
+    \tl_clear:N \l__dictionary_number_tl
+    \int_compare:nNnT { \g__dictionary_uses_int } > { 1 }
+      { \tl_set:Nx \l__dictionary_number_tl { \alph{DictionaryUse}. } }
+    \__dictionary_label:n {#1}
+    \space
+    \__dictionary_body:n {#2}
+  }
+\NewDocumentCommand{\SubUse}{O{} m}
+  {
+    \stepcounter{DictionarySubUse}
+    \tl_clear:N \l__dictionary_number_tl
+    \int_compare:nNnT { \g__dictionary_subuses_int } > { 1 }
+      {
+        \int_compare:nNnTF { \g__dictionary_uses_int } > { 1 }
+          { \tl_set:Nx \l__dictionary_number_tl { \alph{DictionaryUse}.\arabic{DictionarySubUse} } }
+          { \tl_set:Nx \l__dictionary_number_tl { \arabic{DictionarySubUse}. } }
+      }
+    \__dictionary_label:n {#1}
+    \space
+    \__dictionary_body:n {#2}
+  }
+% Before a list outside every part, after one: a new line.
+\cs_new_protected:Npn \Dictionary@wholeword
+  {
+    \bool_lazy_and:nnT
+      { \int_compare_p:nNn { \g__dictionary_depth_int } = { 0 } }
+      { \legacy_if_p:n { Dictionary@afterpart } }
+      { \unskip \\ \global\Dictionary@afterpartfalse }
+  }
+\ExplSyntaxOff
 
 % Codes, sources and examples. \DefineSite{b}{b}{description} and
 % \DefineOrigin{a3}{a\on{3}}{description} define a code: where a URL points,

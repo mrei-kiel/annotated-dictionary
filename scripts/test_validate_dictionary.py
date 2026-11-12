@@ -16,6 +16,7 @@ from validate_dictionary import (
     check_derivatives,
     check_heads,
     check_labels,
+    check_parts,
     check_lists,
     check_references,
     check_examples,
@@ -341,14 +342,22 @@ class HeadTests(unittest.TestCase):
         self.assertEqual(len(messages), 1)
         self.assertIn("\\Pronunciation", messages[0])
 
-    def test_numbered_sense_supplies_the_pronunciation(self) -> None:
+    def test_senses_supply_the_word_type(self) -> None:
         self.assertEqual(
             head_errors(
-                r"\Headword{kxu}{\B{kxu}}{\textsc{i}. \Pronunciation{k'u} \Grammar{n.} harm."
-                r" \textsc{ii}. \Pronunciation{k'u} \Grammar{vtr.} harm.}"
+                r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} \Sense{\Grammar{n.} harm.}"
+                r" \Sense{\Grammar{vtr.} harm.}}"
             ),
             [],
         )
+
+    def test_word_type_in_a_use_label_does_not_supply_the_word_type(self) -> None:
+        messages = head_errors(
+            r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} \Use[\Grammar{n.}]{harm.}"
+            r" \Use[\Grammar{vtr.}]{harm.}}"
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn("\\Grammar", messages[0])
 
     def test_entry_that_only_points_is_an_error(self) -> None:
         messages = head_errors(
@@ -451,6 +460,114 @@ class HeadTests(unittest.TestCase):
         self.assertIn("\\Grammar", messages[0])
 
 
+def part_errors(*entries: str) -> list[str]:
+    source = "\n".join(entries)
+    macros = [
+        macro
+        for macro in walk(source, Path("t.tex"), 0, len(source))
+        if macro.complete
+    ]
+    return [message for _, message in check_parts(macros)]
+
+
+def kxu(body: str) -> str:
+    return r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} " + body + "}"
+
+
+class PartTests(unittest.TestCase):
+    def test_senses_uses_and_sub_uses_pass(self) -> None:
+        self.assertEqual(
+            part_errors(
+                kxu(r"\Grammar{n.} harm. \Use[of people]{x.} \Use{y.}"),
+                kxu(r"\Grammar{n.} harm. \Use[idiom]{\B{kxu si}, harm.}"),
+                kxu(
+                    r"\Sense{\Grammar{n.} harm. \Use[a]{x.} \Use[b]{y."
+                    r" \SubUse[c]{z.} \SubUse{w.}}} \Sense{\Grammar{vtr.} harm."
+                    r" \Use[idiom]{x.}}"
+                    r" \SeeAlso{\Ref{kxu}{kxu}}"
+                    r" \Derivatives{\Derivative{kxu}{kxu}{harm}}"
+                ),
+                kxu(r"\Grammar{n.} \Sense{harm.} \Sense{damage.}"),
+                kxu(
+                    r"\Grammar{vin.} \Use{x. \Variant*[agent.]{kxul}{\Pronunciation{k'ul}}}"
+                    r" \Use{y.}"
+                ),
+            ),
+            [],
+        )
+
+    def test_a_lone_sense_is_an_error(self) -> None:
+        messages = part_errors(kxu(r"\Sense{\Grammar{n.} harm.}"))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("lone \\Sense", messages[0])
+
+    def test_a_lone_use_or_sub_use_without_a_label_is_an_error(self) -> None:
+        messages = part_errors(
+            kxu(r"\Grammar{n.} harm. \Use{x.}"),
+            kxu(r"\Grammar{n.} \Sense{harm. \Use{x.}} \Sense{damage.}"),
+            kxu(r"\Grammar{n.} \Use[a]{harm. \SubUse{x.}} \Use{y.}"),
+        )
+        self.assertEqual(len(messages), 3)
+        self.assertTrue(all("lone" in message for message in messages))
+
+    def test_word_type_in_the_head_and_a_sense_is_an_error(self) -> None:
+        messages = part_errors(kxu(r"\Grammar{n.} \Sense{\Grammar{vtr.} harm.} \Sense{x.}"))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("head", messages[0])
+
+    def test_sense_without_word_type_under_a_head_without_one_is_an_error(self) -> None:
+        messages = part_errors(kxu(r"\Sense{\Grammar{n.} harm.} \Sense{x.}"))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("no \\Grammar", messages[0])
+
+    def test_one_word_type_in_every_sense_is_an_error(self) -> None:
+        messages = part_errors(kxu(r"\Sense{\Grammar{n.} harm.} \Sense{\Grammar{n.} x.}"))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("belongs in the head", messages[0])
+
+    def test_pronunciation_or_dialect_form_in_a_part_is_an_error(self) -> None:
+        messages = part_errors(
+            kxu(r"\Grammar{n.} \Use[a]{\Pronunciation{k'u} x.} \Use[b]{y.}"),
+            kxu(r"\Grammar{n.} \Use[a]{\DialectForm{rn}{kxù}{k'U} x.} \Use[b]{y.}"),
+        )
+        self.assertEqual(len(messages), 2)
+
+    def test_derivatives_in_a_part_is_an_error(self) -> None:
+        messages = part_errors(
+            kxu(
+                r"\Grammar{n.} \Use[a]{x. \Derivatives{\Derivative{kxu}{kxu}{harm}}}"
+                r" \Use[b]{y.}"
+            )
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn("\\Derivatives", messages[0])
+
+    def test_part_in_the_wrong_place_is_an_error(self) -> None:
+        messages = part_errors(
+            kxu(r"\Grammar{n.} \Use[a]{\Sense{x.} \Sense{y.}} \Use[b]{y.}"),
+            kxu(r"\Grammar{n.} \SubUse[a]{x.} \SubUse[b]{y.}"),
+            r"\SubUse[a]{x.}",
+        )
+        self.assertEqual(len(messages), 5)
+
+    def test_use_beside_a_sense_is_an_error(self) -> None:
+        messages = part_errors(
+            kxu(r"\Grammar{n.} \Sense{harm.} \Sense{damage.} \Use[idiom]{x.}")
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn("beside a \\Sense", messages[0])
+
+    def test_reference_in_a_use_label_is_walked(self) -> None:
+        source = kxu(r"\Grammar{n.} \Use[with \Ref{kxu}{kxu}]{x.} \Use[b]{y.}")
+        macros = list(walk(source, Path("t.tex"), 0, len(source)))
+        reference = next(macro for macro in macros if macro.name == "Ref")
+        self.assertEqual(reference.parent.name, "Use")
+        self.assertEqual(
+            next(macro for macro in macros if macro.name == "Use").option,
+            r"with \Ref{kxu}{kxu}",
+        )
+
+
 
 def label_errors(*entries: str) -> list[str]:
     source = "\n".join(entries)
@@ -511,6 +628,29 @@ class LabelTests(unittest.TestCase):
                 messages = label_errors(entry(head))
                 self.assertEqual(len(messages), 1)
                 self.assertIn("directly after", messages[0])
+
+    def test_category_opening_a_sense_or_in_a_use_label_passes(self) -> None:
+        self.assertEqual(
+            label_errors(
+                entry(r"\Grammar{n.} \Sense{\Category{flora} x.} \Sense{y.}"),
+                entry(r"\Grammar{n.} \Use[\Category{military}]{x.} \Use{y.}"),
+            ),
+            [],
+        )
+
+    def test_category_inside_a_sense_after_its_start_is_an_error(self) -> None:
+        messages = label_errors(entry(r"\Grammar{n.} \Sense{x. \Category{flora}} \Sense{y.}"))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("directly after", messages[0])
+
+    def test_infix_positions_read_the_heads_pronunciation(self) -> None:
+        messages = label_errors(
+            r"\Headword{kxu}{\B{kxu}}{\Pronunciation{t$\cdot$aron}"
+            r" \Grammar{vtr.} \InfixPositions{1,2} hunt."
+            r" \Use[a]{\Variant*{t$\cdot$ar$\cdot$on}{\Pronunciation{t$\cdot$a.r$\cdot$on}}} \Use[b]{y.}}"
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn("has 1", messages[0])
 
     def test_infix_positions_pass(self) -> None:
         self.assertEqual(

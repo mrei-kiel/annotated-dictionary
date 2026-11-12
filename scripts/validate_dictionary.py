@@ -57,9 +57,25 @@ SIGNATURES = {
     "Category": (TEXT,),
     "InfixPositions": (TEXT,),
     "textsc": (TEXT,),
+    "Sense": (TEXT,),
+    "Use": (TEXT,),
+    "SubUse": (TEXT,),
 }
 
 LISTS = ("SeeAlso", "Opposite")
+
+# The parts of an entry, and those taking a [label] of free text, which may
+# hold braces and is walked like a text argument.
+PARTS = ("Sense", "Use", "SubUse")
+LABELLED = ("Use", "SubUse")
+# Where each part may stand: directly in an entry's body or in another part.
+PART_PARENTS = {
+    "Sense": ("Headword",),
+    "Use": ("Headword", "Sense"),
+    "SubUse": ("Use",),
+}
+# Macros that belong to the headword and never to one of its parts.
+WHOLE_WORD = ("Derivatives", "Etymology")
 
 UNSORTED = "unsorted"
 FORM = "form"
@@ -194,6 +210,7 @@ class Macro:
     parent: Macro | None
     container: Argument | None
     option: str | None = None
+    label: Argument | None = None
 
     @property
     def complete(self) -> bool:
@@ -251,7 +268,14 @@ def walk(
             continue
 
         option = None
-        if name in OPTIONS:
+        label = None
+        if name in LABELLED:
+            parsed_label = bracketed_label(source, position, end)
+            if parsed_label is not None:
+                label_start, label_end, position = parsed_label
+                option = source[label_start:label_end].strip()
+                label = Argument(TEXT, source[label_start:label_end], label_start, label_end)
+        elif name in OPTIONS:
             bracket = OPTION_PATTERN.match(source, position, end)
             if bracket is not None:
                 option = bracket.group("option").strip()
@@ -278,13 +302,42 @@ def walk(
             parent=parent,
             container=container,
             option=option,
+            label=label,
         )
         yield macro
+        if label is not None:
+            yield from walk(source, path, label.start, label.end, macro, label)
         for argument in macro.arguments:
             if argument.role == TEXT:
                 yield from walk(
                     source, path, argument.start, argument.end, macro, argument
                 )
+
+
+def bracketed_label(source: str, position: int, end: int) -> tuple[int, int, int] | None:
+    """A [label] at position, after spaces: its text's start and end and the
+    position after the ]. Braces in the label may hold a ]."""
+    while position < end and source[position].isspace():
+        position += 1
+    if position >= end or source[position] != "[":
+        return None
+    start = position + 1
+    cursor = start
+    while cursor < end:
+        character = source[cursor]
+        if character == "\\":
+            cursor += 2
+            continue
+        if character == "{":
+            parsed = braced_argument(source, cursor)
+            if parsed is None:
+                return None
+            cursor = parsed[1]
+            continue
+        if character == "]":
+            return start, cursor, cursor + 1
+        cursor += 1
+    return None
 
 
 def find_macros(path: Path, repository: Path) -> list[Macro]:
@@ -643,6 +696,125 @@ def in_variant(macro: Macro) -> bool:
     return False
 
 
+def enclosing_part(macro: Macro) -> Macro | None:
+    """The \\Sense, \\Use or \\SubUse a macro stands in, if any."""
+    parent = macro.parent
+    while parent is not None:
+        if parent.name in PARTS:
+            return parent
+        parent = parent.parent
+    return None
+
+
+def in_label(macro: Macro) -> bool:
+    """Whether a macro stands in the [label] of a part."""
+    child, parent = macro, macro.parent
+    while parent is not None:
+        if parent.name in LABELLED and child.container is parent.label:
+            return True
+        child, parent = parent, parent.parent
+    return False
+
+
+def in_head(macro: Macro) -> bool:
+    """Whether a macro stands in an entry's head: outside every part."""
+    return enclosing_headword(macro) is not None and enclosing_part(macro) is None
+
+
+def sense_grammar(macro: Macro) -> bool:
+    """A \\Grammar written in the body of a \\Sense, not in a use below it."""
+    return macro.parent is not None and macro.parent.name == "Sense" and not in_label(macro)
+
+
+def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """Senses, uses and sub-uses, and what a part may hold."""
+    children: dict[Macro, list[Macro]] = defaultdict(list)
+    for macro in macros:
+        if macro.parent is not None:
+            children[macro.parent].append(macro)
+
+    for macro in macros:
+        if macro.name in PARTS:
+            parent = macro.parent.name if macro.parent is not None else None
+            if parent not in PART_PARENTS[macro.name] or in_label(macro):
+                yield macro, (
+                    f"\\{macro.name} must stand in "
+                    + " or ".join(f"\\{name}" for name in PART_PARENTS[macro.name])
+                )
+        elif macro.name in ("Pronunciation", "DialectForm"):
+            part = enclosing_part(macro)
+            if part is not None and not in_variant(macro):
+                yield macro, (
+                    f"\\{macro.name} in a \\{part.name}; a part takes no pronunciation "
+                    "of its own"
+                )
+        elif macro.name in WHOLE_WORD:
+            part = enclosing_part(macro)
+            if part is not None:
+                yield macro, (
+                    f"\\{macro.name} in a \\{part.name}; it belongs to the whole headword"
+                )
+
+    for scope in macros:
+        if scope.name not in ("Headword",) + PARTS:
+            continue
+        body = scope.arguments[-1]
+        parts = [
+            child for child in children[scope]
+            if child.name in PARTS and child.container is body
+        ]
+        for name in PARTS:
+            same = [part for part in parts if part.name == name]
+            if len(same) != 1:
+                continue
+            if name == "Sense":
+                yield same[0], "lone \\Sense: an entry has two senses or none"
+            elif not same[0].option:
+                yield same[0], (
+                    f"lone \\{name} without a label: give it a label, add a second "
+                    "one or drop the part"
+                )
+
+        if scope.name != "Headword":
+            continue
+        senses = [part for part in parts if part.name == "Sense"]
+        if not senses:
+            continue
+        for part in parts:
+            if part.name == "Use":
+                yield part, (
+                    "\\Use beside a \\Sense in the entry's body; put it in the \\Sense it belongs to"
+                )
+        head_types = [
+            child for child in children[scope]
+            if child.name == "Grammar" and child.container is body
+        ]
+        types = {
+            sense: [
+                child for child in children[sense]
+                if child.name == "Grammar" and sense_grammar(child)
+            ]
+            for sense in senses
+        }
+        if head_types:
+            for sense in senses:
+                if types[sense]:
+                    yield types[sense][0], (
+                        "\\Grammar both in the head and in a \\Sense; write it in one place"
+                    )
+            continue
+        for sense in senses:
+            if not types[sense]:
+                yield sense, "\\Sense has no \\Grammar and the head has none"
+        written = [
+            types[sense][0].arguments[0].text.strip() for sense in senses if types[sense]
+        ]
+        if len(senses) > 1 and len(written) == len(senses) and len(set(written)) == 1:
+            yield types[senses[0]][0], (
+                f"every \\Sense has \\Grammar{{{written[0]}}}; it belongs in the head"
+            )
+
+
 def check_ipa(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
     """IPA set by a macro, which adds the brackets itself."""
     ipa = ipa.strip()
@@ -668,7 +840,7 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     for macro in macros:
         if macro.name == "Grammar":
             entry = enclosing_headword(macro)
-            if entry is not None:
+            if entry is not None and (in_head(macro) or sense_grammar(macro)):
                 typed.setdefault(entry, macro)
         elif macro.name == "Pronunciation":
             yield from check_option(macro)
@@ -681,7 +853,7 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 )
             previous_end[macro.path] = macro.end
             entry = enclosing_headword(macro)
-            if entry is not None and not in_variant(macro):
+            if entry is not None and in_head(macro) and not in_variant(macro):
                 pronounced.setdefault(entry, macro)
         elif macro.name == "DialectForm":
             yield from check_dialect(macro)
@@ -784,7 +956,7 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     for macro in macros:
         if macro.name == "Pronunciation":
             entry = enclosing_headword(macro)
-            if entry is not None and not in_variant(macro):
+            if entry is not None and in_head(macro) and not in_variant(macro):
                 first_ipa.setdefault(entry, macro.arguments[0].text)
 
     for macro in macros:
@@ -793,7 +965,13 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         elif macro.name == "Category":
             yield from check_label_list(macro, CATEGORIES)
             before = macro.source[: macro.start].rstrip()
-            if (macro.path, len(before)) not in grammar_ends:
+            opens = macro.container is not None and not macro.source[
+                macro.container.start : macro.start
+            ].strip()
+            opens_part = opens and (
+                macro.parent.name == "Sense" or in_label(macro)
+            )
+            if (macro.path, len(before)) not in grammar_ends and not opens_part:
                 yield macro, "\\Category must come directly after \\Grammar"
         elif macro.name == "InfixPositions":
             entry = enclosing_headword(macro)
@@ -1136,6 +1314,10 @@ def main() -> int:
         errors += 1
 
     for macro, message in check_heads(macros):
+        report_error(macro, message)
+        errors += 1
+
+    for macro, message in check_parts(macros):
         report_error(macro, message)
         errors += 1
 
