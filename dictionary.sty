@@ -54,6 +54,7 @@
   \endgroup
 }
 \newcommand{\Headword}[3]{%
+  \global\Dictionary@afterlabelfalse
   \DictionaryEntry{%
     \HT{#1}{#2}\unskip\space\ignorespaces#3%
   }%
@@ -154,6 +155,7 @@
 % space after the last one is kept. IPA is set as written: it takes no plain /.
 \newif\ifDictionary@inpronunciation
 \newcommand{\Pronunciation}[2][]{%
+  \global\Dictionary@afterlabelfalse
   \ifDictionary@inpronunciation
     \space\emph{or\if\relax\detokenize{#1}\relax\else\space#1\fi}\space
   \else
@@ -179,6 +181,45 @@
 }
 \newcommand{\Dialect}[1]{,\space\textsc{#1}}
 
+% Word labels in the entry head, from closed lists the validator checks.
+% \Grammar{n., adv.} sets the word types in italics, adp.+ with an upright +.
+% \Category{fauna, nfp.} follows it with every other label, each after a
+% comma: flora as a flower, military as a sword, loan as LW, the rest in
+% italics. \InfixPositions{23} sets ", inf." and the digits after a label,
+% or "inf." and the digits straight after the pronunciation. Each takes back
+% the space before it when it prints the comma. \Pronunciation and \Headword
+% clear the flag that says a label came before.
+\newif\ifDictionary@afterlabel
+\ExplSyntaxOn
+\tl_new:N \l__dictionary_labels_tl
+\NewDocumentCommand{\Grammar}{m}{
+  \tl_set:Nn \l__dictionary_labels_tl {#1}
+  \tl_replace_all:Nnn \l__dictionary_labels_tl {adp.+} {adp.\textup{\texttt{+}}}
+  \emph{\l__dictionary_labels_tl}
+  \global\Dictionary@afterlabeltrue
+}
+\NewDocumentCommand{\Category}{m}{
+  \unskip
+  \clist_map_inline:nn {#1} {
+    \str_case:nnF {##1} {
+      {flora} {,\space\ding{96}}
+      {military} {,\space\ding{246}}
+      {loan} {,\space\textsc{lw}}
+    } {\emph{,\space ##1}}
+  }
+  \global\Dictionary@afterlabeltrue
+}
+\NewDocumentCommand{\InfixPositions}{m}{
+  \ifDictionary@afterlabel
+    \unskip\emph{,\space inf.}
+  \else
+    \emph{inf.}
+  \fi
+  \on{#1}
+  \global\Dictionary@afterlabelfalse
+}
+\ExplSyntaxOff
+
 % Entry authoring reference:
 % \I{[]}, \cp{}, \B{}, \emph{}, $\cdot$, \LINK{}{}, \HT{}{}
 % \Ref{anchor}{dis\-play} links to an entry; \Ref[form]{tseng}{tse\-nge} when the
@@ -200,6 +241,10 @@
 %   \Pronunciation[coll.]{..} for a colloquial one; \I{[]} only in free text
 % \DialectForm{rn}{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]); \Dialect{rn} after the
 %   word type of a word used only in that dialect; tags rn and fn
+% \Grammar{n., adv.} for the word types after the pronunciation, \Category{fauna, nfp.}
+%   right after it for every other label, \InfixPositions{23} for a verb's infix
+%   positions; labels from the closed lists in scripts/validate_dictionary.py, in
+%   their order; free text such as \emph{prod.} or \emph{to mark ..} stays \emph
 
 % Footnote presentation
 \renewcommand{\thefootnote}{\fnsymbol{footnote}}

@@ -38,6 +38,9 @@ SIGNATURES = {
     "Pronunciation": (TEXT,),
     "DialectForm": (TEXT, TEXT, TEXT),
     "Dialect": (TEXT,),
+    "Grammar": (TEXT,),
+    "Category": (TEXT,),
+    "InfixPositions": (TEXT,),
     "textsc": (TEXT,),
 }
 
@@ -56,9 +59,50 @@ OPTIONS = {
 }
 
 DIALECTS = ("rn", "fn")
-# Until \Grammar exists, the first \emph stands for the word type: a body
-# that reaches : before it is a pointer to another entry.
-WORD_TYPE_PATTERN = re.compile(r"\\emph(?![A-Za-z])")
+# A body that reaches : before its word type is a pointer to another entry.
+WORD_TYPE_PATTERN = re.compile(r"\\Grammar(?![A-Za-z])")
+POINTER_END_PATTERN = re.compile(r"\\emph(?![A-Za-z])")
+# An entry whose word types sit in its lettered senses, opened on the head's
+# line by (\emph{a. vtr.}), has no \Grammar until those senses get a macro of
+# their own.
+LETTERED_LABEL_PATTERN = re.compile(r"\(\\emph\{a\.\s*[^}]")
+
+# The word types \Grammar holds and the labels \Category holds, each list in
+# the order its labels are written.
+GRAMMAR = (
+    "inter.", "num.", "ord. num.", "pn.", "dem. pn.",
+    "n.", "countable n.", "uncountable n.", "rarely countable n.", "plural n.",
+    "prop. n.", "adj.", "adv.", "v.", "vtr.", "vin.", "modal",
+    "adp.", "adp.+", "conj.", "part.", "intj.", "onom.", "conv.",
+    "pref.", "suf.", "inf.", "circumfix", "ph.", "idiom",
+)
+CATEGORIES = (
+    "flora", "fauna", "funga", "astr.", "text.", "military",
+    "male name", "female name", "clan name", "loan",
+    "coll.", "vulg.", "slang", "proverbial", "nfp.", "ofp.",
+)
+# How a label is written in the Abbreviations chapter, where it is not \emph.
+ABBREVIATION_KEYS = {
+    "adp.+": r"\emph{adp.}\texttt{+}",
+    "flora": r"\ding{96}",
+    "military": r"\ding{246}",
+    "loan": r"\textsc{lw}",
+}
+ABBREVIATIONS_FILE = "05_abbr.tex"
+ABBREVIATION_ROW_PATTERN = re.compile(r"^\s*(\S.*?)\s*&\s*=\s*&", re.MULTILINE)
+LISTED_LABEL_PATTERN = re.compile(
+    r"(?<![\w.])(?:"
+    + "|".join(re.escape(label) for label in sorted(GRAMMAR + CATEGORIES, key=len, reverse=True))
+    + r")(?=$|[\s,;])"
+)
+HAND_WRITTEN_LABEL_PATTERN = re.compile(r"[\s~]*\\emph\s*\{")
+HAND_WRITTEN_SIGN_PATTERN = re.compile(
+    r"[\s~,{]*(?P<sign>"
+    + "|".join(re.escape(key) for key in ABBREVIATION_KEYS.values() if "emph" not in key)
+    + ")"
+)
+INFIX_DIGITS_PATTERN = re.compile(r"\d\d")
+INFIX_DOT = r"\cdot"
 
 OPTION_PATTERN = re.compile(r"\s*\[(?P<option>[^\]{}]*)\]")
 MACRO_PATTERN = re.compile(r"\\(?:(?P<name>[A-Za-z]+)|.)", re.DOTALL)
@@ -548,11 +592,27 @@ def check_lists(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]]:
 
 
 def is_pointer(entry: Macro) -> bool:
-    """Whether an entry without a pronunciation only points to another: an
-    empty body, or a body reaching : before its word type."""
-    text = entry.arguments[2].text
-    word_type = WORD_TYPE_PATTERN.search(text)
-    return not text.strip() or ":" in text[: word_type.start() if word_type else None]
+    """Whether an entry only points to another: an empty body, or a body
+    reaching : outside any braces or brackets before its word type or, in an
+    entry without one, before its first \\emph."""
+    body = entry.arguments[2].text
+    if not body.strip():
+        return True
+    head_end = WORD_TYPE_PATTERN.search(body) or POINTER_END_PATTERN.search(body)
+    depth = 0
+    escaped = False
+    for character in body[: head_end.start() if head_end else None]:
+        if escaped:
+            escaped = False
+        elif character == "\\":
+            escaped = True
+        elif character in "{[(":
+            depth += 1
+        elif character in "}])":
+            depth = max(depth - 1, 0)
+        elif character == ":" and depth == 0:
+            return True
+    return False
 
 
 def check_ipa(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
@@ -574,10 +634,15 @@ def check_dialect(macro: Macro) -> Iterator[tuple[Macro, str]]:
 
 def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Pronunciations and dialect labels in the entry heads."""
-    pronounced: set[Macro] = set()
+    pronounced: dict[Macro, Macro] = {}
+    typed: dict[Macro, Macro] = {}
     previous_end: dict[Path, int] = {}
     for macro in macros:
-        if macro.name == "Pronunciation":
+        if macro.name == "Grammar":
+            entry = enclosing_headword(macro)
+            if entry is not None:
+                typed.setdefault(entry, macro)
+        elif macro.name == "Pronunciation":
             yield from check_option(macro)
             yield from check_ipa(macro, macro.arguments[0].text)
             follows = previous_end.get(macro.path)
@@ -589,7 +654,7 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             previous_end[macro.path] = macro.end
             entry = enclosing_headword(macro)
             if entry is not None:
-                pronounced.add(entry)
+                pronounced.setdefault(entry, macro)
         elif macro.name == "DialectForm":
             yield from check_dialect(macro)
             if not macro.arguments[1].text.strip():
@@ -599,12 +664,135 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield from check_dialect(macro)
 
     for macro in macros:
-        if macro.name != "Headword" or macro in pronounced:
+        if macro.name != "Headword" or is_pointer(macro):
             continue
-        if not is_pointer(macro):
-            yield macro, (
-                f"entry {macro.arguments[0].text.strip()!r} has no \\Pronunciation"
+        anchor = macro.arguments[0].text.strip()
+        pronunciation = pronounced.get(macro)
+        word_type = typed.get(macro)
+        if pronunciation is None:
+            yield macro, f"entry {anchor!r} has no \\Pronunciation"
+        elif word_type is not None and word_type.start < pronunciation.start:
+            yield word_type, (
+                f"entry {anchor!r} has its \\Grammar before its first \\Pronunciation"
             )
+        head_line = macro.arguments[2].text.strip().split("\n", 1)[0]
+        if word_type is None and not LETTERED_LABEL_PATTERN.search(head_line):
+            yield macro, f"entry {anchor!r} has no \\Grammar"
+
+
+def check_label_list(macro: Macro, allowed: tuple[str, ...]) -> Iterator[tuple[Macro, str]]:
+    """Comma-separated labels, each from its list, once, in the list's order."""
+    labels = [label.strip() for label in macro.arguments[0].text.split(",")]
+    seen: set[str] = set()
+    previous = -1
+    for label in labels:
+        if label not in allowed:
+            yield macro, (
+                f"\\{macro.name} label {label!r} is not on its list: {', '.join(allowed)}"
+            )
+            continue
+        if label in seen:
+            yield macro, f"\\{macro.name} label {label!r} appears twice"
+            continue
+        seen.add(label)
+        if allowed.index(label) < previous:
+            yield macro, (
+                f"\\{macro.name} label {label!r} is out of order; the order is "
+                f"{', '.join(allowed)}"
+            )
+        previous = max(previous, allowed.index(label))
+
+
+def check_infix_positions(macro: Macro, ipa: str | None) -> Iterator[tuple[Macro, str]]:
+    digits = macro.arguments[0].text.strip()
+    if not INFIX_DIGITS_PATTERN.fullmatch(digits):
+        yield macro, f"\\InfixPositions {digits!r} must be two digits"
+        return
+    if ipa is None:
+        return  # the entry is reported for its missing \Pronunciation
+    wanted = 1 if digits[0] == digits[1] else 2
+    dots = ipa.count(INFIX_DOT)
+    if dots != wanted:
+        yield macro, (
+            f"\\InfixPositions {digits} needs {wanted} $\\cdot$ in the entry's "
+            f"first \\Pronunciation, which has {dots}"
+        )
+
+
+def hand_written_label(macro: Macro) -> str | None:
+    """A label written by hand right after a head macro or \\Grammar: an \\emph
+    holding a listed label, or, after \\Grammar, a category's sign."""
+    if macro.name == "Grammar":
+        sign = HAND_WRITTEN_SIGN_PATTERN.match(macro.source, macro.end)
+        if sign is not None:
+            return sign.group("sign")
+    match = HAND_WRITTEN_LABEL_PATTERN.match(macro.source, macro.end)
+    if match is None:
+        return None
+    parsed = braced_argument(macro.source, match.end() - 1)
+    if parsed is None:
+        return None
+    text = parsed[0].replace("~", " ")
+    # After \Grammar the definition's prose may name a word type (a n. ending
+    # in ...); only an \emph opening with a label is a hand-written label.
+    find = LISTED_LABEL_PATTERN.match if macro.name == "Grammar" else LISTED_LABEL_PATTERN.search
+    return text if find(text) else None
+
+
+def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """Word types, categories and infix positions in the entry heads."""
+    grammar_ends = {
+        (macro.path, macro.end) for macro in macros if macro.name == "Grammar"
+    }
+    first_ipa: dict[Macro, str] = {}
+    for macro in macros:
+        if macro.name == "Pronunciation":
+            entry = enclosing_headword(macro)
+            if entry is not None:
+                first_ipa.setdefault(entry, macro.arguments[0].text)
+
+    for macro in macros:
+        if macro.name == "Grammar":
+            yield from check_label_list(macro, GRAMMAR)
+        elif macro.name == "Category":
+            yield from check_label_list(macro, CATEGORIES)
+            before = macro.source[: macro.start].rstrip()
+            if (macro.path, len(before)) not in grammar_ends:
+                yield macro, "\\Category must come directly after \\Grammar"
+        elif macro.name == "InfixPositions":
+            entry = enclosing_headword(macro)
+            yield from check_infix_positions(
+                macro, first_ipa.get(entry) if entry is not None else None
+            )
+        if macro.name in ("Pronunciation", "DialectForm", "Dialect", "Grammar"):
+            text = hand_written_label(macro)
+            if text is not None:
+                place = "word type" if macro.name == "Grammar" else "pronunciation"
+                yield macro, (
+                    f"hand-written label {text!r} after the {place} must be "
+                    "\\Grammar, \\Category or \\InfixPositions"
+                )
+
+
+def abbreviation_key(label: str) -> str:
+    """The first column of a label's row in the Abbreviations chapter."""
+    return ABBREVIATION_KEYS.get(label, f"\\emph{{{label}}}")
+
+
+def abbreviation_rows(source: str) -> set[str]:
+    return {
+        match.group(1) for match in ABBREVIATION_ROW_PATTERN.finditer(source)
+    }
+
+
+def check_abbreviations(rows: set[str]) -> list[str]:
+    """Every label on either list has a row in the Abbreviations chapter."""
+    return [
+        f"label {label!r} is missing from the Abbreviations chapter "
+        f"(a row starting {abbreviation_key(label)})"
+        for label in GRAMMAR + CATEGORIES
+        if abbreviation_key(label) not in rows
+    ]
 
 
 def annotation_escape(value: str, *, property_value: bool = False) -> str:
@@ -689,14 +877,27 @@ def main() -> int:
         report_error(macro, message)
         errors += 1
 
+    for macro, message in check_labels(macros):
+        report_error(macro, message)
+        errors += 1
+
+    abbreviations = repository / ABBREVIATIONS_FILE
+    table = strip_comments(abbreviations.read_text(encoding="utf-8"))
+    # A missing row is reported at the start of the table it belongs in.
+    table_line = table.count("\n", 0, max(table.find("\\begin{tabular}"), 0)) + 1
+    for message in check_abbreviations(abbreviation_rows(table)):
+        report_error(Location(abbreviations.relative_to(repository), table_line), message)
+        errors += 1
+
     derivatives = sum(macro.name == "Derivative" for macro in macros)
     references = sum(macro.name == "Ref" for macro in macros)
     lists = sum(macro.name in LISTS for macro in macros)
     pronunciations = sum(macro.name == "Pronunciation" for macro in macros)
+    word_types = sum(macro.name == "Grammar" for macro in macros)
     checked = (
         f"{len(targets)} targets, {len(links)} links, {references} references, "
-        f"{lists} lists, {derivatives} derivatives and {pronunciations} "
-        "pronunciations"
+        f"{lists} lists, {derivatives} derivatives, {pronunciations} "
+        f"pronunciations and {word_types} word types"
     )
     if errors:
         print(f"Dictionary validation failed with {errors} error(s): {checked} checked.")

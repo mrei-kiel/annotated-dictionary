@@ -7,9 +7,14 @@ import unittest
 from pathlib import Path
 
 from validate_dictionary import (
+    CATEGORIES,
+    GRAMMAR,
+    abbreviation_key,
     agrees,
+    check_abbreviations,
     check_derivatives,
     check_heads,
+    check_labels,
     check_lists,
     check_references,
     headword_displays,
@@ -320,23 +325,23 @@ class HeadTests(unittest.TestCase):
             head_errors(
                 r"\Headword{'avum}{\B{'avum}}{\Pronunciation{Pa.vun} "
                 r"\Pronunciation[coll.]{.vUn} \DialectForm{rn}{\cp{'a}vùn}{Pa.vUn} "
-                r"\emph{vtr.} save.}",
-                r"\Headword{val}{\B{val}}{\Pronunciation{val} \emph{adv.}\Dialect{rn} hard.}",
-                r"\Headword{fn}{\B{fn}}{\Pronunciation{fn} \DialectForm{fn}{fn}{fn} \emph{n.} x.}",
+                r"\Grammar{vtr.} save.}",
+                r"\Headword{val}{\B{val}}{\Pronunciation{val} \Grammar{adv.}\Dialect{rn} hard.}",
+                r"\Headword{fn}{\B{fn}}{\Pronunciation{fn} \DialectForm{fn}{fn}{fn} \Grammar{n.} x.}",
             ),
             [],
         )
 
     def test_entry_without_pronunciation_is_an_error(self) -> None:
-        messages = head_errors(r"\Headword{kxu}{\B{kxu}}{\I{[k'u]} \emph{n.} harm.}")
+        messages = head_errors(r"\Headword{kxu}{\B{kxu}}{\I{[k'u]} \Grammar{n.} harm.}")
         self.assertEqual(len(messages), 1)
         self.assertIn("\\Pronunciation", messages[0])
 
     def test_numbered_sense_supplies_the_pronunciation(self) -> None:
         self.assertEqual(
             head_errors(
-                r"\Headword{kxu}{\B{kxu}}{\textsc{i}. \Pronunciation{k'u} \emph{n.} harm."
-                r" \textsc{ii}. \Pronunciation{k'u} \emph{vtr.} harm.}"
+                r"\Headword{kxu}{\B{kxu}}{\textsc{i}. \Pronunciation{k'u} \Grammar{n.} harm."
+                r" \textsc{ii}. \Pronunciation{k'u} \Grammar{vtr.} harm.}"
             ),
             [],
         )
@@ -353,17 +358,17 @@ class HeadTests(unittest.TestCase):
         )
 
     def test_colon_after_the_label_is_not_a_pointer(self) -> None:
-        messages = head_errors(r"\Headword{kxu}{\B{kxu}}{\emph{n.} harm: much.}")
+        messages = head_errors(r"\Headword{kxu}{\B{kxu}}{\Grammar{n.} harm: much.}")
         self.assertEqual(len(messages), 1)
 
     def test_colon_in_the_ipa_does_not_make_a_pointer(self) -> None:
         self.assertEqual(
-            head_errors(r"\Headword{sa}{\B{sa}}{\Pronunciation{sa:} \emph{intj.} cry.}"),
+            head_errors(r"\Headword{sa}{\B{sa}}{\Pronunciation{sa:} \Grammar{intj.} cry.}"),
             [],
         )
 
     def test_empty_pronunciation_is_an_error(self) -> None:
-        messages = head_errors(r"\Headword{kxu}{\B{kxu}}{\Pronunciation{ } \emph{n.} harm.}")
+        messages = head_errors(r"\Headword{kxu}{\B{kxu}}{\Pronunciation{ } \Grammar{n.} harm.}")
         self.assertEqual(len(messages), 1)
         self.assertIn("empty", messages[0])
 
@@ -371,22 +376,22 @@ class HeadTests(unittest.TestCase):
         for ipa in ("[k'u]", "k'u]", "[k'u"):
             with self.subTest(ipa=ipa):
                 messages = head_errors(
-                    r"\Headword{kxu}{\B{kxu}}{\Pronunciation{" + ipa + r"} \emph{n.} harm.}"
+                    r"\Headword{kxu}{\B{kxu}}{\Pronunciation{" + ipa + r"} \Grammar{n.} harm.}"
                 )
                 self.assertEqual(len(messages), 1)
                 self.assertIn("bracket", messages[0])
 
     def test_unknown_pronunciation_option_is_an_error(self) -> None:
         messages = head_errors(
-            r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} \Pronunciation[fast]{ku} \emph{n.} harm.}"
+            r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} \Pronunciation[fast]{ku} \Grammar{n.} harm.}"
         )
         self.assertEqual(len(messages), 1)
         self.assertIn("'fast'", messages[0])
 
     def test_colloquial_pronunciation_not_after_another_is_an_error(self) -> None:
         for body in (
-            r"\Pronunciation[coll.]{k'u} \emph{n.} harm.",
-            r"\Pronunciation{k'u} \emph{or} \B{kxù} \Pronunciation[coll.]{ku} \emph{n.} harm.",
+            r"\Pronunciation[coll.]{k'u} \Grammar{n.} harm.",
+            r"\Pronunciation{k'u} \emph{or} \B{kxù} \Pronunciation[coll.]{ku} \Grammar{n.} harm.",
         ):
             with self.subTest(body=body):
                 messages = head_errors(r"\Headword{kxu}{\B{kxu}}{" + body + "}")
@@ -395,7 +400,7 @@ class HeadTests(unittest.TestCase):
 
     def test_brackets_in_a_dialect_pronunciation_are_an_error(self) -> None:
         messages = head_errors(
-            r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} \DialectForm{rn}{kxù}{k'U]} \emph{n.} harm.}"
+            r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} \DialectForm{rn}{kxù}{k'U]} \Grammar{n.} harm.}"
         )
         self.assertEqual(len(messages), 1)
         self.assertIn("bracket", messages[0])
@@ -404,7 +409,7 @@ class HeadTests(unittest.TestCase):
         for macro in (r"\DialectForm{lw}{kxu}{k'u}", r"\Dialect{RN}"):
             with self.subTest(macro=macro):
                 messages = head_errors(
-                    r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} " + macro + r" \emph{n.} harm.}"
+                    r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} " + macro + r" \Grammar{n.} harm.}"
                 )
                 self.assertEqual(len(messages), 1)
                 self.assertIn("rn, fn", messages[0])
@@ -413,17 +418,208 @@ class HeadTests(unittest.TestCase):
         for macro in (r"\DialectForm{rn}{ }{k'u}", r"\DialectForm{rn}{kxù}{}"):
             with self.subTest(macro=macro):
                 messages = head_errors(
-                    r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} " + macro + r" \emph{n.} harm.}"
+                    r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} " + macro + r" \Grammar{n.} harm.}"
                 )
                 self.assertEqual(len(messages), 1)
                 self.assertIn("empty", messages[0])
+
+    def test_entry_without_word_type_is_an_error(self) -> None:
+        messages = head_errors(r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} harm.}")
+        self.assertEqual(len(messages), 1)
+        self.assertIn("\\Grammar", messages[0])
+
+    def test_word_type_before_the_pronunciation_is_an_error(self) -> None:
+        messages = head_errors(
+            r"\Headword{kxu}{\B{kxu}}{\Grammar{n.} \Pronunciation{k'u} harm.}"
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn("before", messages[0])
+
+    def test_lettered_senses_supply_the_word_type(self) -> None:
+        self.assertEqual(
+            head_errors(
+                r"\Headword{kan}{\B{kan}}{\Pronunciation{kan} (\emph{a. vtr.}) aim."
+                r" (\emph{b. vin.}) aim.}"
+            ),
+            [],
+        )
+
+    def test_lettered_sense_below_the_head_does_not_supply_the_word_type(self) -> None:
+        messages = head_errors(
+            r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} harm."
+            "\n" r"    (\emph{a. proverb}) \B{Kxu.}}"
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn("\\Grammar", messages[0])
+
+    def test_colon_in_braces_or_brackets_does_not_make_a_pointer(self) -> None:
+        for text in (
+            r"\LINK{https://naviteri.org/}{b}",
+            r"[lit.: a word]",
+            r"(\emph{lit.}: a word)",
+        ):
+            with self.subTest(text=text):
+                messages = head_errors(
+                    r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} harm. " + text + "}"
+                )
+                self.assertEqual(len(messages), 1)
+                self.assertIn("\\Grammar", messages[0])
+
+    def test_colon_before_the_word_type_is_a_pointer(self) -> None:
+        self.assertEqual(
+            head_errors(r"\Headword{fo}{\B{fo}}{\Pronunciation{fo} : \Ref{ayfo}{ayfo} \Grammar{pn.}}"),
+            [],
+        )
+
+
+def label_errors(*entries: str) -> list[str]:
+    source = "\n".join(entries)
+    macros = [
+        macro
+        for macro in walk(source, Path("t.tex"), 0, len(source))
+        if macro.complete
+    ]
+    return [message for _, message in check_labels(macros)]
+
+
+def entry(head: str) -> str:
+    return r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} " + head + " harm.}"
+
+
+class LabelTests(unittest.TestCase):
+    def test_labels_from_the_lists_in_order_pass(self) -> None:
+        self.assertEqual(
+            label_errors(
+                entry(r"\Grammar{n.}"),
+                entry(r"\Grammar{n., adj.} \Category{fauna, nfp.}"),
+                entry(r"\Grammar{adp.+}"),
+                entry(r"\Grammar{n.} \Category{flora, loan}"),
+                entry(r"\Grammar{n.} \Category{male name}, \emph{of a clan}"),
+            ),
+            [],
+        )
+
+    def test_label_off_the_list_is_an_error(self) -> None:
+        for head, label in (
+            (r"\Grammar{noun}", "'noun'"),
+            (r"\Grammar{n.} \Category{n.}", "'n.'"),
+            (r"\Grammar{fauna}", "'fauna'"),
+            (r"\Grammar{n.,}", "''"),
+        ):
+            with self.subTest(head=head):
+                messages = label_errors(entry(head))
+                self.assertEqual(len(messages), 1)
+                self.assertIn(label, messages[0])
+
+    def test_labels_out_of_order_are_an_error(self) -> None:
+        for head in (r"\Grammar{adj., n.}", r"\Grammar{n.} \Category{nfp., fauna}"):
+            with self.subTest(head=head):
+                messages = label_errors(entry(head))
+                self.assertEqual(len(messages), 1)
+                self.assertIn("order", messages[0])
+
+    def test_same_label_twice_is_an_error(self) -> None:
+        messages = label_errors(entry(r"\Grammar{n., n.}"))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("twice", messages[0])
+
+    def test_category_not_directly_after_grammar_is_an_error(self) -> None:
+        for head in (r"\Grammar{n.} harm \Category{fauna}", r"\Category{fauna}"):
+            with self.subTest(head=head):
+                messages = label_errors(entry(head))
+                self.assertEqual(len(messages), 1)
+                self.assertIn("directly after", messages[0])
+
+    def test_infix_positions_pass(self) -> None:
+        self.assertEqual(
+            label_errors(
+                r"\Headword{kxu}{\B{kxu}}{\Pronunciation{"
+                r"P$\cdot$aw.nIm} \Grammar{vtr.} \InfixPositions{11} avoid.}",
+                r"\Headword{kxu}{\B{kxu}}{\Pronunciation{t$\cdot$a.r$\cdot$on}"
+                r" \Pronunciation{x} \Grammar{vtr.} \Category{nfp.} \InfixPositions{12} hunt.}",
+            ),
+            [],
+        )
+
+    def test_infix_positions_not_two_digits_are_an_error(self) -> None:
+        for digits in ("1", "123", "1a", ""):
+            with self.subTest(digits=digits):
+                messages = label_errors(
+                    r"\Headword{kxu}{\B{kxu}}{\Pronunciation{t$\cdot$a.r$\cdot$on}"
+                    r" \Grammar{vtr.} \InfixPositions{" + digits + "} hunt.}"
+                )
+                self.assertEqual(len(messages), 1)
+                self.assertIn("two digits", messages[0])
+
+    def test_infix_dots_not_matching_the_digits_are_an_error(self) -> None:
+        for ipa, digits in (("ta.r$\\cdot$on", "12"), ("t$\\cdot$a.r$\\cdot$on", "11")):
+            with self.subTest(ipa=ipa, digits=digits):
+                messages = label_errors(
+                    r"\Headword{kxu}{\B{kxu}}{\Pronunciation{" + ipa + "}"
+                    r" \Grammar{vtr.} \InfixPositions{" + digits + "} hunt.}"
+                )
+                self.assertEqual(len(messages), 1)
+                self.assertIn("$\\cdot$", messages[0])
+
+    def test_hand_written_label_after_the_pronunciation_is_an_error(self) -> None:
+        for head in (
+            r"\emph{n.}",
+            r"\emph{inf. in}",
+            r"~\emph{prod. vtr.}",
+            r"\DialectForm{rn}{kxù}{k'U} \emph{n.}",
+        ):
+            with self.subTest(head=head):
+                messages = label_errors(entry(head))
+                self.assertEqual(len(messages), 1)
+                self.assertIn("hand-written", messages[0])
+
+    def test_hand_written_label_after_the_word_type_is_an_error(self) -> None:
+        for head in (
+            r"\Grammar{n.}~\ding{96}",
+            r"\Grammar{n.}, \ding{246}",
+            r"\Grammar{adj.} \textsc{lw}",
+            r"\Grammar{n.}, {\textsc{lw}}",
+            r"\Grammar{n.} \emph{male name}",
+        ):
+            with self.subTest(head=head):
+                messages = label_errors(entry(head))
+                self.assertEqual(len(messages), 1)
+                self.assertIn("hand-written", messages[0])
+
+    def test_free_text_after_the_word_type_passes(self) -> None:
+        for head in (
+            r"\Grammar{n.} \emph{name of a clan}",
+            r"\Grammar{n.} \Category{flora} \emph{atokirina}",
+            r"\Grammar{n.} (\ding{43}~\Ref{x}{x})",
+        ):
+            with self.subTest(head=head):
+                self.assertEqual(label_errors(entry(head)), [])
+
+    def test_free_text_after_the_pronunciation_passes(self) -> None:
+        for head in (
+            r"\emph{prod.} \Grammar{vtr.}",
+            r"\emph{or} \B{kxù} \Pronunciation{k'U} \Grammar{n.}",
+            r"(\emph{gen.} \B{kxuyä}) \Grammar{n.}",
+            r"\emph{n.s}",
+        ):
+            with self.subTest(head=head):
+                self.assertEqual(label_errors(entry(head)), [])
+
+    def test_label_missing_from_the_abbreviations_is_an_error(self) -> None:
+        rows = {abbreviation_key(label) for label in GRAMMAR + CATEGORIES}
+        self.assertEqual(check_abbreviations(rows), [])
+        rows -= {r"\emph{n.}", r"\ding{96}", r"\emph{adp.}\texttt{+}"}
+        messages = check_abbreviations(rows)
+        self.assertEqual(len(messages), 3)
+        for label in ("'n.'", "'flora'", "'adp.+'"):
+            self.assertTrue(any(label in message for message in messages))
 
 
 class PronunciationOrderTests(unittest.TestCase):
     def test_pronunciation_settles_diphthongs(self) -> None:
         source = (
-            r"\Headword{txaw}{\B{txaw}}{\Pronunciation{t'aw} \emph{adj.} raw.}"
-            r"\Headword{txawew}{\B{txa\-wew}}{\Pronunciation{t'a.wEw} \emph{n.} hunt.}"
+            r"\Headword{txaw}{\B{txaw}}{\Pronunciation{t'aw} \Grammar{adj.} raw.}"
+            r"\Headword{txawew}{\B{txa\-wew}}{\Pronunciation{t'a.wEw} \Grammar{n.} hunt.}"
         )
         keys = headword_keys(list(walk(source, Path("t.tex"), 0, len(source))))
         self.assertLess(keys["txawew"], keys["txaw"])
