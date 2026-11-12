@@ -223,8 +223,137 @@
 % The two positions in old-style figures with a plain comma between them.
 \def\Dictionary@positions#1,#2\@nil{\on{#1},\on{#2}}
 
+% Codes, sources and examples. \DefineSite{b}{b}{description} and
+% \DefineOrigin{a3}{a\on{3}}{description} define a code: where a URL points,
+% or the work a line first appeared in. Each adds a row to \Codes, which the
+% Abbreviations chapter sets in a tabular. \DefineSource[origin]{key}{site}{url}
+% defines a source once; a source without a URL has an empty site. An unknown
+% code, key or a key defined twice stops the build.
+\ExplSyntaxOn
+\tl_new:N \g__dictionary_code_rows_tl
+\cs_new_protected:Npn \__dictionary_define_code:nnnn #1#2#3#4
+  {
+    \cs_if_exist:cTF { c__dictionary_code_#2_tl }
+      { \PackageError { dictionary } { Code~#2~is~defined~twice } { } }
+      {
+        \tl_const:cn { c__dictionary_code_#2_tl } {#3}
+        \tl_const:cn { c__dictionary_kind_#2_tl } {#1}
+        \tl_gput_right:Nn \g__dictionary_code_rows_tl
+          { \textsc { \cb {#3} } & = & \Dictionary@text {#4} \\ }
+      }
+  }
+\NewDocumentCommand { \DefineSite } { m m m }
+  { \__dictionary_define_code:nnnn { site } {#1} {#2} {#3} }
+\NewDocumentCommand { \DefineOrigin } { m m m }
+  { \__dictionary_define_code:nnnn { origin } {#1} {#2} {#3} }
+\cs_new:Npn \Codes { \g__dictionary_code_rows_tl }
+\cs_new_protected:Npn \__dictionary_check_code:nn #1#2
+  {
+    \tl_if_blank:nF {#2}
+      {
+        \cs_if_exist:cTF { c__dictionary_kind_#2_tl }
+          {
+            \str_if_eq:eeF { \tl_use:c { c__dictionary_kind_#2_tl } } {#1}
+              { \PackageError { dictionary } { #2~is~not~a~#1~code } { } }
+          }
+          { \PackageError { dictionary } { Unknown~code~#2 } { } }
+      }
+  }
+\NewDocumentCommand { \DefineSource } { O{} m m m }
+  {
+    \cs_if_exist:cTF { c__dictionary_url_#2_tl }
+      { \PackageError { dictionary } { Source~#2~is~defined~twice } { } }
+      {
+        \__dictionary_check_code:nn { origin } {#1}
+        \__dictionary_check_code:nn { site } {#3}
+        \tl_const:cn { c__dictionary_url_#2_tl } {#4}
+        \tl_const:ce { c__dictionary_mark_#2_tl }
+          {
+            \__dictionary_code:n {#1}
+            \tl_if_blank:nF {#1} { \tl_if_blank:nF {#3} { \exp_not:N \slash } }
+            \__dictionary_code:n {#3}
+          }
+      }
+  }
+% A code's printed form, or nothing for an empty or unknown code.
+\cs_new:Npn \__dictionary_code:n #1
+  {
+    \tl_if_blank:nF {#1}
+      { \cs_if_exist:cT { c__dictionary_code_#1_tl } { \exp_not:v { c__dictionary_code_#1_tl } } }
+  }
+% A source's code, origin/site, in blue, as a link when it has a URL.
+\cs_new_protected:Npn \__dictionary_cite:n #1
+  {
+    \cs_if_exist:cTF { c__dictionary_url_#1_tl }
+      {
+        \tl_if_empty:cTF { c__dictionary_url_#1_tl }
+          { \cb { \textsc { \tl_use:c { c__dictionary_mark_#1_tl } } } }
+          {
+            \exp_args:Nv \LINK { c__dictionary_url_#1_tl }
+              { \tl_use:c { c__dictionary_mark_#1_tl } }
+          }
+      }
+      { \PackageError { dictionary } { Unknown~source~#1 } { } }
+  }
+% \Example{na'vi}{english}{key}: renderings of the Na'vi separated by | are
+% set in bold with "or" between them; a | inside braces is left alone. A
+% comma follows the Na'vi unless it ends in . ? or !, then the English and,
+% after a tie, the code. \Example*{na'vi}{english} has no source.
+\seq_new:N \l__dictionary_renderings_seq
+\bool_new:N \l__dictionary_later_rendering_bool
+\cs_new_protected:Npn \__dictionary_example:nn #1#2
+  {
+    \seq_set_split:Nnn \l__dictionary_renderings_seq { | } {#1}
+    \bool_set_false:N \l__dictionary_later_rendering_bool
+    \seq_map_inline:Nn \l__dictionary_renderings_seq
+      {
+        \bool_if:NT \l__dictionary_later_rendering_bool
+          { \c_space_tl \emph { or } \c_space_tl }
+        \bool_set_true:N \l__dictionary_later_rendering_bool
+        \B { \Dictionary@text {##1} }
+      }
+    \Dictionary@sentenceend {#1}
+    \ifDictionary@sentenceend \else , \fi
+    \c_space_tl
+    \Dictionary@text {#2}
+  }
+\NewDocumentCommand { \Example } { s m m }
+  {
+    \IfBooleanTF {#1}
+      { \__dictionary_example:nn {#2} {#3} }
+      { \__dictionary_example_cited:nnn {#2} {#3} }
+  }
+\cs_new_protected:Npn \__dictionary_example_cited:nnn #1#2#3
+  {
+    \__dictionary_example:nn {#1} {#2}
+    \nobreakspace
+    \__dictionary_cite:n {#3}
+  }
+% \Source{key}: a source that attests the word or a note, not an example.
+\NewDocumentCommand { \Source } { m }
+  { \unskip \nobreakspace \__dictionary_cite:n {#1} }
+\ExplSyntaxOff
+% Whether the Na'vi ends a sentence: in . ? or !, an ellipsis, or one of
+% these before a closing quote.
+\newif\ifDictionary@sentenceend
+\def\Dictionary@endsin#1#2{%
+  \in@{#2\@nil}{#1\@nil}\ifin@\Dictionary@sentenceendtrue\fi}
+\newcommand{\Dictionary@sentenceend}[1]{%
+  \Dictionary@sentenceendfalse
+  \Dictionary@endsin{#1}{.}\Dictionary@endsin{#1}{?}\Dictionary@endsin{#1}{!}%
+  \Dictionary@endsin{#1}{…}\Dictionary@endsin{#1}{\ldots}\Dictionary@endsin{#1}{\dots}%
+  \Dictionary@endsin{#1}{.'}\Dictionary@endsin{#1}{?'}\Dictionary@endsin{#1}{!'}%
+  \Dictionary@endsin{#1}{.''}\Dictionary@endsin{#1}{?''}\Dictionary@endsin{#1}{!''}%
+}
+% \Literally{text}: a literal translation, set as [lit. text].
+\newcommand{\Literally}[1]{[lit.\space\Dictionary@text{#1}]}
+
 % Entry authoring reference:
-% \I{[]}, \cp{}, \B{}, \emph{}, $\cdot$, \LINK{}{}, \HT{}{}
+% \I{[]}, \cp{}, \B{}, \emph{}, $\cdot$, \HT{}{}; \LINK{url}{text} only outside entries
+% \Example{Oe new ki\-vä. | Oel new fu\-ta ki\-vä.}{I want to go.}{ln-frommerian-email}
+%   for an example citing a source key from 05_sources.tex; | between renderings,
+%   {|} for a verse break; \Example*{..}{..} when deliberately unsourced;
+%   \Source{key} for a source of the word or a note; \Literally{..} for [lit. ..]
 % \Ref{anchor}{dis\-play} links to an entry; \Ref[form]{tseng}{tse\-nge} when the
 %   display is a form of the headword; the homonym number goes in the display:
 %   \Ref{tute1}{tu\-te\textsuperscript{\on{1}}}; \HL{}{} only outside entries

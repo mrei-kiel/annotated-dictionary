@@ -23,9 +23,21 @@ from navi_collation import (
 ANCHOR = "anchor"  # defines a hyperlink target
 TARGET = "target"  # links to a hyperlink target
 TEXT = "text"  # typeset text, walked for nested macros
+CODE = "code"  # a site or origin code
+SOURCE = "source"  # defines a source key
+KEY = "key"  # cites a source key
+URL = "url"
 
 # Every macro the validator reads, with the role of each braced argument.
 SIGNATURES = {
+    "DefineSite": (CODE, TEXT, TEXT),
+    "DefineOrigin": (CODE, TEXT, TEXT),
+    "DefineSource": (SOURCE, CODE, URL),
+    "Example": (TEXT, TEXT, KEY),
+    "Example*": (TEXT, TEXT),
+    "Source": (KEY,),
+    "Literally": (TEXT,),
+    "LINK": (URL, TEXT),
     "HT": (ANCHOR, TEXT),
     "HL": (TARGET, TEXT),
     "Ref": (TARGET, TEXT),
@@ -56,7 +68,17 @@ OPTIONS = {
     "Ref": FORM,
     "Derivative": FORM,
     "Pronunciation": COLLOQUIAL,
+    "DefineSource": None,  # the origin code, checked by check_sources
 }
+# Macros with a starred form of their own signature.
+STARRED = ("Example",)
+
+# Examples: renderings of the Na'vi are separated by |, not joined by hand.
+HAND_JOINED_PATTERN = re.compile(r"\\emph\s*\{\s*or\s*\}|\\B(?![A-Za-z])")
+SLASH_PATTERN = re.compile(r"\\slash(?![A-Za-z])")
+# A literal translation written by hand: lit. or lit: not ending a Na'vi word,
+# except "lit. and fig.".
+HAND_LITERAL_PATTERN = re.compile(r"(?<![\w'\\-])lit[.:](?!\s*and fig\.)", re.IGNORECASE)
 
 DIALECTS = ("rn", "fn")
 # A body that reaches : before its word type is a pointer to another entry.
@@ -204,12 +226,16 @@ def walk(
     position = start
     while match := MACRO_PATTERN.search(source, position, end):
         position = match.end()
-        roles = SIGNATURES.get(match.group("name"))
+        name = match.group("name")
+        if name in STARRED and source.startswith("*", position, end):
+            name += "*"
+            position += 1
+        roles = SIGNATURES.get(name)
         if roles is None:
             continue
 
         option = None
-        if match.group("name") in OPTIONS:
+        if name in OPTIONS:
             bracket = OPTION_PATTERN.match(source, position, end)
             if bracket is not None:
                 option = bracket.group("option").strip()
@@ -226,7 +252,7 @@ def walk(
             )
 
         macro = Macro(
-            name=match.group("name"),
+            name=name,
             arguments=tuple(arguments),
             source=source,
             start=match.start(),
@@ -779,6 +805,127 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 )
 
 
+def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """Codes, the sources defined from them, and every citation of a source."""
+    kinds: dict[str, str] = {}
+    for macro in macros:
+        if macro.name in ("DefineSite", "DefineOrigin"):
+            code = macro.arguments[0].text.strip()
+            kind = "site" if macro.name == "DefineSite" else "origin"
+            if code in kinds:
+                yield macro, f"code {code!r} is defined twice"
+            kinds.setdefault(code, kind)
+
+    def check_code(macro: Macro, code: str, wanted: str) -> Iterator[tuple[Macro, str]]:
+        kind = kinds.get(code)
+        if kind is None:
+            yield macro, f"\\DefineSource has an unknown code {code!r}"
+        elif kind != wanted:
+            yield macro, f"\\DefineSource has the {kind} {code!r} used as {'an' if wanted == 'origin' else 'a'} {wanted}"
+
+    defined: dict[str, Macro] = {}
+    places: dict[tuple[str, str], str] = {}
+    for macro in macros:
+        if macro.name != "DefineSource":
+            continue
+        key = macro.arguments[0].text.strip()
+        site = macro.arguments[1].text.strip()
+        url = macro.arguments[2].text.strip()
+        origin = (macro.option or "").strip()
+        if key in defined:
+            yield macro, f"source {key!r} is defined twice"
+            continue
+        defined[key] = macro
+        if origin:
+            yield from check_code(macro, origin, "origin")
+        if site:
+            yield from check_code(macro, site, "site")
+        if site and not url:
+            yield macro, f"source {key!r} has a site but no URL"
+        elif url and not site:
+            yield macro, f"source {key!r} has a URL but no site"
+        elif not site and not origin:
+            yield macro, f"source {key!r} has neither a site nor an origin"
+        if not url and not origin:
+            continue  # reported above as missing its URL or both codes
+        if (url, origin) in places:
+            yield macro, (
+                f"source {key!r} has the same URL and origin as {places[(url, origin)]!r}"
+            )
+        places.setdefault((url, origin), key)
+
+    cited: set[str] = set()
+    for macro in macros:
+        if macro.name not in ("Example", "Source"):
+            continue
+        key = macro.arguments[-1].text.strip()
+        cited.add(key)
+        if not key:
+            yield macro, f"\\{macro.name} has an empty source key"
+        elif key not in defined:
+            yield macro, f"\\{macro.name} source {key!r} is not defined"
+    for key, macro in defined.items():
+        if key not in cited:
+            yield macro, f"source {key!r} is never cited"
+
+
+def top_level(text: str) -> str:
+    """The text without its braced groups: a / or \\slash inside braces is
+    left alone by the macros."""
+    out: list[str] = []
+    depth = 0
+    escaped = False
+    for character in text:
+        if escaped:
+            escaped = False
+        elif character == "\\":
+            escaped = True
+        elif character == "{":
+            depth += 1
+            continue
+        elif character == "}":
+            depth = max(depth - 1, 0)
+            continue
+        if depth == 0:
+            out.append(character)
+    return "".join(out)
+
+
+def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]]:
+    """Examples, \\LINK in entries and literal translations written by hand."""
+    for macro in macros:
+        if macro.name in ("Example", "Example*"):
+            navi, english = macro.arguments[0].text, macro.arguments[1].text
+            if not navi.strip():
+                yield macro, f"\\{macro.name} has an empty Na'vi field"
+            if not english.strip():
+                yield macro, f"\\{macro.name} has an empty English field"
+            if HAND_JOINED_PATTERN.search(navi):
+                yield macro, (
+                    f"\\{macro.name} renderings must be separated by | , not "
+                    "joined by \\emph{or} or \\B"
+                )
+            if SLASH_PATTERN.search(top_level(navi)):
+                yield macro, (
+                    f"\\{macro.name} Na'vi must use | between renderings and / "
+                    "within one instead of \\slash"
+                )
+            if SLASH_PATTERN.search(top_level(english)):
+                yield macro, f"\\{macro.name} must use / instead of \\slash"
+        elif macro.name == "Literally":
+            if SLASH_PATTERN.search(top_level(macro.arguments[0].text)):
+                yield macro, "\\Literally must use / instead of \\slash"
+        elif macro.name == "LINK" and enclosing_headword(macro) is not None:
+            yield macro, "\\LINK in an entry must be \\Example or \\Source"
+        elif macro.name == "Headword":
+            body = macro.arguments[2]
+            for match in HAND_LITERAL_PATTERN.finditer(macro.source, body.start, body.end):
+                line = macro.source.count("\n", 0, match.start()) + 1
+                yield Location(macro.path, line), (
+                    "literal translation written by hand must be \\Literally{..}"
+                )
+
+
 def abbreviation_key(label: str) -> str:
     """The first column of a label's row in the Abbreviations chapter."""
     return ABBREVIATION_KEYS.get(label, f"\\emph{{{label}}}")
@@ -886,6 +1033,14 @@ def main() -> int:
         report_error(macro, message)
         errors += 1
 
+    for macro, message in check_sources(macros):
+        report_error(macro, message)
+        errors += 1
+
+    for location, message in check_examples(macros):
+        report_error(location, message)
+        errors += 1
+
     abbreviations = repository / ABBREVIATIONS_FILE
     table = strip_comments(abbreviations.read_text(encoding="utf-8"))
     # A missing row is reported at the start of the table it belongs in.
@@ -899,10 +1054,13 @@ def main() -> int:
     lists = sum(macro.name in LISTS for macro in macros)
     pronunciations = sum(macro.name == "Pronunciation" for macro in macros)
     word_types = sum(macro.name == "Grammar" for macro in macros)
+    examples = sum(macro.name in ("Example", "Example*") for macro in macros)
+    sources = sum(macro.name == "DefineSource" for macro in macros)
     checked = (
         f"{len(targets)} targets, {len(links)} links, {references} references, "
         f"{lists} lists, {derivatives} derivatives, {pronunciations} "
-        f"pronunciations and {word_types} word types"
+        f"pronunciations, {word_types} word types, {examples} examples and "
+        f"{sources} sources"
     )
     if errors:
         print(f"Dictionary validation failed with {errors} error(s): {checked} checked.")

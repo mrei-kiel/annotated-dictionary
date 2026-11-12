@@ -17,6 +17,8 @@ from validate_dictionary import (
     check_labels,
     check_lists,
     check_references,
+    check_examples,
+    check_sources,
     headword_displays,
     headword_keys,
     walk,
@@ -621,6 +623,173 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(len(messages), 3)
         for label in ("'n.'", "'flora'", "'adp.+'"):
             self.assertTrue(any(label in message for message in messages))
+
+
+CODES = r"""
+\DefineSite{b}{b}{blog}
+\DefineSite{ln}{ln}{forum}
+\DefineOrigin{a}{a}{film}
+\DefineOrigin{dh}{dh}{comics}
+"""
+
+
+def source_errors(definitions: str, entries: str = "") -> list[str]:
+    source = CODES + definitions + entries
+    macros = [
+        macro
+        for macro in walk(source, Path("t.tex"), 0, len(source))
+        if macro.complete
+    ]
+    return [message for _, message in check_sources(macros)]
+
+
+def example_errors(body: str) -> list[str]:
+    source = r"\DefineSource{b-x}{b}{https://x/}" + entry(body)
+    macros = [
+        macro
+        for macro in walk(source, Path("t.tex"), 0, len(source))
+        if macro.complete
+    ]
+    return [message for _, message in check_examples(macros)]
+
+
+class SourceTests(unittest.TestCase):
+    def test_cited_sources_pass(self) -> None:
+        self.assertEqual(
+            source_errors(
+                r"\DefineSource{b-x}{b}{https://x/}"
+                r"\DefineSource[a]{b-x-a}{b}{https://x/}"
+                r"\DefineSource[dh]{dh}{}{}",
+                r"\Example{Kaltxì.}{Hello.}{b-x} \Example{Kaltxì.}{Hello.}{b-x-a}"
+                r" \Source{dh} \Example*{Kaltxì.}{Hello.}",
+            ),
+            [],
+        )
+
+    def test_unknown_or_empty_key_is_an_error(self) -> None:
+        messages = source_errors(
+            r"\DefineSource{b-x}{b}{https://x/}",
+            r"\Example{Kaltxì.}{Hello.}{b-x} \Example{Kaltxì.}{Hello.}{b-y} \Source{ }",
+        )
+        self.assertEqual(len(messages), 2)
+        self.assertIn("'b-y'", messages[0])
+        self.assertIn("empty", messages[1])
+
+    def test_source_never_cited_is_an_error(self) -> None:
+        messages = source_errors(r"\DefineSource{b-x}{b}{https://x/}")
+        self.assertEqual(len(messages), 1)
+        self.assertIn("never cited", messages[0])
+
+    def test_same_url_and_origin_twice_is_an_error(self) -> None:
+        messages = source_errors(
+            r"\DefineSource{b-x}{b}{https://x/}\DefineSource{b-y}{b}{https://x/}"
+            r"\DefineSource[dh]{dh}{}{}\DefineSource[dh]{dh2}{}{}",
+            r"\Source{b-x}\Source{b-y}\Source{dh}\Source{dh2}",
+        )
+        self.assertEqual(len(messages), 2)
+        for message in messages:
+            self.assertIn("same URL", message)
+
+    def test_key_defined_twice_is_an_error(self) -> None:
+        messages = source_errors(
+            r"\DefineSource{b-x}{b}{https://x/}\DefineSource[a]{b-x}{b}{https://x/}",
+            r"\Source{b-x}",
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn("twice", messages[0])
+
+    def test_unknown_or_misplaced_code_is_an_error(self) -> None:
+        messages = source_errors(
+            r"\DefineSource[b]{b-x}{b}{https://x/}"
+            r"\DefineSource{a-y}{a}{https://y/}"
+            r"\DefineSource{q-z}{q}{https://z/}",
+            r"\Source{b-x}\Source{a-y}\Source{q-z}",
+        )
+        self.assertEqual(len(messages), 3)
+        self.assertIn("site 'b' used as an origin", messages[0])
+        self.assertIn("origin 'a' used as a site", messages[1])
+        self.assertIn("unknown code 'q'", messages[2])
+
+    def test_code_defined_twice_is_an_error(self) -> None:
+        messages = source_errors(r"\DefineOrigin{b}{b}{again}")
+        self.assertEqual(len(messages), 1)
+        self.assertIn("'b'", messages[0])
+
+    def test_site_without_url_or_neither_code_is_an_error(self) -> None:
+        messages = source_errors(
+            r"\DefineSource{b-x}{b}{}\DefineSource{x}{}{}\DefineSource{y}{}{https://y/}",
+            r"\Source{b-x}\Source{x}\Source{y}",
+        )
+        self.assertEqual(len(messages), 3)
+        self.assertIn("no URL", messages[0])
+        self.assertIn("neither", messages[1])
+        self.assertIn("no site", messages[2])
+
+
+class ExampleTests(unittest.TestCase):
+    def test_examples_pass(self) -> None:
+        for body in (
+            r"\Example{Kaltxì.}{Hello.}{b-x}",
+            r"\Example{Oe new kivä. | Oel new futa kivä.}{I want to go.}{b-x}",
+            r"\Example{Ut {|} Ayrina'.}{Seeds | Of the tree.}{b-x}",
+            r"\Example*{Kaltxì.}{Hello. \Literally{Hi there.}}",
+            r"\emph{n.} sentence \Literally{word thread}.",
+            r"sail (\emph{lit. and fig.})",
+            r"\Example{Ke lu.}{It's not. \Literally{It is not.}}{b-x}",
+            r"\Example{Ke lu.}{It's not, i.e. \emph{s.t.\slash s.o.}}{b-x}",
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(example_errors(body), [])
+
+    def test_empty_field_is_an_error(self) -> None:
+        for body in (r"\Example{ }{Hello.}{b-x}", r"\Example*{Kaltxì.}{}"):
+            with self.subTest(body=body):
+                messages = example_errors(body)
+                self.assertEqual(len(messages), 1)
+                self.assertIn("empty", messages[0])
+
+    def test_link_in_an_entry_is_an_error(self) -> None:
+        messages = example_errors(r"\B{Kaltxì.} Hello.~\LINK{https://x/}{b}")
+        self.assertEqual(len(messages), 1)
+        self.assertIn("\\LINK", messages[0])
+
+    def test_hand_joined_renderings_are_an_error(self) -> None:
+        for body in (
+            r"\Example{Oe new kivä. \emph{or} Oel new futa kivä.}{I want to go.}{b-x}",
+            r"\Example{Oe new kivä.\slash Oel new futa kivä.}{I want to go.}{b-x}",
+            r"\Example{Oe new kivä. \B{Oel new futa kivä.}}{I want to go.}{b-x}",
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(len(example_errors(body)), 1)
+
+    def test_slash_in_the_english_is_an_error(self) -> None:
+        for body in (
+            r"\Example{Kaltxì.}{Hi\slash Hello.}{b-x}",
+            r"\Example{Kaltxì.}{Hello. \Literally{hi\slash hello}}{b-x}",
+        ):
+            with self.subTest(body=body):
+                messages = example_errors(body)
+                self.assertEqual(len(messages), 1)
+                self.assertIn("/", messages[0])
+
+    def test_hand_written_literal_is_an_error(self) -> None:
+        for body in (
+            r"\Example{Kaltxì.}{Hello. [lit.: hi]}{b-x}",
+            r"\emph{n.} sentence, \emph{lit.}: word thread.",
+            r"\emph{n.} a thousand (lit. 512) beads",
+            r"\emph{n.} sail [lit: wind cloth]",
+            r"\emph{n.} sail [Lit.: wind cloth]",
+        ):
+            with self.subTest(body=body):
+                messages = example_errors(body)
+                self.assertEqual(len(messages), 1)
+                self.assertIn("\\Literally", messages[0])
+
+    def test_navi_word_ending_in_lit_passes(self) -> None:
+        self.assertEqual(
+            example_errors(r"\Example{Fmi mi\-vak\-to pa'\-lit!}{Try.}{b-x} \B{Stxe\-lit.}"),
+            [],
+        )
 
 
 class PronunciationOrderTests(unittest.TestCase):
