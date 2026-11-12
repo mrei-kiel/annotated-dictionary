@@ -38,6 +38,7 @@ SIGNATURES = {
     "Source": (KEY,),
     "Literally": (TEXT,),
     "LINK": (URL, TEXT),
+    "href": (URL, TEXT),
     "HT": (ANCHOR, TEXT),
     "HL": (TARGET, TEXT),
     "Ref": (TARGET, TEXT),
@@ -915,8 +916,8 @@ def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]
         elif macro.name == "Literally":
             if SLASH_PATTERN.search(top_level(macro.arguments[0].text)):
                 yield macro, "\\Literally must use / instead of \\slash"
-        elif macro.name == "LINK" and enclosing_headword(macro) is not None:
-            yield macro, "\\LINK in an entry must be \\Example or \\Source"
+        elif macro.name in ("LINK", "href") and enclosing_headword(macro) is not None:
+            yield macro, f"\\{macro.name} in an entry must be \\Example or \\Source"
         elif macro.name == "Headword":
             body = macro.arguments[2]
             for match in HAND_LITERAL_PATTERN.finditer(macro.source, body.start, body.end):

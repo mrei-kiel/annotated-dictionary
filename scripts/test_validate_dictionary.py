@@ -749,9 +749,14 @@ class ExampleTests(unittest.TestCase):
                 self.assertIn("empty", messages[0])
 
     def test_link_in_an_entry_is_an_error(self) -> None:
-        messages = example_errors(r"\B{Kaltxì.} Hello.~\LINK{https://x/}{b}")
-        self.assertEqual(len(messages), 1)
-        self.assertIn("\\LINK", messages[0])
+        for body, name in (
+            (r"\B{Kaltxì.} Hello.~\LINK{https://x/}{b}", "\\LINK"),
+            (r"\B{Kaltxì.} Hello.~{\color{blue}\href{https://x/}{\textsc{b}}}", "\\href"),
+        ):
+            with self.subTest(body=body):
+                messages = example_errors(body)
+                self.assertEqual(len(messages), 1)
+                self.assertIn(name, messages[0])
 
     def test_hand_joined_renderings_are_an_error(self) -> None:
         for body in (
