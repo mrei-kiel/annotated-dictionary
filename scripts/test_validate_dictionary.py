@@ -9,6 +9,7 @@ from pathlib import Path
 from validate_dictionary import (
     agrees,
     check_derivatives,
+    check_lists,
     check_references,
     headword_displays,
     headword_keys,
@@ -202,6 +203,102 @@ class ReferenceTests(unittest.TestCase):
         )
         self.assertEqual(
             reference_errors(r"\Derivatives{\Derivative[form]{tseng}{tse\-nge}{place}}"),
+            [],
+        )
+
+
+def list_errors(body: str) -> list[str]:
+    source = REFERENCE_HEADWORDS + r"\Headword{ta}{\B{ta}}{\I{[ta]} from." + body + "}\n"
+    macros = [
+        macro
+        for macro in walk(source, Path("t.tex"), 0, len(source))
+        if macro.complete
+    ]
+    return [message for _, message in check_lists(macros)]
+
+
+class ListTests(unittest.TestCase):
+    def test_lists_of_references_pass(self) -> None:
+        self.assertEqual(
+            list_errors(
+                r"""
+                \SeeAlso{
+                  \Ref{win}{win}
+                  \Ref[form]{tseng}{tse\-nge}
+                }
+                \SeeAlso{\Ref{win}{win}}
+                \Opposite{\Ref{tseng}{tseng}}
+                """
+            ),
+            [],
+        )
+
+    def test_empty_list_is_an_error(self) -> None:
+        messages = list_errors(r"\SeeAlso{ }")
+        self.assertEqual(len(messages), 1)
+        self.assertIn("empty", messages[0])
+
+    def test_anything_but_references_is_an_error(self) -> None:
+        self.assertEqual(len(list_errors(r"\SeeAlso{\Ref{win}{win}, with}")), 1)
+        self.assertIn("\\Opposite may hold only \\Ref items", list_errors(r"\Opposite{\B{win}}"))
+
+    def test_see_also_after_opposite_is_an_error(self) -> None:
+        messages = list_errors(
+            r"\Opposite{\Ref{win}{win}}" "\n" r"\SeeAlso{\Ref{tseng}{tseng}}"
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn("\\SeeAlso", messages[0])
+        self.assertIn("\\Opposite", messages[0])
+
+    def test_see_also_after_opposite_in_another_bracket_passes(self) -> None:
+        self.assertEqual(
+            list_errors(r"\Opposite{\Ref{win}{win}} then \SeeAlso{\Ref{tseng}{tseng}}"),
+            [],
+        )
+
+    def test_see_also_after_opposite_past_a_blank_line_passes(self) -> None:
+        self.assertEqual(
+            list_errors(
+                r"\Opposite{\Ref{win}{win}}" "\n  \n" r"\SeeAlso{\Ref{tseng}{tseng}}"
+            ),
+            [],
+        )
+
+    def test_own_headword_is_an_error(self) -> None:
+        messages = list_errors(r"\SeeAlso{\Ref{ta}{ta}}")
+        self.assertEqual(len(messages), 1)
+        self.assertIn("'ta'", messages[0])
+
+    def test_same_target_twice_in_one_list_is_an_error(self) -> None:
+        messages = list_errors(r"\SeeAlso{\Ref{win}{win} \Ref{win}{win}}")
+        self.assertEqual(len(messages), 1)
+        self.assertIn("'win'", messages[0])
+
+    def test_same_target_under_see_also_and_opposite_passes(self) -> None:
+        self.assertEqual(
+            list_errors(r"\SeeAlso{\Ref{win}{win}} \Opposite{\Ref{win}{win}}"), []
+        )
+
+    def test_self_link_in_free_text_passes(self) -> None:
+        self.assertEqual(list_errors(r"(\emph{with} \Ref{ta}{ta})"), [])
+
+    def test_hand_written_reference_bracket_is_an_error(self) -> None:
+        for bracket in (
+            r"(\ding{43}~\Ref{win}{win}, \Ref{tseng}{tseng})",
+            r"(\ding{214}~\Ref{win}{win})",
+            r"(\ding{43}~\Ref{win}{win}; \ding{214}~‹\Ref{us}{us}›)",
+        ):
+            with self.subTest(bracket=bracket):
+                messages = list_errors(" " + bracket)
+                self.assertEqual(len(messages), 1)
+                self.assertIn("\\SeeAlso", messages[0])
+
+    def test_free_text_bracket_with_a_symbol_passes(self) -> None:
+        self.assertEqual(
+            list_errors(r"(\emph{used with} \ding{43}~\Ref{win}{win})"), []
+        )
+        self.assertEqual(
+            list_errors(r"(\ding{43}~\Ref{win}{win}, with; \Ref{tseng}{tseng}, in)"),
             [],
         )
 

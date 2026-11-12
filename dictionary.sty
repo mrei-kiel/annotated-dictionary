@@ -103,6 +103,51 @@
 \AddToHook{begindocument}{\let\Ref\Dictionary@Ref}
 \DeclareHookRule{begindocument}{nameref}{before}{dictionary}
 
+% Lists of references: \SeeAlso (☞, see or compare) and \Opposite (⇔). Each
+% holds only \Ref items and prints them with commas between. Adjacent lists,
+% with nothing but spaces between them, share one bracket: ; between lists,
+% the symbol only where it changes. A space after the last list is kept.
+% \Dictionary@listopen and \Dictionary@listclose set the bracket.
+\newif\ifDictionary@inlist
+\newif\ifDictionary@firstitem
+\newif\ifDictionary@spaceafter
+\let\Dictionary@listsymbol\@empty
+\newcommand{\Dictionary@listopen}{(}
+\newcommand{\Dictionary@listclose}{)}
+\newcommand{\SeeAlso}[1]{\Dictionary@list{43}{#1}}
+\newcommand{\Opposite}[1]{\Dictionary@list{214}{#1}}
+\newcommand{\Dictionary@list}[2]{%
+  \ifDictionary@inlist;\space\else\Dictionary@listopen\fi
+  \def\Dictionary@symbol{#1}%
+  \ifx\Dictionary@symbol\Dictionary@listsymbol\else\ding{#1}~\fi
+  \global\let\Dictionary@listsymbol\Dictionary@symbol
+  \begingroup
+    \let\Ref\Dictionary@listitem
+    \Dictionary@firstitemtrue
+    \ignorespaces#2\unskip
+  \endgroup
+  \futurelet\Dictionary@next\Dictionary@listnext
+}
+\newcommand{\Dictionary@listitem}[3][]{%
+  \ifDictionary@firstitem\Dictionary@firstitemfalse\else,\space\fi
+  \Dictionary@Ref[#1]{#2}{#3}\ignorespaces
+}
+\newcommand{\Dictionary@listnext}{%
+  \ifx\Dictionary@next\@sptoken
+    \Dictionary@spaceaftertrue
+  \else
+    \Dictionary@spaceafterfalse
+  \fi
+  \@ifnextchar\SeeAlso{\global\Dictionary@inlisttrue}{%
+    \@ifnextchar\Opposite{\global\Dictionary@inlisttrue}{\Dictionary@listend}}%
+}
+\newcommand{\Dictionary@listend}{%
+  \Dictionary@listclose
+  \global\Dictionary@inlistfalse
+  \global\let\Dictionary@listsymbol\@empty
+  \ifDictionary@spaceafter\space\fi
+}
+
 % Entry authoring reference:
 % \I{[]}, \cp{}, \B{}, \emph{}, $\cdot$, \LINK{}{}, \HT{}{}
 % \Ref{anchor}{dis\-play} links to an entry; \Ref[form]{tseng}{tse\-nge} when the
@@ -113,6 +158,9 @@
 % \ding{214} opposite of
 % \ding{43}  see or compare with entry
 % \ding{246} military, combat, archery
+% \SeeAlso{\Ref{..}{..} \Ref{..}{..}} \Opposite{\Ref{..}{..}} for a bracket holding only
+%   references, ☞ lists first; a repeated \SeeAlso adds a ;-group; \ding{43}~ by hand
+%   only in free text
 % \Derivatives{\Derivative{anchor}{dis\-play}{gloss, no final period}}, last in the entry;
 %   \Derivative[form]{...} as on \Ref
 %   items in grapheme order of their targets; \Derivatives[unsorted]{...} keeps a paradigm's order

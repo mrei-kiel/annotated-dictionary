@@ -33,8 +33,12 @@ SIGNATURES = {
     "Redirect": (TEXT, TARGET, TEXT),
     "Derivatives": (TEXT,),
     "Derivative": (TARGET, TEXT, TEXT),
+    "SeeAlso": (TEXT,),
+    "Opposite": (TEXT,),
     "textsc": (TEXT,),
 }
+
+LISTS = ("SeeAlso", "Opposite")
 
 UNSORTED = "unsorted"
 FORM = "form"
@@ -53,6 +57,15 @@ COMMAND_ARGUMENT_PATTERN = re.compile(r"\\[A-Za-z]+\*?\s*\{([^{}]*)\}")
 COMMAND_PATTERN = re.compile(r"\\[A-Za-z]+\*?")
 OPTIONAL_LETTERS_PATTERN = re.compile(r"\(([^()]*)\)")
 AFFIX_MARKS = " ,+-"
+
+# A bracket holding only these is a list and must be written as one.
+REFERENCE_PATTERN = re.compile(
+    r"\\Ref\s*(?:\[[^\]{}]*\])?\s*\{[^{}]*\}\s*"
+    r"\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}"
+)
+LIST_SYMBOL_PATTERN = re.compile(r"\\ding\s*\{(?:43|214)\}")
+LIST_PUNCTUATION_PATTERN = re.compile(r"[\s,;~‹›]")
+LIST_GAP_PATTERN = re.compile(r"[ \t]*(?:\r?\n[ \t]*)?")
 
 
 @dataclass(frozen=True)
@@ -88,6 +101,12 @@ class Macro:
     @property
     def complete(self) -> bool:
         return len(self.arguments) == len(SIGNATURES[self.name])
+
+
+@dataclass(frozen=True)
+class Location:
+    path: Path
+    line: int
 
 
 def strip_comments(source: str) -> str:
@@ -204,9 +223,15 @@ def check_derivatives_list(
         yield macro, "\\Derivatives must be inside a \\Headword body"
     elif macro.source[macro.end : entry.arguments[2].end].strip():
         yield macro, "\\Derivatives must be last in its entry"
+    yield from check_items_only(macro, children, "Derivative")
 
+
+def check_items_only(
+    macro: Macro, children: list[Macro], item_name: str
+) -> Iterator[tuple[Macro, str]]:
+    """A list macro holds at least one item and nothing between its items."""
     argument = macro.arguments[0]
-    items = [child for child in children if child.name == "Derivative"]
+    items = [child for child in children if child.name == item_name]
     remainder = ""
     cursor = argument.start
     for item in items:
@@ -214,9 +239,9 @@ def check_derivatives_list(
         cursor = item.end
     remainder += macro.source[cursor : argument.end]
     if remainder.strip():
-        yield macro, "\\Derivatives may hold only \\Derivative items"
+        yield macro, f"\\{macro.name} may hold only \\{item_name} items"
     if not items:
-        yield macro, "\\Derivatives is empty"
+        yield macro, f"\\{macro.name} is empty"
 
 
 def check_derivative_item(
@@ -422,6 +447,92 @@ def check_derivatives(
                 yield macro, "derivative list must use \\Derivatives"
 
 
+def brackets(source: str, start: int, end: int) -> Iterator[tuple[int, int]]:
+    """Each balanced (...) between start and end that closes within its braces."""
+    opening = source.find("(", start, end)
+    while opening >= 0:
+        braces = parentheses = 0
+        cursor = opening
+        while cursor < end:
+            character = source[cursor]
+            if character == "\\":
+                cursor += 2
+                continue
+            if character == "{":
+                braces += 1
+            elif character == "}":
+                braces -= 1
+                if braces < 0:
+                    break
+            elif character == "(" and braces == 0:
+                parentheses += 1
+            elif character == ")" and braces == 0:
+                parentheses -= 1
+                if parentheses == 0:
+                    yield opening, cursor + 1
+                    break
+            cursor += 1
+        opening = source.find("(", opening + 1, end)
+
+
+def holds_only_references(text: str) -> bool:
+    """Whether a bracket's text is a hand-written ☞ or ⇔ list of references."""
+    if not LIST_SYMBOL_PATTERN.search(text):
+        return False
+    rest = REFERENCE_PATTERN.sub("", text)
+    rest = LIST_SYMBOL_PATTERN.sub("", rest)
+    return not LIST_PUNCTUATION_PATTERN.sub("", rest)
+
+
+def check_reference_list(
+    macro: Macro, children: list[Macro]
+) -> Iterator[tuple[Macro, str]]:
+    yield from check_items_only(macro, children, "Ref")
+    items = [child for child in children if child.name == "Ref"]
+    entry = enclosing_headword(macro)
+    own = entry.arguments[0].text.strip() if entry is not None else None
+    seen: set[str] = set()
+    for item in items:
+        target = item.arguments[0].text.strip()
+        if target == own:
+            yield item, f"\\{macro.name} target {target!r} is its own entry"
+        if target in seen:
+            yield item, f"\\{macro.name} target {target!r} repeats within the list"
+        seen.add(target)
+
+
+def check_lists(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]]:
+    children: dict[Macro, list[Macro]] = defaultdict(list)
+    for macro in macros:
+        if macro.parent is not None:
+            children[macro.parent].append(macro)
+    lists = {
+        (macro.path, macro.start): macro for macro in macros if macro.name in LISTS
+    }
+
+    for macro in lists.values():
+        yield from check_reference_list(macro, children[macro])
+        if macro.name != "Opposite":
+            continue
+        # TeX joins lists across spaces and one line end, not a blank line.
+        gap = LIST_GAP_PATTERN.match(macro.source, macro.end)
+        after = lists.get((macro.path, gap.end()))
+        if after is not None and after.name == "SeeAlso":
+            yield after, "\\SeeAlso must come before \\Opposite in one bracket"
+
+    for macro in macros:
+        if macro.name != "Headword":
+            continue
+        body = macro.arguments[2]
+        for start, end in brackets(macro.source, body.start, body.end):
+            if holds_only_references(macro.source[start + 1 : end - 1]):
+                line = macro.source.count("\n", 0, start) + 1
+                yield Location(macro.path, line), (
+                    "bracket of references must be written as \\SeeAlso or "
+                    "\\Opposite, without a hand-written \\ding"
+                )
+
+
 def annotation_escape(value: str, *, property_value: bool = False) -> str:
     value = value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
     if property_value:
@@ -429,7 +540,7 @@ def annotation_escape(value: str, *, property_value: bool = False) -> str:
     return value
 
 
-def report_error(reference: Reference | Macro, message: str) -> None:
+def report_error(reference: Reference | Macro | Location, message: str) -> None:
     relative_path = reference.path.as_posix()
     print(f"{relative_path}:{reference.line}: error: {message}")
     if os.environ.get("GITHUB_ACTIONS") == "true":
@@ -496,11 +607,16 @@ def main() -> int:
         report_error(macro, message)
         errors += 1
 
+    for location, message in check_lists(macros):
+        report_error(location, message)
+        errors += 1
+
     derivatives = sum(macro.name == "Derivative" for macro in macros)
     references = sum(macro.name == "Ref" for macro in macros)
+    lists = sum(macro.name in LISTS for macro in macros)
     checked = (
-        f"{len(targets)} targets, {len(links)} links, {references} references "
-        f"and {derivatives} derivatives"
+        f"{len(targets)} targets, {len(links)} links, {references} references, "
+        f"{lists} lists and {derivatives} derivatives"
     )
     if errors:
         print(f"Dictionary validation failed with {errors} error(s): {checked} checked.")
