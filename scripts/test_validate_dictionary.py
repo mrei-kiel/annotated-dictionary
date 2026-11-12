@@ -890,6 +890,29 @@ class VariantTests(unittest.TestCase):
         self.assertEqual(len(messages), 1)
         self.assertIn("'tsenge'", messages[0])
 
+    def test_regular_variant_needs_no_redirect(self) -> None:
+        self.assertEqual(
+            variant_errors(
+                entries=ENTRIES.replace(r"\Variant[dual]{men}", r"\Variant*[dual]{men}"),
+                redirects=REDIRECTS.replace(r"\Redirect[dual]{men}{men}{\Ref{'en}{'en}}", ""),
+            ),
+            [],
+        )
+
+    def test_regular_variant_with_a_redirect_is_an_error(self) -> None:
+        messages = variant_errors(entries=ENTRIES.replace(r"\Variant[dual]{men}", r"\Variant*[dual]{men}"))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("'men'", messages[0])
+        self.assertIn("regular", messages[0])
+
+    def test_regular_variant_label_off_the_list_is_an_error(self) -> None:
+        messages = variant_errors(
+            entries=ENTRIES.replace(r"\Variant[dual]{men}", r"\Variant*[duel]{men}"),
+            redirects=REDIRECTS.replace(r"\Redirect[dual]{men}{men}{\Ref{'en}{'en}}", ""),
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn("'duel'", messages[0])
+
     def test_variant_spelled_like_its_headword_needs_no_redirect(self) -> None:
         self.assertNotIn("tsatseng", "".join(variant_errors()))
 

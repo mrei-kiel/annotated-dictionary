@@ -184,8 +184,9 @@
 % Without a label, or with coll., it prints "or" ("or coll.") before the word.
 % In the head, before the first \Grammar, any other label gathers with the
 % variants right after it into one bracket: (dual men, trial pxen, pl. ayen).
-% Below the head the text around it names the form, so a labelled variant
-% prints only the word and its body. \Redirect[labels]{anchor}{display}{target}
+% Below the head a labelled variant prints its labels, word and body without
+% a bracket. \Variant* is a regular form: printed the same, with no redirect.
+% \Redirect[labels]{anchor}{display}{target}
 % is a line of its own: the display in bold, the labels, " : ", the \Ref
 % targets with commas between them, and the period. Labels come from the
 % closed list in scripts/validate_dictionary.py; perf and imperf are set in
@@ -209,7 +210,9 @@
     \let\Dictionary@labelsep\@empty
   }
 \let\Dictionary@labelsep\@empty
-\NewDocumentCommand{\Variant}{O{} m m}
+\NewDocumentCommand{\Variant}{s O{} m m}
+  { \Dictionary@variant {#2} {#3} {#4} }
+\cs_new_protected:Npn \Dictionary@variant #1#2#3
   {
     \bool_lazy_or:nnTF { \tl_if_blank_p:n {#1} } { \str_if_eq_p:nn {#1} {coll.} }
       {
@@ -226,7 +229,7 @@
             \global\Dictionary@invariantstrue
             \futurelet\Dictionary@next\Dictionary@variantnext
           }
-          { \Dictionary@variantword {#2} {#3} }
+          { \Dictionary@labels {#1} \space \Dictionary@variantword {#2} {#3} }
       }
   }
 \cs_new:Npn \Dictionary@variantword #1#2
@@ -455,10 +458,11 @@
 %   word type of a word used only in that dialect; tags rn and fn
 % \Variant[dual]{men}{} for another form of the headword, in its entry: in the head,
 %   after the pronunciation; body only \Pronunciation and \DialectForm, empty when
-%   pronounced like the headword; \Variant{\cp{tse}nge}{\Pronunciation{..}} prints or
-% \Redirect[dual]{men}{men}{\Ref{'en}{'en}} for every variant not spelled like a
-%   headword, a line of its own in alphabetical place; no IPA, no final period;
-%   labels coll., short, dual, trial, pl., short pl., gen., dat., agent., pat., top.,
+%   pronounced like the headword; \Variant{\cp{tse}nge}{\Pronunciation{..}} prints or;
+%   \Variant*[pl.]{ay\-en}{} for a regular form, which gets no redirect
+% \Redirect[dual]{men}{men}{\Ref{'en}{'en}} for every irregular variant not spelled
+%   like a headword, and for homonyms, a line of its own in alphabetical place; no
+%   IPA, no final period; labels coll., short, abbr., dual, trial, pl., short pl., gen., dat., agent., pat., top.,
 %   perf, imperf, the same on the variant and its redirect
 % \Grammar{n., adv.} for the word types after the pronunciation, \Category{fauna, nfp.}
 %   right after it for every other label, \InfixPositions{2,3} for a verb's infix

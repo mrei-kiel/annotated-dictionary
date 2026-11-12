@@ -45,6 +45,7 @@ SIGNATURES = {
     "Headword": (ANCHOR, TEXT, TEXT),
     "Redirect": (ANCHOR, TEXT, TEXT),
     "Variant": (TEXT, TEXT),
+    "Variant*": (TEXT, TEXT),
     "Derivatives": (TEXT,),
     "Derivative": (TARGET, TEXT, TEXT),
     "SeeAlso": (TEXT,),
@@ -73,9 +74,12 @@ OPTIONS = {
     "DefineSource": None,  # the origin code, checked by check_sources
     "Redirect": None,  # variant labels, checked by check_variants
     "Variant": None,
+    "Variant*": None,
 }
 # Macros with a starred form of their own signature.
-STARRED = ("Example",)
+STARRED = ("Example", "Variant")
+# A starred variant is a regular form: printed, without a redirect.
+VARIANTS = ("Variant", "Variant*")
 
 # Examples: renderings of the Na'vi are separated by |, not joined by hand.
 HAND_JOINED_PATTERN = re.compile(r"\\emph\s*\{\s*or\s*\}|\\B(?![A-Za-z])")
@@ -106,7 +110,7 @@ CATEGORIES = (
 )
 # The labels of a \Variant and its \Redirect, in the order they are written.
 VARIANT_LABELS = (
-    "coll.", "short", "dual", "trial", "pl.", "short pl.",
+    "coll.", "short", "abbr.", "dual", "trial", "pl.", "short pl.",
     "gen.", "dat.", "agent.", "pat.", "top.", "perf", "imperf",
 )
 # A period written after a \Redirect, on its line.
@@ -633,7 +637,7 @@ def check_lists(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]]:
 def in_variant(macro: Macro) -> bool:
     parent = macro.parent
     while parent is not None:
-        if parent.name == "Variant":
+        if parent.name in VARIANTS:
             return True
         parent = parent.parent
     return False
@@ -871,7 +875,7 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 redirected[(spelling, target_anchor)].append(variant_labels(macro))
 
     for macro in macros:
-        if macro.name != "Variant":
+        if macro.name not in VARIANTS:
             continue
         word = macro.arguments[0].text
         entry = enclosing_headword(macro)
@@ -888,9 +892,16 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         anchor = entry.arguments[0].text.strip()
         own = word_forms(entry.arguments[1].text)
         for spelling in sorted(word_forms(word) - own):
+            labels = redirected.get((spelling, anchor))
+            if macro.name == "Variant*":
+                if labels is not None:
+                    yield macro, (
+                        f"\\Variant* {spelling!r} is marked regular but has a "
+                        f"\\Redirect to {anchor!r}; drop the * or the redirect"
+                    )
+                continue
             if spelling in spelled_headwords:
                 continue
-            labels = redirected.get((spelling, anchor))
             if labels is None:
                 yield macro, (
                     f"\\Variant {spelling!r} has no headword of its spelling and no "
