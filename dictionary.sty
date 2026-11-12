@@ -185,8 +185,9 @@
 % \Grammar{n., adv.} sets the word types in italics, adp.+ with an upright +.
 % \Category{fauna, nfp.} follows it with every other label, each after a
 % comma: flora as a flower, military as a sword, loan as LW, the rest in
-% italics. \InfixPositions{23} sets ", inf." and the digits after a label,
-% or "inf." and the digits straight after the pronunciation. Each takes back
+% italics. \InfixPositions{2,3} sets ", inf." and the two positions after a
+% label, or "inf." and the positions straight after the pronunciation; the
+% comma lets a position pass 9 in a long word. Each takes back
 % the space before it when it prints the comma. \Pronunciation and \Headword
 % clear the flag that says a label came before.
 \newif\ifDictionary@afterlabel
@@ -215,10 +216,12 @@
   \else
     \emph{inf.}
   \fi
-  \on{#1}
+  \Dictionary@positions #1 \@nil
   \global\Dictionary@afterlabelfalse
 }
 \ExplSyntaxOff
+% The two positions in old-style figures with a plain comma between them.
+\def\Dictionary@positions#1,#2\@nil{\on{#1},\on{#2}}
 
 % Entry authoring reference:
 % \I{[]}, \cp{}, \B{}, \emph{}, $\cdot$, \LINK{}{}, \HT{}{}
@@ -242,7 +245,7 @@
 % \DialectForm{rn}{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]); \Dialect{rn} after the
 %   word type of a word used only in that dialect; tags rn and fn
 % \Grammar{n., adv.} for the word types after the pronunciation, \Category{fauna, nfp.}
-%   right after it for every other label, \InfixPositions{23} for a verb's infix
+%   right after it for every other label, \InfixPositions{2,3} for a verb's infix
 %   positions; labels from the closed lists in scripts/validate_dictionary.py, in
 %   their order; free text such as \emph{prod.} or \emph{to mark ..} stays \emph
 

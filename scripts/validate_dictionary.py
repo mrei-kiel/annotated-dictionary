@@ -101,7 +101,8 @@ HAND_WRITTEN_SIGN_PATTERN = re.compile(
     + "|".join(re.escape(key) for key in ABBREVIATION_KEYS.values() if "emph" not in key)
     + ")"
 )
-INFIX_DIGITS_PATTERN = re.compile(r"\d\d")
+# Infix positions: two syllable numbers, comma-separated so either may pass 9.
+INFIX_POSITIONS_PATTERN = re.compile(r"(?P<first>[1-9]\d*),(?P<second>[1-9]\d*)")
 INFIX_DOT = r"\cdot"
 
 OPTION_PATTERN = re.compile(r"\s*\[(?P<option>[^\]{}]*)\]")
@@ -704,17 +705,21 @@ def check_label_list(macro: Macro, allowed: tuple[str, ...]) -> Iterator[tuple[M
 
 
 def check_infix_positions(macro: Macro, ipa: str | None) -> Iterator[tuple[Macro, str]]:
-    digits = macro.arguments[0].text.strip()
-    if not INFIX_DIGITS_PATTERN.fullmatch(digits):
-        yield macro, f"\\InfixPositions {digits!r} must be two digits"
+    positions = macro.arguments[0].text.strip()
+    match = INFIX_POSITIONS_PATTERN.fullmatch(positions)
+    if match is None:
+        yield macro, (
+            f"\\InfixPositions {positions!r} must be two syllable numbers from 1 "
+            "separated by a comma, without spaces: 2,3"
+        )
         return
     if ipa is None:
         return  # the entry is reported for its missing \Pronunciation
-    wanted = 1 if digits[0] == digits[1] else 2
+    wanted = 1 if match.group("first") == match.group("second") else 2
     dots = ipa.count(INFIX_DOT)
     if dots != wanted:
         yield macro, (
-            f"\\InfixPositions {digits} needs {wanted} $\\cdot$ in the entry's "
+            f"\\InfixPositions {positions} needs {wanted} $\\cdot$ in the entry's "
             f"first \\Pronunciation, which has {dots}"
         )
 

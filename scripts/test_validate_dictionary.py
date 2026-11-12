@@ -534,25 +534,31 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(
             label_errors(
                 r"\Headword{kxu}{\B{kxu}}{\Pronunciation{"
-                r"P$\cdot$aw.nIm} \Grammar{vtr.} \InfixPositions{11} avoid.}",
+                r"P$\cdot$aw.nIm} \Grammar{vtr.} \InfixPositions{1,1} avoid.}",
                 r"\Headword{kxu}{\B{kxu}}{\Pronunciation{t$\cdot$a.r$\cdot$on}"
-                r" \Pronunciation{x} \Grammar{vtr.} \Category{nfp.} \InfixPositions{12} hunt.}",
+                r" \Pronunciation{x} \Grammar{vtr.} \Category{nfp.} \InfixPositions{1,2} hunt.}",
+                r"\Headword{kxu}{\B{kxu}}{\Pronunciation{t$\cdot$a.r$\cdot$on}"
+                r" \Grammar{vtr.} \InfixPositions{10,12} hunt.}",
             ),
             [],
         )
 
-    def test_infix_positions_not_two_digits_are_an_error(self) -> None:
-        for digits in ("1", "123", "1a", ""):
-            with self.subTest(digits=digits):
+    def test_infix_positions_not_two_numbers_with_a_comma_are_an_error(self) -> None:
+        for positions in ("12", "1", "1,2,3", "1,a", "1, 2", "0,1", ",", ""):
+            with self.subTest(positions=positions):
                 messages = label_errors(
                     r"\Headword{kxu}{\B{kxu}}{\Pronunciation{t$\cdot$a.r$\cdot$on}"
-                    r" \Grammar{vtr.} \InfixPositions{" + digits + "} hunt.}"
+                    r" \Grammar{vtr.} \InfixPositions{" + positions + "} hunt.}"
                 )
                 self.assertEqual(len(messages), 1)
-                self.assertIn("two digits", messages[0])
+                self.assertIn("separated by a comma", messages[0])
 
-    def test_infix_dots_not_matching_the_digits_are_an_error(self) -> None:
-        for ipa, digits in (("ta.r$\\cdot$on", "12"), ("t$\\cdot$a.r$\\cdot$on", "11")):
+    def test_infix_dots_not_matching_the_positions_are_an_error(self) -> None:
+        for ipa, digits in (
+            ("ta.r$\\cdot$on", "1,2"),
+            ("t$\\cdot$a.r$\\cdot$on", "1,1"),
+            ("t$\\cdot$a.r$\\cdot$on", "11,11"),
+        ):
             with self.subTest(ipa=ipa, digits=digits):
                 messages = label_errors(
                     r"\Headword{kxu}{\B{kxu}}{\Pronunciation{" + ipa + "}"
