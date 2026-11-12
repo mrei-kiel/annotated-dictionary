@@ -89,20 +89,32 @@
   \setcounter{DictionaryDerivative}{0}%
   #2\unskip
 }
-\newcommand{\Derivative}[3]{%
+% [form] marks a display that is a form of the target's headword, not the
+% headword itself; it does not change the output.
+\newcommand{\Derivative}[4][]{%
   \unskip\stepcounter{DictionaryDerivative}%
   \space\on{\arabic{DictionaryDerivative}}.~%
-  \HL{#1}{\B{\Dictionary@text{#2}}}, \Dictionary@text{#3}\Dictionary@period{#3}%
+  \Dictionary@Ref{#2}{#3}, \Dictionary@text{#4}\Dictionary@period{#4}%
 }
 
+% A reference to an entry: target anchor and bold display. It replaces the
+% \Ref that nameref defines at the start of the document.
+\newcommand{\Dictionary@Ref}[3][]{\HL{#2}{\B{\Dictionary@text{#3}}}}
+\AddToHook{begindocument}{\let\Ref\Dictionary@Ref}
+\DeclareHookRule{begindocument}{nameref}{before}{dictionary}
+
 % Entry authoring reference:
-% \I{[]}, \cp{}, \B{}, \emph{}, $\cdot$, \LINK{}{}, \HT{}{}, \HL{}{}
+% \I{[]}, \cp{}, \B{}, \emph{}, $\cdot$, \LINK{}{}, \HT{}{}
+% \Ref{anchor}{dis\-play} links to an entry; \Ref[form]{tseng}{tse\-nge} when the
+%   display is a form of the headword; the homonym number goes in the display:
+%   \Ref{tute1}{tu\-te\textsuperscript{\on{1}}}; \HL{}{} only outside entries
 % Hyperlink targets use ASCII substitutions such as ì = I and ä = A.
 % \ding{96}  botany, flora
 % \ding{214} opposite of
 % \ding{43}  see or compare with entry
 % \ding{246} military, combat, archery
-% \Derivatives{\Derivative{anchor}{dis\-play}{gloss, no final period}}, last in the entry
+% \Derivatives{\Derivative{anchor}{dis\-play}{gloss, no final period}}, last in the entry;
+%   \Derivative[form]{...} as on \Ref
 %   items in grapheme order of their targets; \Derivatives[unsorted]{...} keeps a paradigm's order
 % (\emph{a. subjective}) through (\emph{f. topic})
 % (\textsc{rn}: \B{\cp{}} \I{[]})

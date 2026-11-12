@@ -6,7 +6,14 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-from validate_dictionary import check_derivatives, headword_keys, walk
+from validate_dictionary import (
+    agrees,
+    check_derivatives,
+    check_references,
+    headword_displays,
+    headword_keys,
+    walk,
+)
 
 
 HEADWORDS = r"""
@@ -61,6 +68,142 @@ class DerivativeOrderTests(unittest.TestCase):
         messages = errors(r"\Derivatives[sorted]{" + items("kxu", "tsun") + "}")
         self.assertEqual(len(messages), 1)
         self.assertIn("'sorted'", messages[0])
+
+
+REFERENCE_HEADWORDS = r"""
+\Headword{tute1}{\B{\cp{tu}te}\textsuperscript{\on{1}}}{\I{["tu.tE]} \emph{n.} person.}
+\Headword{tseng}{\B{tseng}}{\I{[tsEN]} \emph{n.} place.}
+\Headword{pe+}{\B{pe}\texttt{+}}{\I{[pE]} \emph{inter.} what.}
+\Headword{nI-}{\B{\mbox{nì-}}}{\I{[nI]} \emph{pref.} adverbial.}
+\Headword{us}{‹\B{us}›}{\I{[us]} \emph{inf.} participle.}
+\Headword{aystampe}{\B{(ay)stam\cp{pe}}}{\I{[aj."stam.pE]} \emph{inter.} who?}
+\Headword{win}{\B{win}}{\I{[win]} \emph{adj.} fast.}
+\Headword{za'u}{\B{za'u}}{\I{["za.?u]} \emph{vin.} come; \emph{or} \HT{zau}{\B{zau}} \I{[za.u]}.}
+"""
+
+
+def reference_errors(body: str) -> list[str]:
+    source = REFERENCE_HEADWORDS + r"\Headword{ta}{\B{ta}}{\I{[ta]} " + body + "}\n"
+    macros = [
+        macro
+        for macro in walk(source, Path("t.tex"), 0, len(source))
+        if macro.complete
+    ]
+    return [message for _, message in check_references(macros, headword_displays(macros))]
+
+
+class AgreementTests(unittest.TestCase):
+    def assertAgree(self, display: str, headword: str) -> None:
+        self.assertTrue(agrees(display, headword), f"{display!r} vs {headword!r}")
+
+    def assertDisagree(self, display: str, headword: str) -> None:
+        self.assertFalse(agrees(display, headword), f"{display!r} vs {headword!r}")
+
+    def test_soft_hyphens_colour_and_case_are_ignored(self) -> None:
+        self.assertAgree(r"Tu\-te", r"\B{\cp{tu}te}")
+
+    def test_homonym_number_is_ignored(self) -> None:
+        self.assertAgree(
+            r"tu\-te\textsuperscript{\on{1}}",
+            r"\B{\cp{tu}te}\textsuperscript{\on{1}}",
+        )
+
+    def test_trailing_comma_is_ignored(self) -> None:
+        self.assertAgree("tseng,", r"\B{tseng}")
+
+    def test_affix_marks_are_ignored(self) -> None:
+        self.assertAgree("pe", r"\B{pe}\texttt{+}")
+        self.assertAgree(r"pe\texttt{+}", r"\B{pe}\texttt{+}")
+        self.assertAgree(r"\mbox{nì-}", r"\B{\mbox{nì-}}")
+        self.assertAgree("nì", r"\B{\mbox{nì-}}")
+
+    def test_infix_brackets_are_ignored(self) -> None:
+        self.assertAgree("us", r"‹\B{us}›")
+        self.assertAgree("‹us›", r"‹\B{us}›")
+
+    def test_one_alternative_has_to_agree(self) -> None:
+        self.assertAgree("win / tseng", r"\B{tseng}")
+        self.assertAgree(r"win\slash tseng", r"\B{tseng}")
+        self.assertDisagree("win / kxu", r"\B{tseng}")
+
+    def test_optional_letters_agree_with_or_without(self) -> None:
+        self.assertAgree("stampe", r"\B{(ay)stam\cp{pe}}")
+        self.assertAgree("aystampe", r"\B{(ay)stam\cp{pe}}")
+        self.assertAgree("(ay)stampe", r"\B{stampe}")
+        self.assertAgree("(ay)stampe", r"\B{(ay)stampe}")
+
+    def test_one_word_of_a_phrase_equals_the_headword(self) -> None:
+        self.assertAgree("win si", r"\B{win}")
+        self.assertDisagree("wi si", r"\B{win}")
+
+    def test_a_phrase_headword_agrees_with_a_longer_phrase(self) -> None:
+        self.assertAgree(r"pam\-tseo si fa", r"\B{pam\cp{tseo} si}")
+        self.assertAgree("ioi s(äp)i fa", r"\B{ioi si}")
+        self.assertDisagree("ioi fa si", r"\B{ioi si}")
+
+    def test_a_link_in_the_headword_counts_by_its_display(self) -> None:
+        self.assertAgree(r"tì\texttt{-} + ‹us›", r"\Ref{tI-}{\mbox{tì-}}")
+        self.assertAgree(r"tì\texttt{-} + ‹us›", r"\HL{tI-}{\B{\mbox{tì-}}}")
+
+    def test_a_different_form_disagrees(self) -> None:
+        self.assertDisagree(r"tse\-nge", r"\B{tseng}")
+
+
+class ReferenceTests(unittest.TestCase):
+    def test_agreeing_reference_passes(self) -> None:
+        self.assertEqual(reference_errors(r"\Ref{tute1}{tu\-te\textsuperscript{\on{1}}}"), [])
+
+    def test_reference_to_an_alternative_form_passes(self) -> None:
+        self.assertEqual(reference_errors(r"\Ref{zau}{zau}"), [])
+
+    def test_disagreement_without_form_is_an_error(self) -> None:
+        messages = reference_errors(r"\Ref{tseng}{tse\-nge}")
+        self.assertEqual(len(messages), 1)
+        self.assertIn("'tseng'", messages[0])
+        self.assertIn("[form]", messages[0])
+
+    def test_disagreement_with_form_passes(self) -> None:
+        self.assertEqual(reference_errors(r"\Ref[form]{tseng}{tse\-nge}"), [])
+
+    def test_form_on_an_agreeing_pair_is_an_error(self) -> None:
+        self.assertEqual(len(reference_errors(r"\Ref[form]{tseng}{tseng}")), 1)
+
+    def test_unknown_option_is_an_error(self) -> None:
+        messages = reference_errors(r"\Ref[sic]{tseng}{tseng}")
+        self.assertEqual(len(messages), 1)
+        self.assertIn("'sic'", messages[0])
+
+    def test_empty_display_is_an_error(self) -> None:
+        self.assertEqual(len(reference_errors(r"\Ref{tseng}{ }")), 1)
+
+    def test_slash_command_in_the_display_is_an_error(self) -> None:
+        messages = reference_errors(r"\Ref{tseng}{win\slash tseng}")
+        self.assertEqual(len(messages), 1)
+        self.assertIn("\\slash", messages[0])
+
+    def test_unknown_target_is_left_to_the_link_check(self) -> None:
+        self.assertEqual(reference_errors(r"\Ref{kxu}{kxu}"), [])
+
+    def test_hyperlink_in_an_entry_is_an_error(self) -> None:
+        messages = reference_errors(r"\HL{tseng}{\B{tseng}}")
+        self.assertEqual(len(messages), 1)
+        self.assertIn("\\Ref", messages[0])
+
+    def test_hyperlink_outside_an_entry_passes(self) -> None:
+        source = r"\item \HL{tseng}{\B{tseng}}"
+        macros = list(walk(source, Path("c.tex"), 0, len(source)))
+        self.assertEqual(list(check_references(macros, {})), [])
+
+    def test_derivative_agrees_like_a_reference(self) -> None:
+        self.assertEqual(
+            reference_errors(r"\Derivatives{\Derivative{tseng}{tse\-nge}{place}}"),
+            ["\\Derivative 'tseng' display 'tse\\-nge' does not agree with "
+             "its headword 'tseng'; correct it or mark it [form]"],
+        )
+        self.assertEqual(
+            reference_errors(r"\Derivatives{\Derivative[form]{tseng}{tse\-nge}{place}}"),
+            [],
+        )
 
 
 if __name__ == "__main__":

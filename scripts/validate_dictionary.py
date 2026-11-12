@@ -28,6 +28,7 @@ TEXT = "text"  # typeset text, walked for nested macros
 SIGNATURES = {
     "HT": (ANCHOR, TEXT),
     "HL": (TARGET, TEXT),
+    "Ref": (TARGET, TEXT),
     "Headword": (ANCHOR, TEXT, TEXT),
     "Redirect": (TEXT, TARGET, TEXT),
     "Derivatives": (TEXT,),
@@ -35,13 +36,23 @@ SIGNATURES = {
     "textsc": (TEXT,),
 }
 
-# Macros taking a [bracketed] option before their braced arguments.
-OPTIONS = {"Derivatives"}
 UNSORTED = "unsorted"
+FORM = "form"
+# Macros taking a [bracketed] option before their braced arguments, and the
+# one option each accepts.
+OPTIONS = {"Derivatives": UNSORTED, "Ref": FORM, "Derivative": FORM}
 
 OPTION_PATTERN = re.compile(r"\s*\[(?P<option>[^\]{}]*)\]")
 MACRO_PATTERN = re.compile(r"\\(?:(?P<name>[A-Za-z]+)|.)", re.DOTALL)
 FINAL_PERIOD_PATTERN = re.compile(r"\.\}*$")
+
+# Reference displays are compared with the target's headword without these.
+SUPERSCRIPT_PATTERN = re.compile(r"\\textsuperscript\s*\{(?:[^{}]|\{[^{}]*\})*\}")
+LINK_TARGET_PATTERN = re.compile(r"\\(?:HL|Ref)\s*(?:\[[^\]{}]*\])?\s*\{[^{}]*\}")
+COMMAND_ARGUMENT_PATTERN = re.compile(r"\\[A-Za-z]+\*?\s*\{([^{}]*)\}")
+COMMAND_PATTERN = re.compile(r"\\[A-Za-z]+\*?")
+OPTIONAL_LETTERS_PATTERN = re.compile(r"\(([^()]*)\)")
+AFFIX_MARKS = " ,+-"
 
 
 @dataclass(frozen=True)
@@ -270,6 +281,123 @@ def check_derivatives_order(
         )
 
 
+def optional_letter_forms(text: str) -> Iterator[str]:
+    """The text with and without each bracketed group of optional letters."""
+    match = OPTIONAL_LETTERS_PATTERN.search(text)
+    if match is None:
+        yield text
+        return
+    for rest in optional_letter_forms(text[match.end() :]):
+        yield text[: match.start()] + match.group(1) + rest
+        yield text[: match.start()] + rest
+
+
+def word_forms(display: str) -> set[str]:
+    """The plain words a display or headword stands for, one per alternative.
+
+    Soft hyphens, colour and other markup, case, the homonym number, a
+    trailing comma, affix marks and infix brackets are dropped; ``/``
+    separates alternatives and ``(e)`` marks optional letters.
+    """
+    text = SUPERSCRIPT_PATTERN.sub("", display)
+    text = LINK_TARGET_PATTERN.sub("", text)
+    text = text.replace("\\-", "").replace("\\hyp{}", "-")
+    text = text.replace("\\slash", "/").replace("~", " ")
+    previous = None
+    while text != previous:
+        previous = text
+        text = COMMAND_ARGUMENT_PATTERN.sub(r"\1", text)
+    text = COMMAND_PATTERN.sub("", text)
+    text = re.sub(r"[{}‹›]", "", text).casefold()
+
+    forms: set[str] = set()
+    for alternative in text.split("/"):
+        for form in optional_letter_forms(alternative):
+            form = " ".join(form.split()).strip(AFFIX_MARKS)
+            if form:
+                forms.add(form)
+    return forms
+
+
+def agrees(display: str, headword: str) -> bool:
+    """Whether a reference display agrees with its target's headword.
+
+    One alternative has to agree, or, in a phrase, one word has to equal it;
+    a phrase headword has to stand in the phrase word for word.
+    """
+    displayed = word_forms(display)
+    headwords = word_forms(headword)
+    if displayed & headwords:
+        return True
+    for form in displayed:
+        words = [word.strip(AFFIX_MARKS) for word in form.split()]
+        for headword_form in headwords:
+            wanted = [word.strip(AFFIX_MARKS) for word in headword_form.split()]
+            if any(
+                words[start : start + len(wanted)] == wanted
+                for start in range(len(words))
+            ):
+                return True
+    return False
+
+
+def headword_displays(macros: Iterable[Macro]) -> dict[str, str]:
+    """Each anchor's typeset word: headwords and the forms anchored in them."""
+    return {
+        macro.arguments[0].text.strip(): macro.arguments[1].text
+        for macro in macros
+        if macro.name in ("Headword", "HT")
+    }
+
+
+def check_option(macro: Macro) -> Iterator[tuple[Macro, str]]:
+    allowed = OPTIONS[macro.name]
+    if macro.option is not None and macro.option != allowed:
+        yield macro, f"\\{macro.name} option {macro.option!r} must be [{allowed}]"
+
+
+def check_agreement(
+    macro: Macro, words: dict[str, str]
+) -> Iterator[tuple[Macro, str]]:
+    target = macro.arguments[0].text.strip()
+    display = macro.arguments[1].text.strip()
+    if not display or target not in words:
+        return  # reported as an empty display or a missing target
+    if agrees(display, words[target]):
+        if macro.option == FORM:
+            yield macro, (
+                f"\\{macro.name} {target!r} display '{display}' agrees with "
+                f"its headword; drop [{FORM}]"
+            )
+    elif macro.option != FORM:
+        headword = " / ".join(sorted(word_forms(words[target])))
+        yield macro, (
+            f"\\{macro.name} {target!r} display '{display}' does not agree with "
+            f"its headword {headword!r}; correct it or mark it [{FORM}]"
+        )
+
+
+def check_references(
+    macros: Iterable[Macro], words: dict[str, str]
+) -> Iterator[tuple[Macro, str]]:
+    for macro in macros:
+        if macro.name == "HL":
+            if enclosing_headword(macro) is not None:
+                yield macro, "\\HL in an entry must be \\Ref"
+        elif macro.name == "Ref":
+            target = macro.arguments[0].text.strip()
+            display = macro.arguments[1].text
+            yield from check_option(macro)
+            if not display.strip():
+                yield macro, f"\\Ref {target!r} has an empty display text"
+            if "\\slash" in display:
+                yield macro, f"\\Ref {target!r} must use / instead of \\slash"
+            yield from check_agreement(macro, words)
+        elif macro.name == "Derivative":
+            yield from check_option(macro)
+            yield from check_agreement(macro, words)
+
+
 def check_derivatives(
     macros: list[Macro], headwords: dict[str, CollationKey]
 ) -> Iterator[tuple[Macro, str]]:
@@ -354,15 +482,26 @@ def main() -> int:
 
     for link in links:
         if link.target not in targets:
-            report_error(link, f"\\HL target {link.target!r} has no matching \\HT")
+            report_error(
+                link,
+                f"\\{link.command} target {link.target!r} has no matching \\HT",
+            )
             errors += 1
 
     for macro, message in check_derivatives(macros, headword_keys(macros)):
         report_error(macro, message)
         errors += 1
 
+    for macro, message in check_references(macros, headword_displays(macros)):
+        report_error(macro, message)
+        errors += 1
+
     derivatives = sum(macro.name == "Derivative" for macro in macros)
-    checked = f"{len(targets)} targets, {len(links)} links and {derivatives} derivatives"
+    references = sum(macro.name == "Ref" for macro in macros)
+    checked = (
+        f"{len(targets)} targets, {len(links)} links, {references} references "
+        f"and {derivatives} derivatives"
+    )
     if errors:
         print(f"Dictionary validation failed with {errors} error(s): {checked} checked.")
         return 1
