@@ -148,6 +148,37 @@
   \ifDictionary@spaceafter\space\fi
 }
 
+% Pronunciations in the entry head. \Pronunciation{IPA} sets the IPA in
+% brackets. Adjacent pronunciations, with nothing but spaces between them,
+% print "or" between them; \Pronunciation[coll.]{IPA} prints "or coll.". A
+% space after the last one is kept. IPA is set as written: it takes no plain /.
+\newif\ifDictionary@inpronunciation
+\newcommand{\Pronunciation}[2][]{%
+  \ifDictionary@inpronunciation
+    \space\emph{or\if\relax\detokenize{#1}\relax\else\space#1\fi}\space
+  \else
+    \if\relax\detokenize{#1}\relax\else\emph{#1}\space\fi
+  \fi
+  \I{[#2]}%
+  \futurelet\Dictionary@next\Dictionary@pronunciationnext
+}
+\newcommand{\Dictionary@pronunciationnext}{%
+  \ifx\Dictionary@next\@sptoken
+    \Dictionary@spaceaftertrue
+  \else
+    \Dictionary@spaceafterfalse
+  \fi
+  \@ifnextchar\Pronunciation{\global\Dictionary@inpronunciationtrue}{%
+    \global\Dictionary@inpronunciationfalse
+    \ifDictionary@spaceafter\space\fi}%
+}
+% A word's form in one dialect (rn or fn): tag, word and its IPA, set as
+% (RN: word [IPA]). \Dialect{rn} labels a word used only in that dialect.
+\newcommand{\DialectForm}[3]{%
+  (\textsc{#1}: \B{\Dictionary@text{#2}} \I{[#3]})%
+}
+\newcommand{\Dialect}[1]{,\space\textsc{#1}}
+
 % Entry authoring reference:
 % \I{[]}, \cp{}, \B{}, \emph{}, $\cdot$, \LINK{}{}, \HT{}{}
 % \Ref{anchor}{dis\-play} links to an entry; \Ref[form]{tseng}{tse\-nge} when the
@@ -165,7 +196,10 @@
 %   \Derivative[form]{...} as on \Ref
 %   items in grapheme order of their targets; \Derivatives[unsorted]{...} keeps a paradigm's order
 % (\emph{a. subjective}) through (\emph{f. topic})
-% (\textsc{rn}: \B{\cp{}} \I{[]})
+% \Pronunciation{"Pa.vun} \Pronunciation{.vUn} for the head's IPA, without brackets;
+%   \Pronunciation[coll.]{..} for a colloquial one; \I{[]} only in free text
+% \DialectForm{rn}{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]); \Dialect{rn} after the
+%   word type of a word used only in that dialect; tags rn and fn
 
 % Footnote presentation
 \renewcommand{\thefootnote}{\fnsymbol{footnote}}

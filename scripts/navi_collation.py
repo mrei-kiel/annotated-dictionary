@@ -105,8 +105,14 @@ def headword_word(anchor: str, display: str) -> str:
 
 
 def main_ipa(body: str) -> str | None:
-    """The first IPA argument of a headword body."""
-    return first_command_argument(body, "I")
+    """The first pronunciation of a headword body, or its first \\I."""
+    match = re.search(
+        r"\\(?:Pronunciation(?![A-Za-z])\s*(?:\[[^\]{}]*\])?|I(?![A-Za-z]))\s*", body
+    )
+    if match is None:
+        return None
+    argument = braced_argument(body, match.end())
+    return argument[0] if argument is not None else None
 
 
 def normalized_ipa(source: str) -> str:

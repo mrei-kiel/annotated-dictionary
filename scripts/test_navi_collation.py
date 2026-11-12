@@ -61,6 +61,13 @@ class HeadwordTests(unittest.TestCase):
             main_ipa(r"""\I{["t'a.wEw]} \emph{n.} or \I{[t'aw]}"""), "[\"t'a.wEw]"
         )
 
+    def test_main_ipa_is_the_first_pronunciation(self) -> None:
+        self.assertEqual(
+            main_ipa(r"\Pronunciation{t'a.wEw} \Pronunciation[coll.]{t'aw} \emph{n.}"),
+            "t'a.wEw",
+        )
+        self.assertEqual(main_ipa(r"\B{x} \I{[ta]} \Pronunciation{tu}"), "[ta]")
+
     def test_body_without_ipa_has_none(self) -> None:
         self.assertIsNone(main_ipa(r"\emph{n.} cf. \Ipsum"))
 

@@ -35,6 +35,9 @@ SIGNATURES = {
     "Derivative": (TARGET, TEXT, TEXT),
     "SeeAlso": (TEXT,),
     "Opposite": (TEXT,),
+    "Pronunciation": (TEXT,),
+    "DialectForm": (TEXT, TEXT, TEXT),
+    "Dialect": (TEXT,),
     "textsc": (TEXT,),
 }
 
@@ -42,9 +45,20 @@ LISTS = ("SeeAlso", "Opposite")
 
 UNSORTED = "unsorted"
 FORM = "form"
+COLLOQUIAL = "coll."
 # Macros taking a [bracketed] option before their braced arguments, and the
 # one option each accepts.
-OPTIONS = {"Derivatives": UNSORTED, "Ref": FORM, "Derivative": FORM}
+OPTIONS = {
+    "Derivatives": UNSORTED,
+    "Ref": FORM,
+    "Derivative": FORM,
+    "Pronunciation": COLLOQUIAL,
+}
+
+DIALECTS = ("rn", "fn")
+# Until \Grammar exists, the first \emph stands for the word type: a body
+# that reaches : before it is a pointer to another entry.
+WORD_TYPE_PATTERN = re.compile(r"\\emph(?![A-Za-z])")
 
 OPTION_PATTERN = re.compile(r"\s*\[(?P<option>[^\]{}]*)\]")
 MACRO_PATTERN = re.compile(r"\\(?:(?P<name>[A-Za-z]+)|.)", re.DOTALL)
@@ -533,6 +547,66 @@ def check_lists(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]]:
                 )
 
 
+def is_pointer(entry: Macro) -> bool:
+    """Whether an entry without a pronunciation only points to another: an
+    empty body, or a body reaching : before its word type."""
+    text = entry.arguments[2].text
+    word_type = WORD_TYPE_PATTERN.search(text)
+    return not text.strip() or ":" in text[: word_type.start() if word_type else None]
+
+
+def check_ipa(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
+    """IPA set by a macro, which adds the brackets itself."""
+    ipa = ipa.strip()
+    if not ipa:
+        yield macro, f"\\{macro.name} has an empty pronunciation"
+    elif "[" in ipa or "]" in ipa:
+        yield macro, f"\\{macro.name} pronunciation must not hold brackets; the macro sets them"
+
+
+def check_dialect(macro: Macro) -> Iterator[tuple[Macro, str]]:
+    tag = macro.arguments[0].text.strip()
+    if tag not in DIALECTS:
+        yield macro, (
+            f"\\{macro.name} tag {tag!r} must be one of {', '.join(DIALECTS)}"
+        )
+
+
+def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """Pronunciations and dialect labels in the entry heads."""
+    pronounced: set[Macro] = set()
+    previous_end: dict[Path, int] = {}
+    for macro in macros:
+        if macro.name == "Pronunciation":
+            yield from check_option(macro)
+            yield from check_ipa(macro, macro.arguments[0].text)
+            follows = previous_end.get(macro.path)
+            adjacent = follows is not None and not macro.source[follows : macro.start].strip()
+            if macro.option == COLLOQUIAL and not adjacent:
+                yield macro, (
+                    f"\\Pronunciation[{COLLOQUIAL}] must follow another \\Pronunciation"
+                )
+            previous_end[macro.path] = macro.end
+            entry = enclosing_headword(macro)
+            if entry is not None:
+                pronounced.add(entry)
+        elif macro.name == "DialectForm":
+            yield from check_dialect(macro)
+            if not macro.arguments[1].text.strip():
+                yield macro, "\\DialectForm has an empty word"
+            yield from check_ipa(macro, macro.arguments[2].text)
+        elif macro.name == "Dialect":
+            yield from check_dialect(macro)
+
+    for macro in macros:
+        if macro.name != "Headword" or macro in pronounced:
+            continue
+        if not is_pointer(macro):
+            yield macro, (
+                f"entry {macro.arguments[0].text.strip()!r} has no \\Pronunciation"
+            )
+
+
 def annotation_escape(value: str, *, property_value: bool = False) -> str:
     value = value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
     if property_value:
@@ -611,12 +685,18 @@ def main() -> int:
         report_error(location, message)
         errors += 1
 
+    for macro, message in check_heads(macros):
+        report_error(macro, message)
+        errors += 1
+
     derivatives = sum(macro.name == "Derivative" for macro in macros)
     references = sum(macro.name == "Ref" for macro in macros)
     lists = sum(macro.name in LISTS for macro in macros)
+    pronunciations = sum(macro.name == "Pronunciation" for macro in macros)
     checked = (
         f"{len(targets)} targets, {len(links)} links, {references} references, "
-        f"{lists} lists and {derivatives} derivatives"
+        f"{lists} lists, {derivatives} derivatives and {pronunciations} "
+        "pronunciations"
     )
     if errors:
         print(f"Dictionary validation failed with {errors} error(s): {checked} checked.")
