@@ -48,6 +48,8 @@ SIGNATURES = {
     "Variant*": (TEXT, TEXT),
     "Derivatives": (TEXT,),
     "Derivative": (TARGET, TEXT, TEXT),
+    "Etymology": (TEXT,),
+    "Synonym": (TEXT,),
     "SeeAlso": (TEXT,),
     "Opposite": (TEXT,),
     "Pronunciation": (TEXT,),
@@ -62,7 +64,22 @@ SIGNATURES = {
     "SubUse": (TEXT,),
 }
 
-LISTS = ("SeeAlso", "Opposite")
+# The relation lists, in the fixed order they share a bracket in. Each owner,
+# a headword or one of its parts, has one bracket; \Etymology and \Synonym
+# stand in it once, a repeated \SeeAlso or \Opposite adds a ;-group.
+LISTS = ("Etymology", "Synonym", "SeeAlso", "Opposite")
+SINGLE_LISTS = ("Etymology", "Synonym")
+# Lists no target may share within one entry; \Opposite may repeat a target.
+EXCLUSIVE_LISTS = ("Etymology", "Synonym", "SeeAlso")
+# Lists whose targets list the entry back, or an error is reported.
+MIRRORED_LISTS = ("Synonym", "Opposite")
+# Each list's symbol, as its row in the Abbreviations chapter starts.
+LIST_SYMBOLS = {
+    "Etymology": "<",
+    "Synonym": "=",
+    "SeeAlso": r"\ding{43}",
+    "Opposite": r"\ding{214}",
+}
 
 # The parts of an entry, and those taking a [label] of free text, which may
 # hold braces and is walked like a text argument.
@@ -660,15 +677,43 @@ def check_lists(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]]:
         (macro.path, macro.start): macro for macro in macros if macro.name in LISTS
     }
 
+    # Brackets: runs of lists that TeX joins across spaces and one line end,
+    # not a blank line.
+    bracket_runs: list[list[Macro]] = []
+    joined: set[Macro] = set()
     for macro in lists.values():
         yield from check_reference_list(macro, children[macro])
-        if macro.name != "Opposite":
+        if macro in joined:
             continue
-        # TeX joins lists across spaces and one line end, not a blank line.
-        gap = LIST_GAP_PATTERN.match(macro.source, macro.end)
-        after = lists.get((macro.path, gap.end()))
-        if after is not None and after.name == "SeeAlso":
-            yield after, "\\SeeAlso must come before \\Opposite in one bracket"
+        run = [macro]
+        while True:
+            gap = LIST_GAP_PATTERN.match(run[-1].source, run[-1].end)
+            after = lists.get((macro.path, gap.end()))
+            if after is None:
+                break
+            run.append(after)
+            joined.add(after)
+        bracket_runs.append(run)
+
+    owners: dict[Macro, list[Macro]] = defaultdict(list)
+    for run in bracket_runs:
+        for before, after in zip(run, run[1:]):
+            if LISTS.index(after.name) < LISTS.index(before.name):
+                yield after, (
+                    f"\\{after.name} must come before \\{before.name} in one bracket"
+                )
+        for name in SINGLE_LISTS:
+            for repeated in [macro for macro in run if macro.name == name][1:]:
+                yield repeated, f"\\{name} may stand only once in a bracket"
+        owner = list_owner(run[0])
+        if owner is not None:
+            owners[owner].append(run[0])
+    for owner, starts in owners.items():
+        for start in starts[1:]:
+            yield start, (
+                f"\\{owner.name} has its lists in more than one bracket; "
+                "an owner's lists share one bracket"
+            )
 
     for macro in macros:
         if macro.name != "Headword":
@@ -681,6 +726,104 @@ def check_lists(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]]:
                     "bracket of references must be written as \\SeeAlso or "
                     "\\Opposite, without a hand-written \\ding"
                 )
+
+
+def list_owner(macro: Macro) -> Macro | None:
+    """The part, or else the headword, a relation list belongs to."""
+    return enclosing_part(macro) or enclosing_headword(macro)
+
+
+def entry_anchors(macros: Iterable[Macro]) -> dict[str, str]:
+    """Each anchor in an entry, a headword's or a form's, with its headword's."""
+    entries: dict[str, str] = {}
+    for macro in macros:
+        if macro.name == "Headword":
+            entries[macro.arguments[0].text.strip()] = macro.arguments[0].text.strip()
+        elif macro.name == "HT":
+            entry = enclosing_headword(macro)
+            if entry is not None:
+                entries[macro.arguments[0].text.strip()] = entry.arguments[0].text.strip()
+    return entries
+
+
+@dataclass(frozen=True)
+class Relation:
+    kind: str  # a relation list's name, or Derivatives
+    entry: str  # the headword anchor of the entry listing the target
+    target: str  # the headword anchor of the target's entry
+    item: Macro
+
+
+def relations(macros: list[Macro]) -> list[Relation]:
+    """Every item of a relation list or \\Derivatives inside an entry, with its
+    target read as the entry it stands in."""
+    entries = entry_anchors(macros)
+    found: list[Relation] = []
+    for macro in macros:
+        if macro.name == "Derivative":
+            kind = "Derivatives"
+        elif macro.name == "Ref" and macro.parent is not None and macro.parent.name in LISTS:
+            kind = macro.parent.name
+        else:
+            continue
+        entry = enclosing_headword(macro)
+        target = entries.get(macro.arguments[0].text.strip())
+        if entry is not None and target is not None:
+            found.append(Relation(kind, entry.arguments[0].text.strip(), target, macro))
+    return found
+
+
+def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """Targets kept apart and mirrored across entries."""
+    found = relations(macros)
+    listed: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for relation in found:
+        listed[relation.entry, relation.kind].add(relation.target)
+
+    kinds: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for relation in found:
+        if relation.kind not in EXCLUSIVE_LISTS:
+            continue
+        seen = kinds[relation.entry, relation.target]
+        if seen - {relation.kind}:
+            yield relation.item, (
+                f"{relation.target!r} stands in two of "
+                + ", ".join(f"\\{name}" for name in EXCLUSIVE_LISTS)
+                + f" of {relation.entry!r}; keep it in one"
+            )
+        seen.add(relation.kind)
+
+    for relation in found:
+        entry, target = relation.entry, relation.target
+        if relation.kind == "Derivatives":
+            if entry not in listed[target, "Etymology"]:
+                yield relation.item, (
+                    f"\\Derivative {target!r} has no \\Etymology back to {entry!r}"
+                )
+        elif relation.kind == "Etymology":
+            if entry not in listed[target, "Derivatives"]:
+                yield relation.item, (
+                    f"\\Etymology {target!r} does not list {entry!r} under \\Derivatives"
+                )
+        elif relation.kind in MIRRORED_LISTS:
+            if entry not in listed[target, relation.kind]:
+                yield relation.item, (
+                    f"\\{relation.kind} {target!r} does not list {entry!r} under "
+                    f"\\{relation.kind}"
+                )
+
+
+def relation_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """A \\SeeAlso target whose entry lists the entry in none of its lists."""
+    found = relations(macros)
+    linked = {(relation.entry, relation.target) for relation in found}
+    for relation in found:
+        if relation.kind != "SeeAlso":
+            continue
+        if (relation.target, relation.entry) not in linked:
+            yield relation.item, (
+                f"\\SeeAlso {relation.target!r} does not list {relation.entry!r}"
+            )
 
 
 def in_variant(macro: Macro) -> bool:
@@ -1221,13 +1364,20 @@ def abbreviation_rows(source: str) -> set[str]:
 
 
 def check_abbreviations(rows: set[str]) -> list[str]:
-    """Every label on either list has a row in the Abbreviations chapter."""
-    return [
+    """Every label on either list and every relation list's symbol has a row
+    in the Abbreviations chapter."""
+    missing = [
         f"label {label!r} is missing from the Abbreviations chapter "
         f"(a row starting {abbreviation_key(label)})"
         for label in dict.fromkeys(GRAMMAR + CATEGORIES + VARIANT_LABELS)
         if abbreviation_key(label) not in rows
     ]
+    missing += [
+        f"\\{name} symbol is missing from the Abbreviations chapter (a row starting {symbol})"
+        for name, symbol in LIST_SYMBOLS.items()
+        if symbol not in rows
+    ]
+    return missing
 
 
 def annotation_escape(value: str, *, property_value: bool = False) -> str:
@@ -1246,7 +1396,14 @@ def report_error(reference: Reference | Macro | Location, message: str) -> None:
         print(f"::error file={file_property},line={reference.line}::{annotation}")
 
 
-def main() -> int:
+def main(arguments: list[str]) -> int:
+    """Errors fail the run; notices never do: a normal run prints their count,
+    --notices prints each."""
+    unknown = [argument for argument in arguments if argument != "--notices"]
+    if unknown:
+        print(f"usage: validate_dictionary.py [--notices]; unknown {' '.join(unknown)}")
+        return 2
+    show_notices = "--notices" in arguments
     repository = Path(__file__).resolve().parents[1]
     source_files = sorted(repository.glob("*.tex"))
     found = [
@@ -1308,6 +1465,16 @@ def main() -> int:
         report_error(location, message)
         errors += 1
 
+    for macro, message in check_relations(macros):
+        report_error(macro, message)
+        errors += 1
+
+    notices = 0
+    for macro, message in relation_notices(macros):
+        if show_notices:
+            print(f"{macro.path.as_posix()}:{macro.line}: notice: {message}")
+        notices += 1
+
     for macro, message in check_heads(macros):
         report_error(macro, message)
         errors += 1
@@ -1353,6 +1520,9 @@ def main() -> int:
         f"pronunciations, {word_types} word types, {examples} examples and "
         f"{sources} sources"
     )
+    if notices:
+        hint = "" if show_notices else "; run with --notices to list them"
+        print(f"{notices} notice(s): one-way \\SeeAlso links{hint}.")
     if errors:
         print(f"Dictionary validation failed with {errors} error(s): {checked} checked.")
         return 1
@@ -1362,4 +1532,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

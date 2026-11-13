@@ -9,6 +9,7 @@ from pathlib import Path
 from validate_dictionary import (
     CATEGORIES,
     GRAMMAR,
+    LIST_SYMBOLS,
     VARIANT_LABELS,
     abbreviation_key,
     agrees,
@@ -19,11 +20,13 @@ from validate_dictionary import (
     check_parts,
     check_lists,
     check_references,
+    check_relations,
     check_examples,
     check_sources,
     check_variants,
     headword_displays,
     headword_keys,
+    relation_notices,
     walk,
 )
 
@@ -261,16 +264,65 @@ class ListTests(unittest.TestCase):
         self.assertIn("\\SeeAlso", messages[0])
         self.assertIn("\\Opposite", messages[0])
 
-    def test_see_also_after_opposite_in_another_bracket_passes(self) -> None:
+    def test_lists_past_a_blank_line_are_two_brackets(self) -> None:
+        messages = list_errors(
+            r"\SeeAlso{\Ref{win}{win}}" "\n  \n" r"\Opposite{\Ref{tseng}{tseng}}"
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn("one bracket", messages[0])
+
+    def test_relation_lists_in_fixed_order_pass(self) -> None:
         self.assertEqual(
-            list_errors(r"\Opposite{\Ref{win}{win}} then \SeeAlso{\Ref{tseng}{tseng}}"),
+            list_errors(
+                r"""
+                \Etymology{\Ref{win}{win}}
+                \Synonym{\Ref{tseng}{tseng}}
+                \SeeAlso{\Ref{us}{us}}
+                \SeeAlso{\Ref{nI-}{nì-}}
+                \Opposite{\Ref{tute1}{tu\-te}}
+                """
+            ),
             [],
         )
 
-    def test_see_also_after_opposite_past_a_blank_line_passes(self) -> None:
+    def test_relation_lists_out_of_order_are_an_error(self) -> None:
+        for body in (
+            r"\SeeAlso{\Ref{us}{us}}" "\n" r"\Etymology{\Ref{win}{win}}",
+            r"\Synonym{\Ref{us}{us}}" "\n" r"\Etymology{\Ref{win}{win}}",
+            r"\Opposite{\Ref{us}{us}}" "\n" r"\Synonym{\Ref{win}{win}}",
+        ):
+            with self.subTest(body=body):
+                messages = list_errors(body)
+                self.assertEqual(len(messages), 1)
+                self.assertIn("must come before", messages[0])
+
+    def test_empty_or_unreferenced_etymology_or_synonym_is_an_error(self) -> None:
+        self.assertIn("\\Etymology is empty", list_errors(r"\Etymology{ }"))
+        self.assertIn(
+            "\\Synonym may hold only \\Ref items", list_errors(r"\Synonym{\B{win}}")
+        )
+
+    def test_repeated_etymology_or_synonym_in_one_bracket_is_an_error(self) -> None:
+        for name in ("Etymology", "Synonym"):
+            with self.subTest(name=name):
+                messages = list_errors(
+                    rf"\{name}{{\Ref{{win}}{{win}}}} \{name}{{\Ref{{us}}{{us}}}}"
+                )
+                self.assertEqual(len(messages), 1)
+                self.assertIn("once", messages[0])
+
+    def test_two_brackets_of_one_owner_are_an_error(self) -> None:
+        messages = list_errors(
+            r"\SeeAlso{\Ref{win}{win}} then \Opposite{\Ref{tseng}{tseng}}"
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn("one bracket", messages[0])
+
+    def test_brackets_of_different_parts_pass(self) -> None:
         self.assertEqual(
             list_errors(
-                r"\Opposite{\Ref{win}{win}}" "\n  \n" r"\SeeAlso{\Ref{tseng}{tseng}}"
+                r"\Use[a]{x. \SeeAlso{\Ref{win}{win}}} \Use[b]{y. \SeeAlso{\Ref{win}{win}}}"
+                r" \SeeAlso{\Ref{us}{us}}"
             ),
             [],
         )
@@ -312,6 +364,109 @@ class ListTests(unittest.TestCase):
             list_errors(r"(\ding{43}~\Ref{win}{win}, with; \Ref{tseng}{tseng}, in)"),
             [],
         )
+
+
+RELATED = {
+    "kxu": r"\I{[k'u]} \emph{n.} harm.",
+    "win": r"\I{[win]} \emph{adj.} fast.",
+    "tseng": r"\I{[tsEN]} \emph{n.} place; \HT{tsenge}{\B{tse\-nge}}.",
+    "us": r"\I{[us]} \emph{inf.} participle.",
+}
+
+
+def relation_findings(**bodies: str) -> tuple[list[str], list[str]]:
+    """Errors and notices of entries kxu, win, tseng and us, each with its
+    default body plus the extra one given."""
+    source = "".join(
+        rf"\Headword{{{anchor}}}{{\B{{{anchor}}}}}{{{body} {bodies.get(anchor, '')}}}" "\n"
+        for anchor, body in RELATED.items()
+    )
+    macros = [
+        macro
+        for macro in walk(source, Path("t.tex"), 0, len(source))
+        if macro.complete
+    ]
+    errors = [message for _, message in check_relations(macros)]
+    notices = [message for _, message in relation_notices(macros)]
+    return errors, notices
+
+
+def ref(anchor: str) -> str:
+    return rf"\Ref{{{anchor}}}{{{anchor}}}"
+
+
+def derivative(anchor: str) -> str:
+    return rf"\Derivatives{{\Derivative{{{anchor}}}{{{anchor}}}{{gloss}}}}"
+
+
+class RelationTests(unittest.TestCase):
+    def test_mirrored_relations_pass(self) -> None:
+        self.assertEqual(
+            relation_findings(
+                kxu=rf"\Etymology{{{ref('win')}}} \Synonym{{{ref('tseng')}}}"
+                rf" \SeeAlso{{{ref('us')}}}",
+                win=derivative("kxu"),
+                tseng=rf"\Use[a]{{x. \Synonym{{{ref('kxu')}}}}} \Use[b]{{y.}}",
+                us=rf"\SeeAlso{{{ref('kxu')}}}",
+            ),
+            ([], []),
+        )
+
+    def test_one_target_in_two_relation_lists_is_an_error(self) -> None:
+        for bodies in (
+            {
+                "kxu": rf"\Etymology{{{ref('win')}}} \SeeAlso{{{ref('win')}}}",
+                "win": derivative("kxu"),
+            },
+            {
+                "kxu": rf"\Synonym{{{ref('us')}}} \Use[a]{{x. \SeeAlso{{{ref('us')}}}}}"
+                r" \Use[b]{y.}",
+                "us": rf"\Synonym{{{ref('kxu')}}}",
+            },
+        ):
+            with self.subTest(body=bodies["kxu"]):
+                errors, _ = relation_findings(**bodies)
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn("two of", errors[0])
+
+    def test_same_target_under_opposite_passes(self) -> None:
+        errors, _ = relation_findings(
+            kxu=rf"\SeeAlso{{{ref('win')}}} \Opposite{{{ref('win')}}}",
+            win=rf"\SeeAlso{{{ref('kxu')}}} \Opposite{{{ref('kxu')}}}",
+        )
+        self.assertEqual(errors, [])
+
+    def test_derivative_without_etymology_is_an_error(self) -> None:
+        errors, _ = relation_findings(win=derivative("kxu"))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("'kxu'", errors[0])
+        self.assertIn("\\Etymology", errors[0])
+
+    def test_etymology_without_derivative_is_an_error(self) -> None:
+        errors, _ = relation_findings(kxu=rf"\Etymology{{{ref('win')}}}")
+        self.assertEqual(len(errors), 1)
+        self.assertIn("'win'", errors[0])
+        self.assertIn("\\Derivatives", errors[0])
+
+    def test_one_way_synonym_or_opposite_is_an_error(self) -> None:
+        for name in ("Synonym", "Opposite"):
+            with self.subTest(name=name):
+                errors, _ = relation_findings(kxu=rf"\{name}{{{ref('win')}}}")
+                self.assertEqual(len(errors), 1)
+                self.assertIn(f"\\{name}", errors[0])
+
+    def test_a_form_anchor_stands_for_its_entry(self) -> None:
+        errors, _ = relation_findings(
+            kxu=r"\Opposite{\Ref[form]{tsenge}{tse\-nge}}",
+            tseng=rf"\Opposite{{{ref('kxu')}}}",
+        )
+        self.assertEqual(errors, [])
+
+    def test_one_way_see_also_is_a_notice(self) -> None:
+        errors, notices = relation_findings(kxu=rf"\SeeAlso{{{ref('win')}}}")
+        self.assertEqual(errors, [])
+        self.assertEqual(len(notices), 1)
+        self.assertIn("'win'", notices[0])
 
 
 def head_errors(*entries: str) -> list[str]:
@@ -533,6 +688,13 @@ class PartTests(unittest.TestCase):
         self.assertEqual(len(messages), 1)
         self.assertIn("\\Derivatives", messages[0])
 
+    def test_etymology_in_a_part_is_an_error(self) -> None:
+        messages = part_errors(
+            kxu(r"\Grammar{n.} \Use[a]{x. \Etymology{\Ref{kxu}{kxu}}} \Use[b]{y.}")
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn("whole headword", messages[0])
+
     def test_part_in_the_wrong_place_is_an_error(self) -> None:
         messages = part_errors(
             kxu(r"\Grammar{n.} \Use[a]{\Sense{x.} \Sense{y.}} \Use[b]{y.}"),
@@ -726,6 +888,7 @@ class LabelTests(unittest.TestCase):
 
     def test_label_missing_from_the_abbreviations_is_an_error(self) -> None:
         rows = {abbreviation_key(label) for label in GRAMMAR + CATEGORIES + VARIANT_LABELS}
+        rows |= set(LIST_SYMBOLS.values())
         self.assertEqual(check_abbreviations(rows), [])
         rows -= {r"\emph{n.}", r"\ding{96}", r"\emph{adp.}\texttt{+}"}
         messages = check_abbreviations(rows)
@@ -1088,10 +1251,18 @@ class VariantTests(unittest.TestCase):
 
     def test_variant_label_missing_from_the_abbreviations_is_an_error(self) -> None:
         rows = {abbreviation_key(label) for label in GRAMMAR + CATEGORIES + VARIANT_LABELS}
+        rows |= set(LIST_SYMBOLS.values())
         self.assertEqual(check_abbreviations(rows), [])
         rows -= {r"\emph{dual}", r"\textsc{perf}"}
         messages = check_abbreviations(rows)
         self.assertEqual(len(messages), 2)
+
+    def test_list_symbol_missing_from_the_abbreviations_is_an_error(self) -> None:
+        rows = {abbreviation_key(label) for label in GRAMMAR + CATEGORIES + VARIANT_LABELS}
+        rows |= set(LIST_SYMBOLS.values()) - {"<", "="}
+        messages = check_abbreviations(rows)
+        self.assertEqual(len(messages), 2)
+        self.assertTrue(any(r"\Etymology" in message for message in messages))
 
 
 class PronunciationOrderTests(unittest.TestCase):
