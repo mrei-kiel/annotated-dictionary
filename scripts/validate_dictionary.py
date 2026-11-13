@@ -73,6 +73,8 @@ SINGLE_LISTS = ("Etymology", "Synonym")
 EXCLUSIVE_LISTS = ("Etymology", "Synonym", "SeeAlso")
 # Lists whose targets list the entry back, or an error is reported.
 MIRRORED_LISTS = ("Synonym", "Opposite")
+# Word types of an affix, which lists no Derivatives for words naming it.
+AFFIX_TYPES = ("pref.", "suf.", "inf.", "circumfix")
 # Each list's symbol, as its row in the Abbreviations chapter starts.
 LIST_SYMBOLS = {
     "Etymology": "<",
@@ -773,9 +775,25 @@ def relations(macros: list[Macro]) -> list[Relation]:
     return found
 
 
+def affix_entries(macros: Iterable[Macro]) -> set[str]:
+    """Headword anchors of entries with an affix among their word types."""
+    affixes: set[str] = set()
+    for macro in macros:
+        if macro.name != "Grammar":
+            continue
+        entry = enclosing_headword(macro)
+        types = {label.strip() for label in macro.arguments[0].text.split(",")}
+        if entry is not None and types & set(AFFIX_TYPES):
+            affixes.add(entry.arguments[0].text.strip())
+    return affixes
+
+
 def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """Targets kept apart and mirrored across entries."""
+    """Targets kept apart and mirrored across entries. An affix needs no
+    \\Derivatives for the words naming it in their \\Etymology: it would list
+    every word built with it."""
     found = relations(macros)
+    affixes = affix_entries(macros)
     listed: dict[tuple[str, str], set[str]] = defaultdict(set)
     for relation in found:
         listed[relation.entry, relation.kind].add(relation.target)
@@ -801,7 +819,7 @@ def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"\\Derivative {target!r} has no \\Etymology back to {entry!r}"
                 )
         elif relation.kind == "Etymology":
-            if entry not in listed[target, "Derivatives"]:
+            if entry not in listed[target, "Derivatives"] and target not in affixes:
                 yield relation.item, (
                     f"\\Etymology {target!r} does not list {entry!r} under \\Derivatives"
                 )

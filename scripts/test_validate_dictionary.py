@@ -448,6 +448,16 @@ class RelationTests(unittest.TestCase):
         self.assertIn("'win'", errors[0])
         self.assertIn("\\Derivatives", errors[0])
 
+    def test_etymology_to_an_affix_needs_no_derivative(self) -> None:
+        source = (
+            r"\Headword{tI-}{\B{tì-}}{\I{[tI]} \Grammar{pref.} nominalizer.}" "\n"
+            r"\Headword{-tu}{\B{-tu}}{\I{[tu]} \Grammar{n., suf.} person.}" "\n"
+            r"\Headword{kxu}{\B{kxu}}{\I{[k'u]} \Grammar{n.} harm."
+            r" \Etymology{\Ref{tI-}{tì-} \Ref{-tu}{-tu}}}" "\n"
+        )
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        self.assertEqual([message for _, message in check_relations(macros)], [])
+
     def test_one_way_synonym_or_opposite_is_an_error(self) -> None:
         for name in ("Synonym", "Opposite"):
             with self.subTest(name=name):
