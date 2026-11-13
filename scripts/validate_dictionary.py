@@ -75,6 +75,9 @@ EXCLUSIVE_LISTS = ("Etymology", "Synonym", "SeeAlso")
 MIRRORED_LISTS = ("Synonym", "Opposite")
 # Word types of an affix, which lists no Derivatives for words naming it.
 AFFIX_TYPES = ("pref.", "suf.", "inf.", "circumfix")
+# Headwords built into words like an affix, which list no Derivatives either:
+# the auxiliary verb si of every n. si verb.
+AFFIX_LIKE_ENTRIES = ("si",)
 # Each list's symbol, as its row in the Abbreviations chapter starts.
 LIST_SYMBOLS = {
     "Etymology": "<",
@@ -776,8 +779,9 @@ def relations(macros: list[Macro]) -> list[Relation]:
 
 
 def affix_entries(macros: Iterable[Macro]) -> set[str]:
-    """Headword anchors of entries with an affix among their word types."""
-    affixes: set[str] = set()
+    """Headword anchors of entries with an affix among their word types, and
+    of the entries built into words like an affix."""
+    affixes: set[str] = set(AFFIX_LIKE_ENTRIES)
     for macro in macros:
         if macro.name != "Grammar":
             continue
@@ -789,9 +793,11 @@ def affix_entries(macros: Iterable[Macro]) -> set[str]:
 
 
 def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """Targets kept apart and mirrored across entries. An affix needs no
-    \\Derivatives for the words naming it in their \\Etymology: it would list
-    every word built with it."""
+    """Targets kept apart and mirrored across entries. An affix, or an entry
+    built into words like one, needs no \\Derivatives for the words naming it
+    in their \\Etymology: it would list every word built with it. A headword
+    ending in such an entry's word (an n. si verb) names it in its
+    \\Etymology."""
     found = relations(macros)
     affixes = affix_entries(macros)
     listed: dict[tuple[str, str], set[str]] = defaultdict(set)
@@ -829,6 +835,14 @@ def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"\\{relation.kind} {target!r} does not list {entry!r} under "
                     f"\\{relation.kind}"
                 )
+
+    for macro in macros:
+        if macro.name != "Headword":
+            continue
+        anchor = macro.arguments[0].text.strip()
+        for word in AFFIX_LIKE_ENTRIES:
+            if anchor.endswith(f" {word}") and word not in listed[anchor, "Etymology"]:
+                yield macro, f"{anchor!r} does not name {word!r} in its \\Etymology"
 
 
 def relation_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:

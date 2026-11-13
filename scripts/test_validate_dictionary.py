@@ -458,6 +458,27 @@ class RelationTests(unittest.TestCase):
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         self.assertEqual([message for _, message in check_relations(macros)], [])
 
+    def test_etymology_to_si_needs_no_derivative(self) -> None:
+        source = (
+            r"\Headword{si}{\B{si}}{\I{[si]} \Grammar{v.} auxiliary.}" "\n"
+            r"\Headword{win si}{\B{win si}}{\I{[win si]} \Grammar{vin.} hurry."
+            r" \Etymology{\Ref{si}{si}}}" "\n"
+        )
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        self.assertEqual([message for _, message in check_relations(macros)], [])
+
+    def test_si_verb_without_si_in_etymology_is_an_error(self) -> None:
+        source = (
+            r"\Headword{si}{\B{si}}{\I{[si]} \Grammar{v.} auxiliary.}" "\n"
+            r"\Headword{win}{\B{win}}{\I{[win]} \Grammar{adj.} fast.}" "\n"
+            r"\Headword{win si}{\B{win si}}{\I{[win si]} \Grammar{vin.} hurry.}" "\n"
+        )
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        errors = [message for _, message in check_relations(macros)]
+        self.assertEqual(len(errors), 1)
+        self.assertIn("'win si'", errors[0])
+        self.assertIn("'si'", errors[0])
+
     def test_one_way_synonym_or_opposite_is_an_error(self) -> None:
         for name in ("Synonym", "Opposite"):
             with self.subTest(name=name):
