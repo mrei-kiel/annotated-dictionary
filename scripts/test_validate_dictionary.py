@@ -12,6 +12,7 @@ from validate_dictionary import (
     LIST_SYMBOLS,
     VARIANT_LABELS,
     abbreviation_key,
+    affix_entries,
     agrees,
     check_abbreviations,
     check_derivatives,
@@ -22,6 +23,7 @@ from validate_dictionary import (
     check_references,
     check_relations,
     check_examples,
+    check_forms,
     check_sources,
     check_variants,
     headword_displays,
@@ -1272,17 +1274,6 @@ class VariantTests(unittest.TestCase):
         self.assertEqual(len(messages), 2)
         self.assertTrue(all("'duel'" in message for message in messages))
 
-    def test_labels_of_productive_forms_pass(self) -> None:
-        for label in ("dim.", "recept.", "neg. recept."):
-            with self.subTest(label=label):
-                self.assertEqual(
-                    variant_errors(
-                        entries=ENTRIES.replace("[dual]", f"[{label}]"),
-                        redirects=REDIRECTS.replace("[dual]", f"[{label}]"),
-                    ),
-                    [],
-                )
-
     def test_labels_out_of_order_are_an_error(self) -> None:
         messages = variant_errors(
             entries=ENTRIES.replace("[short pl., agent.]", "[agent., short pl.]"),
@@ -1305,6 +1296,126 @@ class VariantTests(unittest.TestCase):
         messages = check_abbreviations(rows)
         self.assertEqual(len(messages), 2)
         self.assertTrue(any(r"\Etymology" in message for message in messages))
+
+
+TSYIP = r"""\Headword{-tsyIp}{\B{\mbox{-tsyìp}}}{\Pronunciation{\t{ts}jIp} \Grammar{suf.} diminutive.}
+"""
+
+
+def form_errors(*entries: str) -> list[str]:
+    """Every check a \\Form takes part in, over the -tsyìp entry and these."""
+    source = TSYIP + "\n".join(entries)
+    macros = [
+        macro
+        for macro in walk(source, Path("t.tex"), 0, len(source))
+        if macro.complete
+    ]
+    found = []
+    for check in (check_heads, check_parts, check_labels, check_relations, check_forms):
+        found += [message for _, message in check(macros)]
+    found += [message for _, message in check_lists(macros)]
+    return found
+
+
+def pam(body: str = "", head: str = r"\Pronunciation{pam} \Grammar{n.} sound.") -> str:
+    return r"\Headword{pam}{\B{pam}}{" + head + " " + body + "}"
+
+
+def form(anchor: str = "pamtsyIp", body: str = r"\Pronunciation{pam.\t{ts}jIp} \Grammar{n.} small sound.",
+         affixes: str = r"\Ref{-tsyIp}{\mbox{-tsyìp}}") -> str:
+    return rf"\Form{{{anchor}}}{{{anchor}}}{{{affixes}}}{{{body}}}"
+
+
+class FormTests(unittest.TestCase):
+    def test_form_with_pronunciation_word_type_examples_and_sub_use_passes(self) -> None:
+        body = (
+            r"\Pronunciation{pam.\t{ts}jIp} \Grammar{n.} \Category{fauna} small sound."
+            r" \Example*{Pamtsyìp.}{A little sound.} \SubUse[proverb]{\Example*{x}{y}}"
+            r" \SeeAlso{\Ref{-tsyIp}{\mbox{-tsyìp}}}"
+        )
+        self.assertEqual(form_errors(pam(form(body=body))), [])
+
+    def test_form_pronunciation_does_not_count_for_the_headword(self) -> None:
+        messages = form_errors(pam(form(), head=r"\Grammar{n.} sound."))
+        self.assertTrue(any("'pam' has no \\Pronunciation" in m for m in messages))
+
+    def test_form_without_pronunciation_or_word_type_is_an_error(self) -> None:
+        for body, missing in (
+            (r"\Grammar{n.} small sound.", "\\Pronunciation"),
+            (r"\Pronunciation{pam.\t{ts}jIp} small sound.", "\\Grammar"),
+        ):
+            with self.subTest(missing=missing):
+                messages = form_errors(pam(form(body=body)))
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("pamtsyIp", messages[0])
+                self.assertIn(missing, messages[0])
+
+    def test_form_outside_an_entry_body_is_an_error(self) -> None:
+        messages = form_errors(pam(r"\Use[x]{" + form() + "}"))
+        self.assertTrue(any("\\Form must stand in" in m for m in messages), messages)
+
+    def test_etymology_or_derivatives_in_a_form_is_an_error(self) -> None:
+        body = r"\Pronunciation{pam.\t{ts}jIp} \Grammar{n.} small. \Etymology{\Ref{pam}{pam}}"
+        messages = form_errors(pam(form(body=body)))
+        self.assertTrue(any("belongs to the whole headword" in m for m in messages), messages)
+
+    def test_use_in_a_form_is_an_error(self) -> None:
+        body = r"\Pronunciation{pam.\t{ts}jIp} \Grammar{n.} small. \Use[x]{y.} \Use[z]{w.}"
+        messages = form_errors(pam(form(body=body)))
+        self.assertTrue(any("\\Use must stand in" in m for m in messages), messages)
+
+    def test_affixes_must_be_references_to_affix_entries(self) -> None:
+        for affixes in ("", r"\Ref{pam}{pam}", r"tsyìp"):
+            with self.subTest(affixes=affixes):
+                messages = form_errors(pam(form(affixes=affixes)))
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("affix", messages[0])
+
+    def test_form_anchor_is_a_target_in_its_entry(self) -> None:
+        self.assertEqual(
+            form_errors(
+                pam(form() + r" \Derivatives{\Derivative{fpamtsyIp}{fpamtsyìp}{x}}"),
+                r"\Headword{fpamtsyIp}{\B{fpamtsyìp}}{\Pronunciation{fpam} \Grammar{n.} x."
+                r" \Etymology{\Ref{f-}{f-} \Ref{pamtsyIp}{pamtsyìp}}}",
+                r"\Headword{f-}{\B{\mbox{f-}}}{\Pronunciation{f} \Grammar{pref.} x.}",
+            ),
+            [],
+        )
+
+    def test_forms_come_after_the_uses_and_before_the_lists(self) -> None:
+        for body in (
+            form() + r" \Use[idiom]{x.}",
+            r"\SeeAlso{\Ref{-tsyIp}{\mbox{-tsyìp}}} " + form(),
+        ):
+            with self.subTest(body=body):
+                messages = form_errors(pam(body))
+                self.assertTrue(any("\\Form" in m and "order" in m for m in messages), messages)
+
+    def test_forms_in_alphabetical_order_pass_and_out_of_order_are_an_error(self) -> None:
+        a = form("pamtsyIp")
+        b = form("pamyu", affixes=r"\Ref{-tsyIp}{\mbox{-tsyìp}}")
+        self.assertEqual(form_errors(pam(a + " " + b)), [])
+        messages = form_errors(pam(b + " " + a))
+        self.assertTrue(any("'pamtsyIp'" in m and "order" in m for m in messages), messages)
+
+    def test_form_spelled_like_a_headword_is_an_error(self) -> None:
+        spelled = rf"\Form{{pamtsyIp}}{{\cp{{pam}}tsyìp}}{{\Ref{{-tsyIp}}{{x}}}}{{\Pronunciation{{pam}} \Grammar{{n.}} x.}}"
+        self.assertEqual(form_errors(pam(spelled)), [])
+        messages = form_errors(
+            pam(spelled),
+            r"\Headword{pamtsyIp1}{\B{pamtsyìp}}{\Pronunciation{pam} \Grammar{n.} x.}",
+        )
+        self.assertTrue(any("'pamtsyIp'" in m and "headword" in m for m in messages), messages)
+
+    def test_form_word_type_does_not_make_its_headword_an_affix(self) -> None:
+        body = r"\Pronunciation{pam.\t{ts}jIp} \Grammar{suf.} small."
+        source = TSYIP + pam(form(body=body))
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        self.assertNotIn("pam", affix_entries(macros))
+
+    def test_infix_positions_in_a_form_count_its_own_pronunciation(self) -> None:
+        body = r"\Pronunciation{z$\cdot$Ej.k$\cdot$o} \Grammar{vtr.} \InfixPositions{1,2} heal."
+        self.assertEqual(form_errors(pam(form(body=body))), [])
 
 
 class PronunciationOrderTests(unittest.TestCase):

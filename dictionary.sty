@@ -16,6 +16,7 @@
 % Dictionary typography and layout
 \RequirePackage{array}
 \RequirePackage{pifont}
+\RequirePackage{amssymb}
 \RequirePackage{textcomp}
 \RequirePackage{tipa}
 \RequirePackage[usenames,dvipsnames]{color}
@@ -283,7 +284,13 @@
 \newif\ifDictionary@afterlabel
 \ExplSyntaxOn
 \tl_new:N \l__dictionary_labels_tl
+\tl_new:N \g__dictionary_form_affixes_tl
 \NewDocumentCommand{\Grammar}{m}{
+  \tl_if_empty:NF \g__dictionary_form_affixes_tl
+    {
+      \Dictionary@formaffixes
+      \tl_gclear:N \g__dictionary_form_affixes_tl
+    }
   \tl_set:Nn \l__dictionary_labels_tl {#1}
   \tl_replace_all:Nnn \l__dictionary_labels_tl {adp.+} {adp.\textup{\texttt{+}}}
   \emph{\l__dictionary_labels_tl}
@@ -438,6 +445,39 @@
     \__dictionary_label:n {#1}
     \space
     \__dictionary_body:n {#2}
+  }
+% A word formed from the headword with productive affixes, of predictable
+% meaning: \Form{anchor}{display}{affix references}{body}, after the entry's
+% uses and before its lists. It starts a new line: ▸ the word in bold, a link
+% target of its own, then its body, a small head (pronunciation, word type,
+% gloss, examples, sub-uses), with the affixes in brackets before the word
+% type: ▸ pamtsyìp [ˈpam.tsjɪp̚] (-tsyìp) n. small or light sound.
+% It replaces hyperref's \Form, which opens a PDF form and is not used here.
+\DeclareDocumentCommand{\Form}{m m m m}
+  {
+    \unskip \\
+    $\blacktriangleright$ \kern 0.33em
+    \HT {#1} { \B { \Dictionary@text {#2} } }
+    \space
+    \tl_gset:Nn \g__dictionary_form_affixes_tl {#3}
+    \global\Dictionary@afterlabelfalse
+    \setcounter{DictionarySubUse}{0}
+    \int_gzero:N \g__dictionary_uses_int
+    \__dictionary_count:NnN \SubUse {#4} \g__dictionary_subuses_int
+    \__dictionary_body:n {#4}
+    \tl_gclear:N \g__dictionary_form_affixes_tl
+  }
+% The affix references of a \Form, in brackets, separated by commas.
+\cs_new_protected:Npn \Dictionary@formaffixes
+  {
+    (
+    \group_begin:
+      \cs_set_eq:NN \Ref \Dictionary@listitem
+      \Dictionary@firstitemtrue
+      \tl_use:N \g__dictionary_form_affixes_tl
+      \unskip
+    \group_end:
+    ) \space
   }
 % Before a list outside every part, after one: a new line.
 \cs_new_protected:Npn \Dictionary@wholeword
@@ -607,6 +647,11 @@
 %   like a headword, and for homonyms, a line of its own in alphabetical place; no
 %   IPA, no final period; labels coll., short, abbr., dual, trial, pl., short pl., gen., dat., agent., pat., top.,
 %   perf, imperf, the same on the variant and its redirect
+% \Form{pamtsyIp}{\cp{pam}tsyìp}{\Ref{-tsyIp}{\mbox{-tsyìp}}}{\Pronunciation{..} \Grammar{n.} gloss.}
+%   for a word built from the headword with productive affixes and of predictable
+%   meaning, in its entry after the uses and before the lists, in alphabetical order;
+%   its own link target, no redirect; body a small head with \Pronunciation and \Grammar,
+%   examples, \SubUse and relation lists, no \Etymology or \Derivatives
 % \Grammar{n., adv.} for the word types after the pronunciation, \Category{fauna, nfp.}
 %   right after it for every other label, \InfixPositions{2,3} for a verb's infix
 %   positions; labels from the closed lists in scripts/validate_dictionary.py, in

@@ -46,6 +46,7 @@ SIGNATURES = {
     "Redirect": (ANCHOR, TEXT, TEXT),
     "Variant": (TEXT, TEXT),
     "Variant*": (TEXT, TEXT),
+    "Form": (ANCHOR, TEXT, TEXT, TEXT),
     "Derivatives": (TEXT,),
     "Derivative": (TARGET, TEXT, TEXT),
     "Etymology": (TEXT,),
@@ -94,8 +95,13 @@ LABELLED = ("Use", "SubUse")
 PART_PARENTS = {
     "Sense": ("Headword",),
     "Use": ("Headword", "Sense"),
-    "SubUse": ("Use",),
+    "SubUse": ("Use", "Form"),
 }
+# A word formed predictably from the headword with productive affixes, of
+# predictable meaning: \Form{anchor}{display}{affix references}{body}, in the
+# entry's body after its uses and before its lists. Its body is a small head:
+# a \Pronunciation and a \Grammar of its own.
+FORM_MACRO = "Form"
 # Macros that belong to the headword and never to one of its parts.
 WHOLE_WORD = ("Derivatives", "Etymology")
 
@@ -144,8 +150,7 @@ CATEGORIES = (
 )
 # The labels of a \Variant and its \Redirect, in the order they are written.
 VARIANT_LABELS = (
-    "coll.", "short", "abbr.", "dim.", "recept.", "neg. recept.",
-    "dual", "trial", "pl.", "short pl.",
+    "coll.", "short", "abbr.", "dual", "trial", "pl.", "short pl.",
     "gen.", "dat.", "agent.", "pat.", "top.", "perf", "imperf",
 )
 # A period written after a \Redirect, on its line.
@@ -544,7 +549,7 @@ def headword_displays(macros: Iterable[Macro]) -> dict[str, str]:
     return {
         macro.arguments[0].text.strip(): macro.arguments[1].text
         for macro in macros
-        if macro.name in ("Headword", "HT")
+        if macro.name in ("Headword", "HT", FORM_MACRO)
     }
 
 
@@ -735,8 +740,9 @@ def check_lists(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]]:
 
 
 def list_owner(macro: Macro) -> Macro | None:
-    """The part, or else the headword, a relation list belongs to."""
-    return enclosing_part(macro) or enclosing_headword(macro)
+    """The part, or else the form, or else the headword, a relation list
+    belongs to."""
+    return enclosing_part(macro) or enclosing_form(macro) or enclosing_headword(macro)
 
 
 def entry_anchors(macros: Iterable[Macro]) -> dict[str, str]:
@@ -745,7 +751,7 @@ def entry_anchors(macros: Iterable[Macro]) -> dict[str, str]:
     for macro in macros:
         if macro.name == "Headword":
             entries[macro.arguments[0].text.strip()] = macro.arguments[0].text.strip()
-        elif macro.name == "HT":
+        elif macro.name in ("HT", FORM_MACRO):
             entry = enclosing_headword(macro)
             if entry is not None:
                 entries[macro.arguments[0].text.strip()] = entry.arguments[0].text.strip()
@@ -781,10 +787,11 @@ def relations(macros: list[Macro]) -> list[Relation]:
 
 def affix_entries(macros: Iterable[Macro]) -> set[str]:
     """Headword anchors of entries with an affix among their word types, and
-    of the entries built into words like an affix."""
+    of the entries built into words like an affix. A \\Form's word type is its
+    own, not its headword's."""
     affixes: set[str] = set(AFFIX_LIKE_ENTRIES)
     for macro in macros:
-        if macro.name != "Grammar":
+        if macro.name != "Grammar" or enclosing_form(macro) is not None:
             continue
         entry = enclosing_headword(macro)
         types = {label.strip() for label in macro.arguments[0].text.split(",")}
@@ -868,6 +875,16 @@ def in_variant(macro: Macro) -> bool:
     return False
 
 
+def enclosing_form(macro: Macro) -> Macro | None:
+    """The \\Form a macro stands in, if any."""
+    parent = macro.parent
+    while parent is not None:
+        if parent.name == FORM_MACRO:
+            return parent
+        parent = parent.parent
+    return None
+
+
 def enclosing_part(macro: Macro) -> Macro | None:
     """The \\Sense, \\Use or \\SubUse a macro stands in, if any."""
     parent = macro.parent
@@ -889,8 +906,12 @@ def in_label(macro: Macro) -> bool:
 
 
 def in_head(macro: Macro) -> bool:
-    """Whether a macro stands in an entry's head: outside every part."""
-    return enclosing_headword(macro) is not None and enclosing_part(macro) is None
+    """Whether a macro stands in an entry's head: outside every part and form."""
+    return (
+        enclosing_headword(macro) is not None
+        and enclosing_part(macro) is None
+        and enclosing_form(macro) is None
+    )
 
 
 def sense_grammar(macro: Macro) -> bool:
@@ -921,14 +942,14 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     "of its own"
                 )
         elif macro.name in WHOLE_WORD:
-            part = enclosing_part(macro)
+            part = enclosing_part(macro) or enclosing_form(macro)
             if part is not None:
                 yield macro, (
                     f"\\{macro.name} in a \\{part.name}; it belongs to the whole headword"
                 )
 
     for scope in macros:
-        if scope.name not in ("Headword",) + PARTS:
+        if scope.name not in ("Headword", FORM_MACRO) + PARTS:
             continue
         body = scope.arguments[-1]
         parts = [
@@ -985,6 +1006,89 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield types[senses[0]][0], (
                 f"every \\Sense has \\Grammar{{{written[0]}}}; it belongs in the head"
             )
+
+
+def check_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """Each \\Form: in an entry's body, after its uses and before its lists,
+    in alphabetical order; its affixes references to affix entries; its body
+    a head with a \\Pronunciation and a \\Grammar of its own."""
+    children: dict[Macro, list[Macro]] = defaultdict(list)
+    for macro in macros:
+        if macro.parent is not None:
+            children[macro.parent].append(macro)
+    affixes = affix_entries(macros)
+    spelled_headwords: set[str] = set()
+    for macro in macros:
+        if macro.name == "Headword":
+            spelled_headwords |= word_forms(macro.arguments[1].text)
+
+    for macro in macros:
+        if macro.name != FORM_MACRO:
+            continue
+        anchor = macro.arguments[0].text.strip()
+        if word_forms(macro.arguments[1].text) & spelled_headwords:
+            yield macro, f"\\Form {anchor!r} is spelled like a headword; a word is a form or a headword"
+        parent = macro.parent
+        if parent is None or parent.name != "Headword" or macro.container is not parent.arguments[2]:
+            yield macro, "\\Form must stand in an entry's body, outside its parts"
+        affix_text, body = macro.arguments[2], macro.arguments[3]
+        references = [
+            child for child in children[macro]
+            if child.container is affix_text and child.name == "Ref"
+        ]
+        if not references or remainder(macro, affix_text, children[macro], ("Ref",)).strip():
+            yield macro, f"\\Form {anchor!r} affixes may hold only \\Ref to affix entries"
+        for reference in references:
+            target = reference.arguments[0].text.strip()
+            if target not in affixes:
+                yield reference, f"\\Form {anchor!r} affix {target!r} is not an affix entry"
+        head = [child for child in children[macro] if child.container is body]
+        pronunciation = next((child for child in head if child.name == "Pronunciation"), None)
+        word_type = next((child for child in head if child.name == "Grammar"), None)
+        if pronunciation is None:
+            yield macro, f"form {anchor!r} has no \\Pronunciation"
+        elif word_type is not None and word_type.start < pronunciation.start:
+            yield word_type, f"form {anchor!r} has its \\Grammar before its first \\Pronunciation"
+        if word_type is None:
+            yield macro, f"form {anchor!r} has no \\Grammar"
+
+    for entry in macros:
+        if entry.name != "Headword":
+            continue
+        body = [child for child in children[entry] if child.container is entry.arguments[2]]
+        listed = False  # a list stands before this point
+        last_form: Macro | None = None
+        reported: set[Macro] = set()
+        previous: tuple[CollationKey, str] | None = None
+        for child in body:
+            if child.name in LISTS + WHOLE_WORD:
+                listed = True
+                continue
+            # a part or an example after a form, or a form after a list
+            misplaced = (
+                child if child.name == FORM_MACRO and listed
+                else last_form if child.name in PARTS + ("Example", "Example*") and not listed
+                else None
+            )
+            if misplaced is not None and misplaced not in reported:
+                reported.add(misplaced)
+                yield misplaced, (
+                    f"\\Form {misplaced.arguments[0].text.strip()!r} is out of order: an "
+                    "entry's forms come after its uses and before its lists"
+                )
+            if child.name != FORM_MACRO:
+                continue
+            last_form = child
+            anchor = child.arguments[0].text.strip()
+            key = collation_key(
+                headword_word(child.arguments[0].text, child.arguments[1].text),
+                main_ipa(child.arguments[3].text),
+            )
+            if previous is not None and key < previous[0]:
+                yield child, (
+                    f"\\Form {anchor!r} is out of order; it belongs before {previous[1]!r}"
+                )
+            previous = (key, anchor)
 
 
 def check_ipa(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
@@ -1129,6 +1233,9 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             entry = enclosing_headword(macro)
             if entry is not None and in_head(macro) and not in_variant(macro):
                 first_ipa.setdefault(entry, macro.arguments[0].text)
+            form = enclosing_form(macro)
+            if form is not None and enclosing_part(macro) is None and not in_variant(macro):
+                first_ipa.setdefault(form, macro.arguments[0].text)
 
     for macro in macros:
         if macro.name == "Grammar":
@@ -1145,7 +1252,7 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             if (macro.path, len(before)) not in grammar_ends and not opens_part:
                 yield macro, "\\Category must come directly after \\Grammar"
         elif macro.name == "InfixPositions":
-            entry = enclosing_headword(macro)
+            entry = enclosing_form(macro) or enclosing_headword(macro)
             yield from check_infix_positions(
                 macro, first_ipa.get(entry) if entry is not None else None
             )
@@ -1513,6 +1620,10 @@ def main(arguments: list[str]) -> int:
         errors += 1
 
     for macro, message in check_parts(macros):
+        report_error(macro, message)
+        errors += 1
+
+    for macro, message in check_forms(macros):
         report_error(macro, message)
         errors += 1
 
