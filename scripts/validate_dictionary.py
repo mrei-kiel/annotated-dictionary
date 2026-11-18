@@ -47,6 +47,7 @@ SIGNATURES = {
     "Variant": (TEXT, TEXT),
     "Variant*": (TEXT, TEXT),
     "Form": (ANCHOR, TEXT, TEXT, TEXT),
+    "FormMark": (),
     "Derivatives": (TEXT,),
     "Derivative": (TARGET, TEXT, TEXT),
     "Etymology": (TEXT,),
@@ -1383,9 +1384,63 @@ def remainder(
     return text + macro.source[cursor : argument.end]
 
 
+def anchor_of(macro: Macro) -> str:
+    return macro.arguments[0].text.strip()
+
+
+def redirect_targets(
+    redirect: Macro, items: list[Macro], headwords: dict[str, Macro], forms: dict[str, Macro],
+) -> Iterator[tuple[Macro, str | None]]:
+    """Each \\Ref and \\FormMark of a \\Redirect's target with None where it
+    is a valid target (a \\Ref to a headword, or to a form through its
+    headword: \\Ref{headword}{..}\\FormMark\\Ref{form}{..}), else a message."""
+    misplaced_mark = (
+        f"\\Redirect {anchor_of(redirect)!r}: \\FormMark must stand between a \\Ref "
+        "to a headword and a \\Ref to one of its forms"
+    )
+    index = 0
+    while index < len(items):
+        item = items[index]
+        following = items[index + 1] if index + 1 < len(items) else None
+        if item.name == "FormMark":
+            yield item, misplaced_mark
+            index += 1
+            continue
+        target = anchor_of(item)
+        if following is None or following.name != "FormMark":
+            if target in forms:
+                yield item, (
+                    f"\\Redirect to the form {target!r} must name its headword first: "
+                    f"\\Ref{{headword}}{{..}}\\FormMark\\Ref{{{target}}}{{..}}"
+                )
+            elif target not in headwords:
+                yield item, f"\\Redirect target {target!r} is not a headword"
+            else:
+                yield item, None
+            index += 1
+            continue
+        # headword, \FormMark, form
+        form_ref = items[index + 2] if index + 2 < len(items) else None
+        form = forms.get(anchor_of(form_ref)) if form_ref is not None and form_ref.name == "Ref" else None
+        if form is None:
+            yield following, misplaced_mark
+            index += 2
+            continue
+        parent = enclosing_headword(form)
+        if parent is None or anchor_of(parent) != target:
+            yield item, (
+                f"\\Redirect to the form {anchor_of(form_ref)!r} must name its headword "
+                f"before the \\FormMark, not {target!r}"
+            )
+        else:
+            yield form_ref, None
+        index += 3
+
+
 def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """Variants in the entries and the redirects that send their spelling to
-    the headword."""
+    """Variants in the entries and forms, and the redirects that send their
+    spelling to the headword or the form. Every form has a redirect of its
+    own spelling."""
     children: dict[Macro, list[Macro]] = defaultdict(list)
     for macro in macros:
         if macro.parent is not None:
@@ -1396,10 +1451,15 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         for macro in macros
         if macro.name == "Headword"
     }
+    forms = {
+        macro.arguments[0].text.strip(): macro
+        for macro in macros
+        if macro.name == FORM_MACRO
+    }
     spelled_headwords: set[str] = set()
     for macro in headwords.values():
         spelled_headwords |= word_forms(macro.arguments[1].text)
-    # (spelling, headword anchor) -> labels of each redirect sending it there
+    # (spelling, headword or form anchor) -> labels of each redirect sending it there
     redirected: dict[tuple[str, str], list[str]] = defaultdict(list)
 
     for macro in macros:
@@ -1412,22 +1472,30 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield macro, "\\Redirect has an empty anchor"
         if not display.strip():
             yield macro, "\\Redirect has an empty display"
-        references = [
+        items = [
             child for child in children[macro]
-            if child.container is macro.arguments[2] and child.name == "Ref"
+            if child.container is macro.arguments[2] and child.name in ("Ref", "FormMark")
         ]
-        rest = remainder(macro, macro.arguments[2], children[macro], ("Ref",))
+        rest = remainder(macro, macro.arguments[2], children[macro], ("Ref", "FormMark"))
         if FINAL_PERIOD_PATTERN.search(rest.strip()) or HAND_PERIOD_PATTERN.match(macro.source, macro.end):
             yield macro, "\\Redirect must not end in a hand-written period; the macro sets it"
             rest = rest.strip().rstrip(".")
-        if not references or rest.strip():
-            yield macro, "\\Redirect target may hold only \\Ref to a headword"
-        for reference in references:
-            target_anchor = reference.arguments[0].text.strip()
-            if target_anchor not in headwords:
-                yield reference, f"\\Redirect target {target_anchor!r} is not a headword"
+        if not any(item.name == "Ref" for item in items) or rest.strip():
+            yield macro, "\\Redirect target may hold only \\Ref to a headword, and \\FormMark before a form"
+        for reference, message in redirect_targets(macro, items, headwords, forms):
+            if message is not None:
+                yield reference, message
+                continue
             for spelling in word_forms(display):
-                redirected[(spelling, target_anchor)].append(variant_labels(macro))
+                redirected[(spelling, reference.arguments[0].text.strip())].append(variant_labels(macro))
+
+    for anchor, form in forms.items():
+        for spelling in sorted(word_forms(form.arguments[1].text) - spelled_headwords):
+            if (spelling, anchor) not in redirected:
+                yield form, (
+                    f"form {anchor!r} has no \\Redirect of its spelling {spelling!r}: "
+                    f"\\Redirect{{..}}{{..}}{{\\Ref{{headword}}{{..}}\\FormMark\\Ref{{{anchor}}}{{..}}}}"
+                )
 
     for macro in macros:
         if macro.name not in VARIANTS:
@@ -1448,7 +1516,9 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         own = word_forms(entry.arguments[1].text)
         form = enclosing_form(macro)
         if form is not None:
-            # a variant in a form spelled like the form needs no redirect
+            # a variant in a form redirects to the form, and needs no
+            # redirect where it is spelled like the form
+            anchor = form.arguments[0].text.strip()
             own |= word_forms(form.arguments[1].text)
         for spelling in sorted(word_forms(word) - own):
             labels = redirected.get((spelling, anchor))

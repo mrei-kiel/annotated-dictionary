@@ -136,6 +136,13 @@
   \ifDictionary@firstitem\Dictionary@firstitemfalse\else,\space\fi
   \Dictionary@Ref[#1]{#2}{#3}\ignorespaces
 }
+% The outline triangle before a \Form, and \FormMark, which sets it between
+% a headword and its form in a \Redirect: trr ▹ fìtrr. The next \Ref then
+% takes no comma.
+\newcommand{\Dictionary@formsymbol}{\ensuremath{\triangleright}}
+\newcommand{\FormMark}{%
+  \unskip\space\Dictionary@formsymbol\space\Dictionary@firstitemtrue\ignorespaces
+}
 \newcommand{\Dictionary@listnext}{%
   \ifx\Dictionary@next\@sptoken
     \Dictionary@spaceaftertrue
@@ -454,17 +461,20 @@
   }
 % A word formed from the headword with productive affixes, of predictable
 % meaning: \Form{anchor}{display}{affix references}{body}, after the entry's
-% uses and before its lists. It starts a new line: ▸ the word in bold, a link
+% uses and before its lists. It starts a new line: ▹ the word in bold, a link
 % target of its own, then its body, a small head (pronunciation, word type,
 % gloss, examples, sub-uses), with the affixes in brackets before the word
-% type: ▸ pamtsyìp [ˈpam.tsjɪp̚] (-tsyìp) n. small or light sound. A form
+% type: ▹ pamtsyìp [ˈpam.tsjɪp̚] (-tsyìp) n. small or light sound. A form
 % whose word type changes holds \Sense{\Grammar{..} ..}s, numbered i., ii.
 % of its own, with \Use in them as in a headword.
+% Every form has a \Redirect of its own spelling naming the headword, then
+% the form: \Redirect{..}{fì\cp{trr}}{\Ref{trr}{trr}\FormMark\Ref{fItrr}{fìtrr}}
+% prints "fìtrr : trr ▹ fìtrr."; \FormMark is the ▹, with no comma.
 % It replaces hyperref's \Form, which opens a PDF form and is not used here.
 \DeclareDocumentCommand{\Form}{m m m m}
   {
     \unskip \\
-    $\blacktriangleright$ \kern 0.33em
+    \Dictionary@formsymbol \kern 0.33em
     \HT {#1} { \B { \Dictionary@text {#2} } }
     \space
     \tl_gset:Nn \g__dictionary_form_affixes_tl {#3}

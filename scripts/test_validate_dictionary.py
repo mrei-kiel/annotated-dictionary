@@ -1514,12 +1514,62 @@ class FormTests(unittest.TestCase):
             r" \Grammar{n.} small sound."
         )
         source = TSYIP + pam(rf"\Form{{pamtsyIp}}{{\cp{{pam}}tsyìp}}{{\Ref{{-tsyIp}}{{x}}}}{{{body}}}")
+        source += "\n" + FORM_REDIRECT
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         self.assertEqual([message for _, message in check_variants(macros)], [])
 
     def test_infix_positions_in_a_form_count_its_own_pronunciation(self) -> None:
         body = r"\Pronunciation{z$\cdot$Ej.k$\cdot$o} \Grammar{vtr.} \InfixPositions{1,2} heal."
         self.assertEqual(form_errors(pam(form(body=body))), [])
+
+
+FORM_REDIRECT = r"\Redirect{pamtsyIp2}{pamtsyìp}{\Ref{pam}{pam}\FormMark\Ref{pamtsyIp}{pamtsyìp}}"
+
+
+def form_redirect_errors(*extra: str, body: str = "") -> list[str]:
+    """check_variants over pam with the form pamtsyìp, and these lines."""
+    spelled = (form(body=body) if body else form()).replace("{pamtsyIp}{pamtsyIp}", r"{pamtsyIp}{\cp{pam}tsyìp}")
+    source = TSYIP + pam(spelled) + "\n" + "\n".join(extra)
+    macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+    return [message for _, message in check_variants(macros)]
+
+
+class FormRedirectTests(unittest.TestCase):
+    def test_form_with_a_redirect_through_its_headword_passes(self) -> None:
+        self.assertEqual(form_redirect_errors(FORM_REDIRECT), [])
+
+    def test_form_without_a_redirect_is_an_error(self) -> None:
+        messages = form_redirect_errors()
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'pamtsyIp'", messages[0])
+        self.assertIn("\\Redirect", messages[0])
+
+    def test_redirect_to_a_form_must_name_its_headword_first(self) -> None:
+        for target, expected in (
+            (r"\Ref{pamtsyIp}{pamtsyìp}", "must name its headword first"),
+            (r"\Ref{-tsyIp}{-tsyìp}\FormMark\Ref{pamtsyIp}{pamtsyìp}", "not '-tsyIp'"),
+            (r"\Ref{pam}{pam}\FormMark", "\\FormMark must stand between"),
+            (r"\Ref{pam}{pam}\FormMark\Ref{pam}{pam}", "\\FormMark must stand between"),
+        ):
+            with self.subTest(target=target):
+                messages = form_redirect_errors(rf"\Redirect{{pamtsyIp2}}{{pamtsyìp}}{{{target}}}")
+                self.assertTrue(any(expected in m for m in messages), messages)
+
+    def test_variant_in_a_form_redirects_to_the_form(self) -> None:
+        body = (
+            r"\Pronunciation{pam.\t{ts}jIp} \Variant[short]{pamtsìp}{\Pronunciation{pam.tsIp}}"
+            r" \Grammar{n.} small sound."
+        )
+        through = r"\Ref{pam}{pam}\FormMark\Ref{pamtsyIp}{pamtsyìp}"
+        self.assertEqual(
+            form_redirect_errors(FORM_REDIRECT, rf"\Redirect[short]{{pamtsIp}}{{pamtsìp}}{{{through}}}", body=body),
+            [],
+        )
+        messages = form_redirect_errors(
+            FORM_REDIRECT, r"\Redirect[short]{pamtsIp}{pamtsìp}{\Ref{pam}{pam}}", body=body,
+        )
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'pamtsyIp'", messages[0])
 
 
 def homograph_errors(*entries: str) -> list[str]:
