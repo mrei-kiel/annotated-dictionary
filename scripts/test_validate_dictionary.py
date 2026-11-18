@@ -1272,6 +1272,17 @@ class VariantTests(unittest.TestCase):
         self.assertEqual(len(messages), 2)
         self.assertTrue(all("'duel'" in message for message in messages))
 
+    def test_labels_of_productive_forms_pass(self) -> None:
+        for label in ("dim.", "recept.", "neg. recept."):
+            with self.subTest(label=label):
+                self.assertEqual(
+                    variant_errors(
+                        entries=ENTRIES.replace("[dual]", f"[{label}]"),
+                        redirects=REDIRECTS.replace("[dual]", f"[{label}]"),
+                    ),
+                    [],
+                )
+
     def test_labels_out_of_order_are_an_error(self) -> None:
         messages = variant_errors(
             entries=ENTRIES.replace("[short pl., agent.]", "[agent., short pl.]"),

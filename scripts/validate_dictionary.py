@@ -144,7 +144,8 @@ CATEGORIES = (
 )
 # The labels of a \Variant and its \Redirect, in the order they are written.
 VARIANT_LABELS = (
-    "coll.", "short", "abbr.", "dual", "trial", "pl.", "short pl.",
+    "coll.", "short", "abbr.", "dim.", "recept.", "neg. recept.",
+    "dual", "trial", "pl.", "short pl.",
     "gen.", "dat.", "agent.", "pat.", "top.", "perf", "imperf",
 )
 # A period written after a \Redirect, on its line.
