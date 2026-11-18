@@ -1119,6 +1119,75 @@ def check_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             previous = (key, anchor)
 
 
+HOMOGRAPH_NUMBER_PATTERN = re.compile(r"\\textsuperscript\s*\{\s*\\on\s*\{(\d+)\}\s*\}")
+TRAILING_NUMBER_PATTERN = re.compile(r"\d+$")
+
+
+def affix_shape(anchor: str, display: str) -> tuple[bool, bool, bool]:
+    """The affix marks a word is printed with: -x, x- or x+, ‹x›. A word and
+    an affix of the same letters are told apart by them, not by a number."""
+    anchor = anchor.strip()
+    return anchor.startswith("-"), anchor.endswith(("-", "+")), "‹" in display
+
+
+def check_homographs(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """Headwords and redirects spelled alike carry homograph numbers 1, 2, …
+    in order, and each anchor ends in its number. A word spelled like no other
+    carries none, and its anchor ends in a digit only where the bare anchor is
+    taken (‹eyk› as eyk2 beside eyk)."""
+    words = [macro for macro in macros if macro.name in ("Headword", "Redirect")]
+    anchors = {
+        macro.arguments[0].text.strip()
+        for macro in macros
+        if macro.name in ("Headword", "Redirect", FORM_MACRO, "HT")
+    }
+    groups: dict[tuple[str, tuple[bool, bool, bool]], list[Macro]] = defaultdict(list)
+    for macro in words:
+        anchor, display = macro.arguments[0].text, macro.arguments[1].text
+        for spelling in word_forms(display):
+            groups[spelling, affix_shape(anchor, display)].append(macro)
+
+    homographs: set[Macro] = set()
+    reported: set[tuple[Macro, ...]] = set()
+    for (spelling, _), group in groups.items():
+        if len(group) < 2 or tuple(group) in reported:
+            continue
+        reported.add(tuple(group))
+        homographs.update(group)
+        numbers: list[int] = []
+        for macro in group:
+            anchor = macro.arguments[0].text.strip()
+            match = HOMOGRAPH_NUMBER_PATTERN.search(macro.arguments[1].text)
+            if match is None:
+                yield macro, (
+                    f"{anchor!r} is spelled like another word ({spelling!r}); "
+                    "give it a homograph number"
+                )
+                continue
+            number = int(match.group(1))
+            numbers.append(number)
+            expected = f"{TRAILING_NUMBER_PATTERN.sub('', anchor)}{number}"
+            if anchor != expected:
+                yield macro, (
+                    f"homograph anchor {anchor!r} must end in its number: {expected!r}"
+                )
+        if len(numbers) == len(group) and numbers != list(range(1, len(group) + 1)):
+            yield group[0], (
+                f"the {len(group)} words spelled {spelling!r} must be numbered 1, 2, … "
+                f"in order, not {', '.join(map(str, numbers))}"
+            )
+
+    for macro in words:
+        if macro in homographs:
+            continue
+        anchor = macro.arguments[0].text.strip()
+        if HOMOGRAPH_NUMBER_PATTERN.search(macro.arguments[1].text):
+            yield macro, f"{anchor!r} is spelled like no other word; drop its homograph number"
+        bare = TRAILING_NUMBER_PATTERN.sub("", anchor)
+        if bare != anchor and bare not in anchors:
+            yield macro, f"anchor {anchor!r} of a word spelled like no other must be {bare!r}"
+
+
 def check_ipa(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
     """IPA set by a macro, which adds the brackets itself."""
     ipa = ipa.strip()
@@ -1658,6 +1727,10 @@ def main(arguments: list[str]) -> int:
         errors += 1
 
     for macro, message in check_forms(macros):
+        report_error(macro, message)
+        errors += 1
+
+    for macro, message in check_homographs(macros):
         report_error(macro, message)
         errors += 1
 

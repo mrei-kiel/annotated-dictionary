@@ -17,6 +17,7 @@ from validate_dictionary import (
     check_abbreviations,
     check_derivatives,
     check_heads,
+    check_homographs,
     check_labels,
     check_parts,
     check_lists,
@@ -1519,6 +1520,58 @@ class FormTests(unittest.TestCase):
     def test_infix_positions_in_a_form_count_its_own_pronunciation(self) -> None:
         body = r"\Pronunciation{z$\cdot$Ej.k$\cdot$o} \Grammar{vtr.} \InfixPositions{1,2} heal."
         self.assertEqual(form_errors(pam(form(body=body))), [])
+
+
+def homograph_errors(*entries: str) -> list[str]:
+    source = "\n".join(entries)
+    macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+    return [message for _, message in check_homographs(macros)]
+
+
+def word(anchor: str, display: str, number: int | None = None) -> str:
+    superscript = rf"\textsuperscript{{\on{{{number}}}}}" if number else ""
+    return rf"\Headword{{{anchor}}}{{{display}{superscript}}}{{\I{{[x]}} \Grammar{{n.}} x.}}"
+
+
+class HomographTests(unittest.TestCase):
+    def test_numbered_homographs_with_numbered_anchors_pass(self) -> None:
+        self.assertEqual(
+            homograph_errors(
+                word("tute1", r"\B{\cp{tu}te}", 1),
+                word("tute2", r"\B{tu\cp{te}}", 2),
+                r"\Redirect{tute3}{tute\textsuperscript{\on{3}}}{\Ref{tute1}{tute}}",
+            ),
+            [],
+        )
+
+    def test_homograph_without_number_is_an_error(self) -> None:
+        messages = homograph_errors(word("au1", r"\B{au}"), word("au2", r"\B{au}", 2))
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'au1'", messages[0])
+        self.assertIn("homograph number", messages[0])
+
+    def test_anchor_without_its_number_is_an_error(self) -> None:
+        messages = homograph_errors(word("tsun", r"\B{tsun}", 1), word("tsun2", r"\B{tsun}", 2))
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'tsun1'", messages[0])
+
+    def test_repeated_number_is_an_error(self) -> None:
+        messages = homograph_errors(
+            word("sko1", r"\B{sko}", 1),
+            r"\Redirect{sko1b}{sko\textsuperscript{\on{1}}}{\Ref{sko1}{sko}}",
+        )
+        self.assertTrue(any("1, 2" in m for m in messages), messages)
+
+    def test_affix_and_word_are_not_homographs(self) -> None:
+        self.assertEqual(
+            homograph_errors(word("eyk", r"\B{eyk}"), word("eyk2", r"‹\B{eyk}›")),
+            [],
+        )
+
+    def test_lone_word_with_a_number_is_an_error(self) -> None:
+        for entry in (word("ay1", r"‹\B{ay}›"), word("ay", r"‹\B{ay}›", 1)):
+            with self.subTest(entry=entry):
+                self.assertEqual(len(homograph_errors(entry)), 1)
 
 
 class PronunciationOrderTests(unittest.TestCase):
