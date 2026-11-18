@@ -1413,6 +1413,33 @@ class FormTests(unittest.TestCase):
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         self.assertNotIn("pam", affix_entries(macros))
 
+    def test_form_is_its_own_word_in_the_lists_kept_apart(self) -> None:
+        # a See also to a form beside an Etymology to its headword names two words
+        tsyey = (
+            r"\Headword{tsyey}{\B{tsyey}}{\Pronunciation{tsjEj} \Grammar{n.} bite."
+            r" \Form{tsyeytsyIp}{tsyeytsyIp}{\Ref{-tsyIp}{x}}{\Pronunciation{tsjEj}"
+            r" \Grammar{n.} tiny bite. \SeeAlso{\Ref{pamtsyIp}{x}}}"
+            r" \SeeAlso{\Ref{pam}{pam}} \Derivatives{\Derivative{fpam}{fpam}{x}}}"
+        )
+        fpam = (
+            r"\Headword{fpam}{\B{fpam}}{\Pronunciation{fpam} \Grammar{n.} x."
+            r" \Etymology{\Ref{tsyey}{x} \Ref{pam}{pam}} \SeeAlso{\Ref{pamtsyIp}{x}}}"
+        )
+        messages = form_errors(
+            pam(form() + r" \SeeAlso{\Ref{tsyey}{x}} \Derivatives{\Derivative{fpam}{fpam}{x}}"),
+            tsyey, fpam,
+        )
+        self.assertFalse([m for m in messages if "stands in two" in m], messages)
+
+    def test_variant_spelled_like_its_form_needs_no_redirect(self) -> None:
+        body = (
+            r"\Pronunciation{pam.\t{ts}jIp} \Variant{pam\cp{tsyìp}}{\Pronunciation{pam.\t{ts}jIp}}"
+            r" \Grammar{n.} small sound."
+        )
+        source = TSYIP + pam(rf"\Form{{pamtsyIp}}{{\cp{{pam}}tsyìp}}{{\Ref{{-tsyIp}}{{x}}}}{{{body}}}")
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        self.assertEqual([message for _, message in check_variants(macros)], [])
+
     def test_infix_positions_in_a_form_count_its_own_pronunciation(self) -> None:
         body = r"\Pronunciation{z$\cdot$Ej.k$\cdot$o} \Grammar{vtr.} \InfixPositions{1,2} heal."
         self.assertEqual(form_errors(pam(form(body=body))), [])

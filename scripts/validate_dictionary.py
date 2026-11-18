@@ -812,14 +812,18 @@ def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     for relation in found:
         listed[relation.entry, relation.kind].add(relation.target)
 
+    # a form is a word of its own here, not its headword
+    forms = {macro.arguments[0].text.strip() for macro in macros if macro.name == FORM_MACRO}
     kinds: dict[tuple[str, str], set[str]] = defaultdict(set)
     for relation in found:
         if relation.kind not in EXCLUSIVE_LISTS:
             continue
-        seen = kinds[relation.entry, relation.target]
+        anchor = relation.item.arguments[0].text.strip()
+        word = anchor if anchor in forms else relation.target
+        seen = kinds[relation.entry, word]
         if seen - {relation.kind}:
             yield relation.item, (
-                f"{relation.target!r} stands in two of "
+                f"{word!r} stands in two of "
                 + ", ".join(f"\\{name}" for name in EXCLUSIVE_LISTS)
                 + f" of {relation.entry!r}; keep it in one"
             )
@@ -1347,6 +1351,10 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             continue
         anchor = entry.arguments[0].text.strip()
         own = word_forms(entry.arguments[1].text)
+        form = enclosing_form(macro)
+        if form is not None:
+            # a variant in a form spelled like the form needs no redirect
+            own |= word_forms(form.arguments[1].text)
         for spelling in sorted(word_forms(word) - own):
             labels = redirected.get((spelling, anchor))
             if macro.name == "Variant*":
