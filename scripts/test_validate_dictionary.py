@@ -414,29 +414,66 @@ class RelationTests(unittest.TestCase):
             ([], []),
         )
 
-    def test_one_target_in_two_relation_lists_is_an_error(self) -> None:
+    def test_see_also_beside_a_stronger_list_is_an_error(self) -> None:
         for bodies in (
             {
                 "kxu": rf"\Etymology{{{ref('win')}}} \SeeAlso{{{ref('win')}}}",
                 "win": derivative("kxu"),
             },
             {
+                "win": rf"\SeeAlso{{{ref('kxu')}}} {derivative('kxu')}",
+                "kxu": rf"\Etymology{{{ref('win')}}}",
+            },
+            {
                 "kxu": rf"\Synonym{{{ref('us')}}} \Use[a]{{x. \SeeAlso{{{ref('us')}}}}}"
                 r" \Use[b]{y.}",
                 "us": rf"\Synonym{{{ref('kxu')}}}",
             },
+            {
+                "kxu": rf"\SeeAlso{{{ref('win')}}} \Opposite{{{ref('win')}}}",
+                "win": rf"\Opposite{{{ref('kxu')}}}",
+            },
         ):
-            with self.subTest(body=bodies["kxu"]):
+            with self.subTest(bodies=bodies):
                 errors, _ = relation_findings(**bodies)
                 self.assertEqual(len(errors), 1, errors)
-                self.assertIn("two of", errors[0])
+                self.assertIn("\\SeeAlso", errors[0])
 
-    def test_same_target_under_opposite_passes(self) -> None:
+    def test_synonym_and_opposite_of_one_word_is_an_error(self) -> None:
         errors, _ = relation_findings(
-            kxu=rf"\SeeAlso{{{ref('win')}}} \Opposite{{{ref('win')}}}",
-            win=rf"\SeeAlso{{{ref('kxu')}}} \Opposite{{{ref('kxu')}}}",
+            kxu=rf"\Synonym{{{ref('win')}}} \Opposite{{{ref('win')}}}",
+            win=rf"\Synonym{{{ref('kxu')}}} \Opposite{{{ref('kxu')}}}",
+        )
+        self.assertEqual(len(errors), 2, errors)
+        self.assertTrue(all("\\Synonym" in e and "\\Opposite" in e for e in errors), errors)
+
+    def test_derived_word_may_be_a_synonym_or_an_opposite(self) -> None:
+        for relation in ("Synonym", "Opposite"):
+            with self.subTest(relation=relation):
+                errors, _ = relation_findings(
+                    kxu=rf"\Etymology{{{ref('win')}}} \{relation}{{{ref('win')}}}",
+                    win=rf"\{relation}{{{ref('kxu')}}} {derivative('kxu')}",
+                )
+                self.assertEqual(errors, [])
+
+    def test_lists_of_a_form_are_kept_apart_from_its_headword_lists(self) -> None:
+        errors, _ = relation_findings(
+            kxu=(
+                r"\Form{kxutsyIp}{kxutsyìp}{\Ref{win}{win}}{\I{[k'u]} \Grammar{n.} x."
+                rf" \Opposite{{{ref('us')}}}}} \SeeAlso{{{ref('us')}}}"
+            ),
+            us=rf"\Opposite{{{ref('kxutsyIp')}}}",
         )
         self.assertEqual(errors, [])
+
+    def test_list_item_pointing_inside_its_own_entry_is_an_error(self) -> None:
+        # (a list naming its own headword is check_reference_list's error)
+        errors, _ = relation_findings(kxu=(
+            r"\Form{kxutsyIp}{kxutsyìp}{\Ref{win}{win}}{\I{[k'u]} \Grammar{n.} x.}"
+            rf" \SeeAlso{{{ref('kxutsyIp')}}}"
+        ))
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("own entry", errors[0])
 
     def test_derivative_without_etymology_is_an_error(self) -> None:
         errors, _ = relation_findings(win=derivative("kxu"))
@@ -1412,6 +1449,30 @@ class FormTests(unittest.TestCase):
         source = TSYIP + pam(form(body=body))
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         self.assertNotIn("pam", affix_entries(macros))
+
+    SENSES = (
+        r"\Pronunciation{pam.\t{ts}jIp}"
+        r" \Sense{\Grammar{n.} small sound. \Example*{x}{y}}"
+        r" \Sense{\Grammar{adv.} softly. \Use[idiom]{\Example*{x}{y}} \Use[proverb]{\Example*{x}{y}}}"
+    )
+
+    def test_form_with_senses_passes(self) -> None:
+        self.assertEqual(form_errors(pam(form(body=self.SENSES))), [])
+
+    def test_form_sense_without_word_type_is_an_error(self) -> None:
+        body = r"\Pronunciation{pam.\t{ts}jIp} \Sense{\Grammar{n.} small.} \Sense{softly.}"
+        messages = form_errors(pam(form(body=body)))
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("\\Sense has no \\Grammar", messages[0])
+
+    def test_lone_sense_in_a_form_is_an_error(self) -> None:
+        body = r"\Pronunciation{pam.\t{ts}jIp} \Sense{\Grammar{n.} small.}"
+        messages = form_errors(pam(form(body=body)))
+        self.assertTrue(any("lone \\Sense" in m for m in messages), messages)
+
+    def test_form_sense_word_type_does_not_count_for_the_headword(self) -> None:
+        messages = form_errors(pam(form(body=self.SENSES), head=r"\Pronunciation{pam} sound."))
+        self.assertTrue(any("'pam' has no \\Grammar" in m for m in messages), messages)
 
     def test_form_is_its_own_word_in_the_lists_kept_apart(self) -> None:
         # a See also to a form beside an Etymology to its headword names two words

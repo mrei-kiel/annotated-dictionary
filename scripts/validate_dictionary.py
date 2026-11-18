@@ -70,8 +70,16 @@ SIGNATURES = {
 # stand in it once, a repeated \SeeAlso or \Opposite adds a ;-group.
 LISTS = ("Etymology", "Synonym", "SeeAlso", "Opposite")
 SINGLE_LISTS = ("Etymology", "Synonym")
-# Lists no target may share within one entry; \Opposite may repeat a target.
-EXCLUSIVE_LISTS = ("Etymology", "Synonym", "SeeAlso")
+# Pairs of lists no target may share within one entry: a word is a synonym or
+# an opposite, not both, and stands under See also only when no stronger list
+# names it. A derived word may still be a synonym or an opposite.
+KEPT_APART = (
+    ("Synonym", "Opposite"),
+    ("Etymology", "SeeAlso"),
+    ("Derivatives", "SeeAlso"),
+    ("Synonym", "SeeAlso"),
+    ("Opposite", "SeeAlso"),
+)
 # Lists whose targets list the entry back, or an error is reported.
 MIRRORED_LISTS = ("Synonym", "Opposite")
 # Word types of an affix, which lists no Derivatives for words naming it.
@@ -93,7 +101,7 @@ PARTS = ("Sense", "Use", "SubUse")
 LABELLED = ("Use", "SubUse")
 # Where each part may stand: directly in an entry's body or in another part.
 PART_PARENTS = {
-    "Sense": ("Headword",),
+    "Sense": ("Headword", "Form"),
     "Use": ("Headword", "Sense"),
     "SubUse": ("Use", "Form"),
 }
@@ -816,17 +824,23 @@ def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     forms = {macro.arguments[0].text.strip() for macro in macros if macro.name == FORM_MACRO}
     kinds: dict[tuple[str, str], set[str]] = defaultdict(set)
     for relation in found:
-        if relation.kind not in EXCLUSIVE_LISTS:
-            continue
         anchor = relation.item.arguments[0].text.strip()
-        word = anchor if anchor in forms else relation.target
-        seen = kinds[relation.entry, word]
-        if seen - {relation.kind}:
+        if relation.kind != "Derivatives" and relation.target == relation.entry and anchor != relation.entry:
             yield relation.item, (
-                f"{word!r} stands in two of "
-                + ", ".join(f"\\{name}" for name in EXCLUSIVE_LISTS)
-                + f" of {relation.entry!r}; keep it in one"
+                f"\\{relation.kind} target {anchor!r} stands inside its own entry {relation.entry!r}"
             )
+        word = anchor if anchor in forms else relation.target
+        form = enclosing_form(relation.item)
+        owner = form.arguments[0].text.strip() if form is not None else relation.entry
+        seen = kinds[owner, word]
+        for other in sorted(seen):
+            if (other, relation.kind) in KEPT_APART or (relation.kind, other) in KEPT_APART:
+                weaker = "SeeAlso" if "SeeAlso" in (other, relation.kind) else None
+                yield relation.item, (
+                    f"{word!r} stands in both \\{other} and \\{relation.kind} of "
+                    f"{relation.entry!r}; "
+                    + ("drop it from \\SeeAlso" if weaker else "a word is a synonym or an opposite, not both")
+                )
         seen.add(relation.kind)
 
     for relation in found:
@@ -972,15 +986,15 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     "one or drop the part"
                 )
 
-        if scope.name != "Headword":
+        if scope.name not in ("Headword", FORM_MACRO):
             continue
         senses = [part for part in parts if part.name == "Sense"]
         if not senses:
             continue
         for part in parts:
-            if part.name == "Use":
+            if part.name in ("Use", "SubUse"):
                 yield part, (
-                    "\\Use beside a \\Sense in the entry's body; put it in the \\Sense it belongs to"
+                    f"\\{part.name} beside a \\Sense in the body; put it in the \\Sense it belongs to"
                 )
         head_types = [
             child for child in children[scope]
@@ -1053,7 +1067,9 @@ def check_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield macro, f"form {anchor!r} has no \\Pronunciation"
         elif word_type is not None and word_type.start < pronunciation.start:
             yield word_type, f"form {anchor!r} has its \\Grammar before its first \\Pronunciation"
-        if word_type is None:
+        senses = [child for child in head if child.name == "Sense"]
+        if word_type is None and not senses:
+            # with senses, check_parts asks for a \Grammar in each
             yield macro, f"form {anchor!r} has no \\Grammar"
 
     for entry in macros:
@@ -1120,7 +1136,9 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     for macro in macros:
         if macro.name == "Grammar":
             entry = enclosing_headword(macro)
-            if entry is not None and (in_head(macro) or sense_grammar(macro)):
+            if entry is not None and (
+                in_head(macro) or (sense_grammar(macro) and enclosing_form(macro) is None)
+            ):
                 typed.setdefault(entry, macro)
         elif macro.name == "Pronunciation":
             yield from check_option(macro)
