@@ -612,7 +612,7 @@
   }
 
   % paystan
-  \Redirect{paystan}{pay\cp{stan}}{\Ref{tute1}{tute\textsuperscript{\on{1}}}\FormMark\Ref{aystampe}{(ay)stampe}}
+  \Redirect{paystan}{pay\cp{stan}}{\Ref{tutan}{tutan}\FormMark\Ref{aystampe}{(ay)stampe}}
 
   % payste
   \Redirect{payste}{pay\cp{ste}}{\Ref{tute2}{tute\textsuperscript{\on{2}}}\FormMark\Ref{aystepe}{(ay)stepe}}
@@ -844,7 +844,7 @@
   \Redirect{pemsu}{pem\cp{su}}{\Ref{tute1}{tute\textsuperscript{\on{1}}}\FormMark\Ref{mesupe}{mesupe}}
 
   % pemstan
-  \Redirect{pemstan}{pem\cp{stan}}{\Ref{tute1}{tute\textsuperscript{\on{1}}}\FormMark\Ref{mestampe}{mestampe}}
+  \Redirect{pemstan}{pem\cp{stan}}{\Ref{tutan}{tutan}\FormMark\Ref{mestampe}{mestampe}}
 
   % pemste
   \Redirect{pemste}{pem\cp{ste}}{\Ref{tute2}{tute\textsuperscript{\on{2}}}\FormMark\Ref{mestepe}{mestepe}}
@@ -916,7 +916,7 @@
   \Redirect{pepsu}{pep\cp{su}}{\Ref{tute1}{tute\textsuperscript{\on{1}}}\FormMark\Ref{pxesupe}{pxesupe}}
 
   % pepstan
-  \Redirect{pepstan}{pep\cp{stan}}{\Ref{tute1}{tute\textsuperscript{\on{1}}}\FormMark\Ref{pxestampe}{pxestampe}}
+  \Redirect{pepstan}{pep\cp{stan}}{\Ref{tutan}{tutan}\FormMark\Ref{pxestampe}{pxestampe}}
 
   % pepste
   \Redirect{pepste}{pep\cp{ste}}{\Ref{tute2}{tute\textsuperscript{\on{2}}}\FormMark\Ref{pxestepe}{pxestepe}}
@@ -942,7 +942,7 @@
   \Redirect{pesrrpxI}{pesrr\cp{pxì}}{\Ref{trrpxI}{trrpxì}\FormMark\Ref{trrpxIpe}{trrpxìpe}}
 
   % pestan
-  \Redirect{pestan}{pe\cp{stan}}{\Ref{tute1}{tute\textsuperscript{\on{1}}}\FormMark\Ref{tutampe}{tutampe}}
+  \Redirect{pestan}{pe\cp{stan}}{\Ref{tutan}{tutan}\FormMark\Ref{tutampe}{tutampe}}
 
   % peste
   \Redirect{peste}{pe\cp{ste}}{\Ref{tute2}{tute\textsuperscript{\on{2}}}\FormMark\Ref{tutepe}{tutepe}}
@@ -1274,16 +1274,6 @@
       \Example{Po\-leng Ney\-ti\-ril hang\-vur\-it a fra\-pot hey\-kang\-ham.}{Neytiri told a joke that made everyone laugh.}{b-mipa-zisit-ayliu-amip-new}
       \Example{Fì\-tì\-hawl\-ì\-ri fe'\-ran law lä\-ngu fra\-por.}{Unfortunately the flawed nature of this plan is obvious to everyone.}{b-mipa-vospxi-mipa-ayliu-new}
     }
-    \Form{poan}{po\cp{an}}{\Ref{-an}{\mbox{-an}}}{\Pronunciation{po."{}an} \Grammar{pn.} he (3\textsuperscript{rd} person singular masculine).
-      \Example{Po\-an pak!? Ke lu po tsam\-si\-yu kaw\-'it!}{Him!? There's not a warrior's bone in his whole body!}{ln-ke-kawit-174572}
-      \Example{Poe mo\-war so\-li poan\-ur tsnì hi\-vum.}{She advised him to leave.}{b-mipa-ayliu-mipa-aysafpil-new}
-    }
-    \Form{poe}{po\cp{e}}{\Ref{-e}{\mbox{-e}}}{\Pronunciation{po."{}E} \Grammar{pn.} she (3\textsuperscript{rd} person singular feminine).
-      \Example{Poe pol\-txe nì\-fya\-'o a\-law}{She spoke clearly.}{ln-why-this-night-154875}
-      \Example{Po\-el oe\-ti lar\-mawk.}{She was talking about me.}{b-getting-know-you-part-1}
-      \Example{Krr a sto\-lawm Txe\-wì te\-ri hem a poe\-ru lo\-len, 'o\-le\-fu ke\-ftxo nì\-txan.}{When Txewì heard about what happened to her, he felt very upset.}{b-ting-mikyun-fte-tslivam-listening}
-      \Example{Poe\-ri unil\-tì\-ran\-tokx\-it tar\-mok a krr lam stum nì\-ay\-fo.}{When she is in her Avatar body, she appears almost like them.}{b-ting-mikyun-fte-tslivam-listening}
-    }
     \Form{tsapo}{\cp{tsa}po}{\Ref{tsa-}{\mbox{tsa-}}}{\Pronunciation{"\t{ts}a.po} \Grammar{dem. pn.} that one.
       \Example{Tu\-te a ke\-ftxo fra\-to lu tsa\-po a tì\-yawn\-ur lie ke so\-li kaw\-krr.}{The saddest person of all is the one who has never experienced love.}{b-100a-liu-amip-64-new-2}
       \Example{Ri\-ni tsa\-po\-hu ho\-lum nì\-mal nì\-wotx.}{Rini left with that guy without thinking twice about it.}{b-additions-lexicon}
@@ -1293,17 +1283,47 @@
       \Derivative{'awpo}{'aw\-po}{one (person)}
       \Derivative{fItsap}{fìtsap}{each other}
       \Derivative{lapo}{la\-po}{another one}
-      \Derivative{pohan}{po\-han}{he (deferential)}
-      \Derivative{pohe}{po\-he}{she (deferential)}
+      \Derivative{poan}{po\-an}{he}
+      \Derivative{poe}{po\-e}{she}
       \Derivative{poho}{po\-ho}{he/she (deferential form)}
     }
   }
 
   % poan
-  \Redirect{poan2}{po\cp{an}}{\Ref{po}{po}\FormMark\Ref{poan}{poan}}
+  \Headword{poan}{\B{po\cp{an}}}{
+    \Pronunciation{po."{}an} \Grammar{pn.} he (3\textsuperscript{rd} person singular masculine).
+    \Example{Po\-an pak!? Ke lu po tsam\-si\-yu kaw\-'it!}{Him!? There's not a warrior's bone in his whole body!}{ln-ke-kawit-174572}
+    \Example{Poe mo\-war so\-li poan\-ur tsnì hi\-vum.}{She advised him to leave.}{b-mipa-ayliu-mipa-aysafpil-new}
+    \Etymology{
+      \Ref{po}{po}
+      \Ref{-an}{\mbox{-an}}
+    }
+    \SeeAlso{
+      \Ref{poe}{po\-e}
+    }
+    \Derivatives{
+      \Derivative{pohan}{po\-han}{he (deferential)}
+    }
+  }
 
   % poe
-  \Redirect{poe2}{po\cp{e}}{\Ref{po}{po}\FormMark\Ref{poe}{poe}}
+  \Headword{poe}{\B{po\cp{e}}}{
+    \Pronunciation{po."{}E} \Grammar{pn.} she (3\textsuperscript{rd} person singular feminine).
+    \Example{Poe pol\-txe nì\-fya\-'o a\-law}{She spoke clearly.}{ln-why-this-night-154875}
+    \Example{Po\-el oe\-ti lar\-mawk.}{She was talking about me.}{b-getting-know-you-part-1}
+    \Example{Krr a sto\-lawm Txe\-wì te\-ri hem a poe\-ru lo\-len, 'o\-le\-fu ke\-ftxo nì\-txan.}{When Txewì heard about what happened to her, he felt very upset.}{b-ting-mikyun-fte-tslivam-listening}
+    \Example{Poe\-ri unil\-tì\-ran\-tokx\-it tar\-mok a krr lam stum nì\-ay\-fo.}{When she is in her Avatar body, she appears almost like them.}{b-ting-mikyun-fte-tslivam-listening}
+    \Etymology{
+      \Ref{po}{po}
+      \Ref{-e}{\mbox{-e}}
+    }
+    \SeeAlso{
+      \Ref{poan}{po\-an}
+    }
+    \Derivatives{
+      \Derivative{pohe}{po\-he}{she (deferential)}
+    }
+  }
 
   % pohan
   \Headword{pohan}{\B{po\cp{han}}}{
