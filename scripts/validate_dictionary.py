@@ -825,13 +825,21 @@ def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     kinds: dict[tuple[str, str], set[str]] = defaultdict(set)
     for relation in found:
         anchor = relation.item.arguments[0].text.strip()
-        if relation.kind != "Derivatives" and relation.target == relation.entry and anchor != relation.entry:
+        form = enclosing_form(relation.item)
+        owner = form.arguments[0].text.strip() if form is not None else relation.entry
+        # a headword listing what stands in its own entry, or a form listing
+        # itself; forms of one entry may list each other (check_reference_list
+        # reports a list naming its own headword)
+        if (
+            relation.kind != "Derivatives"
+            and relation.target == relation.entry
+            and anchor != relation.entry
+            and (form is None or anchor == owner)
+        ):
             yield relation.item, (
                 f"\\{relation.kind} target {anchor!r} stands inside its own entry {relation.entry!r}"
             )
         word = anchor if anchor in forms else relation.target
-        form = enclosing_form(relation.item)
-        owner = form.arguments[0].text.strip() if form is not None else relation.entry
         seen = kinds[owner, word]
         for other in sorted(seen):
             if (other, relation.kind) in KEPT_APART or (relation.kind, other) in KEPT_APART:

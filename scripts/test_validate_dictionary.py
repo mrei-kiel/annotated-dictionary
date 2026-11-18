@@ -466,6 +466,21 @@ class RelationTests(unittest.TestCase):
         )
         self.assertEqual(errors, [])
 
+    def test_forms_of_one_entry_may_list_each_other(self) -> None:
+        errors, _ = relation_findings(kxu=(
+            r"\Form{kxuam}{kxuam}{\Ref{win}{win}}{\I{[k'u]} \Grammar{n.} x."
+            rf" \Opposite{{{ref('kxuay')}}}}}"
+            r" \Form{kxuay}{kxuay}{\Ref{win}{win}}{\I{[k'u]} \Grammar{n.} y."
+            rf" \Opposite{{{ref('kxuam')}}}}}"
+        ))
+        self.assertEqual(errors, [])
+
+    def test_form_listing_its_headword_is_an_error(self) -> None:
+        body = r"\Pronunciation{pam.\t{ts}jIp} \Grammar{n.} small. \SeeAlso{\Ref{pam}{pam}}"
+        messages = form_errors(pam(form(body=body)))
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("own entry", messages[0])
+
     def test_list_item_pointing_inside_its_own_entry_is_an_error(self) -> None:
         # (a list naming its own headword is check_reference_list's error)
         errors, _ = relation_findings(kxu=(
