@@ -1310,6 +1310,49 @@ class VariantTests(unittest.TestCase):
         self.assertIn("'men'", messages[0])
         self.assertIn("label", messages[0])
 
+    OR_AFTER_LABEL = (
+        r"\Headword{tute}{\B{tute}}{\Pronunciation{t} \Variant*[dual]{mesute}{} "
+        r"\Variant{meste}{} \Variant*[trial]{pxesute}{} \Grammar{n.} person.}"
+    )
+
+    def test_or_variant_takes_the_label_of_the_labelled_variant_before_it(self) -> None:
+        self.assertEqual(
+            variant_errors(
+                entries=self.OR_AFTER_LABEL,
+                redirects=r"\Redirect[dual]{meste}{meste}{\Ref{tute}{tute}}",
+            ),
+            [],
+        )
+
+    def test_or_variant_after_a_label_with_an_unlabelled_redirect_is_an_error(self) -> None:
+        messages = variant_errors(
+            entries=self.OR_AFTER_LABEL,
+            redirects=r"\Redirect{meste}{meste}{\Ref{tute}{tute}}",
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn("'meste'", messages[0])
+        self.assertIn("'dual'", messages[0])
+
+    def test_or_variant_takes_no_label_across_other_text(self) -> None:
+        self.assertEqual(
+            variant_errors(
+                entries=self.OR_AFTER_LABEL.replace(r"{} \Variant{meste}", r"{} \Grammar{n.} \Variant{meste}"),
+                redirects=r"\Redirect{meste}{meste}{\Ref{tute}{tute}}",
+            ),
+            [],
+        )
+
+    def test_or_variant_takes_no_label_from_a_colloquial_one(self) -> None:
+        self.assertEqual(
+            variant_errors(
+                entries=r"\Headword{omum}{\B{omum}}{\Pronunciation{t} \Variant[coll.]{kemum}{} "
+                r"\Variant{komum}{} \Grammar{vtr.} know.}",
+                redirects=r"\Redirect[coll.]{kemum}{kemum}{\Ref{omum}{omum}}"
+                r"\Redirect{komum}{komum}{\Ref{omum}{omum}}",
+            ),
+            [],
+        )
+
     def test_label_check_skips_a_variant_with_a_full_entry(self) -> None:
         self.assertEqual(
             variant_errors(

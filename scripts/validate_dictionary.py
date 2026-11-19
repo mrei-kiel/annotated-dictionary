@@ -1371,6 +1371,36 @@ def variant_labels(macro: Macro) -> str:
     return ", ".join(label.strip() for label in (macro.option or "").split(",") if label.strip())
 
 
+def inherited_labels(macros: list[Macro]) -> dict[Macro, str]:
+    """The labels an unlabelled variant prints under: those of the labelled
+    variant it follows with nothing but other variants and spaces between,
+    as dictionary.sty keeps it in that variant's bracket as "or". A coll.
+    variant opens no bracket and passes on no label."""
+    inherited: dict[Macro, str] = {}
+    previous: Macro | None = None
+    carried = ""
+    for macro in macros:
+        if macro.name not in VARIANTS:
+            continue
+        adjacent = (
+            previous is not None
+            and previous.source is macro.source
+            and previous.parent is macro.parent
+            and previous.container is macro.container
+            and not macro.source[previous.end : macro.start].strip()
+        )
+        if not adjacent:
+            carried = ""
+        labels = variant_labels(macro)
+        if labels in ("", "coll."):
+            if carried and not labels:
+                inherited[macro] = carried
+        else:
+            carried = labels
+        previous = macro
+    return inherited
+
+
 def remainder(
     macro: Macro, argument: Argument, children: list[Macro], allowed: tuple[str, ...]
 ) -> str:
@@ -1497,6 +1527,7 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"\\Redirect{{..}}{{..}}{{\\Ref{{headword}}{{..}}\\FormMark\\Ref{{{anchor}}}{{..}}}}"
                 )
 
+    inherited = inherited_labels(macros)
     for macro in macros:
         if macro.name not in VARIANTS:
             continue
@@ -1536,10 +1567,11 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"\\Variant {spelling!r} has no headword of its spelling and no "
                     f"\\Redirect of its spelling to {anchor!r}"
                 )
-            elif variant_labels(macro) not in labels:
+            elif inherited.get(macro, variant_labels(macro)) not in labels:
                 yield macro, (
                     f"\\Variant {spelling!r} has the label "
-                    f"{variant_labels(macro) or 'none'!r}, its \\Redirect "
+                    f"{inherited.get(macro, variant_labels(macro)) or 'none'!r}"
+                    f"{' (from the variant before it)' if macro in inherited else ''}, its \\Redirect "
                     f"{' or '.join(repr(label or 'none') for label in labels)}"
                 )
 
