@@ -199,6 +199,8 @@
 % Without a label, or with coll., it prints "or" ("or coll.") before the word.
 % In the head, before the first \Grammar, any other label gathers with the
 % variants right after it into one bracket: (dual men, trial pxen, pl. ayen).
+% An unlabelled variant after a labelled one stays in the bracket as "or":
+% (dual mesutampe or mestampe, trial ...). A \Form's head works the same.
 % Below the head a labelled variant prints its labels, word and body without
 % a bracket. \Variant* is a regular form: printed the same, with no redirect.
 % \Redirect[labels]{anchor}{display}{target}
@@ -231,9 +233,16 @@
   {
     \bool_lazy_or:nnTF { \tl_if_blank_p:n {#1} } { \str_if_eq_p:nn {#1} {coll.} }
       {
-        \ifDictionary@invariants \Dictionary@variantsclose \space \fi
-        \emph{or\tl_if_blank:nF {#1} {\space#1}}\space
-        \Dictionary@variantword {#2} {#3}
+        \legacy_if:nTF { Dictionary@invariants }
+          {
+            \space \emph{or\tl_if_blank:nF {#1} {\space#1}}\space
+            \Dictionary@variantword {#2} {#3}
+            \futurelet\Dictionary@next\Dictionary@variantnext
+          }
+          {
+            \emph{or\tl_if_blank:nF {#1} {\space#1}}\space
+            \Dictionary@variantword {#2} {#3}
+          }
       }
       {
         \legacy_if:nTF { Dictionary@inhead }
@@ -483,7 +492,9 @@
     \setcounter{DictionarySubUse}{0}
     \int_gzero:N \g__dictionary_uses_int
     \__dictionary_count:NnN \SubUse {#4} \g__dictionary_subuses_int
-    \__dictionary_body:n {#4}
+    % the form's head, up to its \Grammar, brackets its labelled variants
+    \__dictionary_body:n { \global\Dictionary@inheadtrue #4 }
+    \global\Dictionary@inheadfalse
     \tl_gclear:N \g__dictionary_form_affixes_tl
   }
 % The affix references of a \Form, in brackets, separated by commas.
