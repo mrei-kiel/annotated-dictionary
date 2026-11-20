@@ -214,6 +214,18 @@ HAND_WRITTEN_SIGN_PATTERN = re.compile(
 # Infix positions: two syllable numbers, comma-separated so either may pass 9.
 INFIX_POSITIONS_PATTERN = re.compile(r"(?P<first>[1-9]\d*),(?P<second>[1-9]\d*)")
 INFIX_DOT = r"\cdot"
+# Forest IPA: a u in a closed syllable may be spoken u or U, written \uU. A
+# control word swallows the spaces after it; a command and its argument (\t{ts},
+# \~{o}) are one sound; $..$, {} and brackets set nothing.
+FOREST_U = r"\uU"
+IPA_TOKEN_PATTERN = re.compile(
+    r"(?P<alternation>" + re.escape(FOREST_U) + r"(?![A-Za-z])\s*)"
+    r"|(?P<command>\\(?:[A-Za-z]+\s*|[^A-Za-z])(?:\{[^{}]*\})?)"
+    r"|(?P<silent>\$[^$]*\$|\{\}|[\[\]])"
+    r"|(?P<boundary>[.\"\-\s])"
+    r"|(?P<sound>.)",
+    re.DOTALL,
+)
 
 OPTION_PATTERN = re.compile(r"\s*\[(?P<option>[^\]{}]*)\]")
 MACRO_PATTERN = re.compile(r"\\(?:(?P<name>[A-Za-z]+)|.)", re.DOTALL)
@@ -1265,6 +1277,42 @@ def check_ipa(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
         yield macro, f"\\{macro.name} pronunciation must not hold brackets; the macro sets them"
 
 
+def ipa_syllables(ipa: str) -> Iterator[tuple[str, list[re.Match[str]]]]:
+    """Each syllable of an IPA spelling, as its text and its sounding tokens."""
+    tokens: list[re.Match[str]] = []
+    for token in IPA_TOKEN_PATTERN.finditer(ipa + "."):
+        if token.lastgroup == "boundary":
+            if tokens:
+                yield ipa[tokens[0].start() : tokens[-1].end()].strip(), tokens
+            tokens = []
+        elif token.lastgroup != "silent":
+            tokens.append(token)
+
+
+def check_forest_u(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
+    """A \\Pronunciation is Forest: no U of its own, every closed u as \\uU
+    and \\uU only in a closed syllable."""
+    said = f"\\{macro.name} {ipa.strip()!r}"
+    holds_u = False
+    for syllable, tokens in ipa_syllables(ipa):
+        sounds = [token[0] for token in tokens]
+        holds_u = holds_u or "U" in sounds
+        if "u" in sounds[:-1]:
+            yield macro, (
+                f"{said} has u in the closed syllable {syllable!r}: "
+                f"write it {FOREST_U} (Forest u or U)"
+            )
+        if tokens[-1].lastgroup == "alternation":
+            yield macro, (
+                f"{said} has {FOREST_U} in the open syllable {syllable!r}: write it u"
+            )
+    if holds_u:
+        yield macro, (
+            f"{said} holds U: Forest writes a closed u as {FOREST_U}, "
+            "and Reef's U goes in its \\DialectForm"
+        )
+
+
 def check_dialect(macro: Macro) -> Iterator[tuple[Macro, str]]:
     tag = macro.arguments[0].text.strip()
     if tag not in DIALECTS:
@@ -1288,6 +1336,7 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         elif macro.name == "Pronunciation":
             yield from check_option(macro)
             yield from check_ipa(macro, macro.arguments[0].text)
+            yield from check_forest_u(macro, macro.arguments[0].text)
             follows = previous_end.get(macro.path)
             adjacent = follows is not None and not macro.source[follows : macro.start].strip()
             if macro.option == COLLOQUIAL and not adjacent:

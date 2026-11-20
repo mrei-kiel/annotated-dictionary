@@ -161,10 +161,15 @@
   \ifDictionary@spaceafter\space\fi
 }
 
+% Forest's u in a closed syllable, spoken u or U, set as (u~U). Write it in a
+% \Pronunciation for every such u; Reef keeps its U apart, in \DialectForm.
+\newcommand{\uU}{\textipa{(u$\sim$U)}}
+
 % Pronunciations in the entry head. \Pronunciation{IPA} sets the IPA in
 % brackets. Adjacent pronunciations, with nothing but spaces between them,
 % print "or" between them; \Pronunciation[coll.]{IPA} prints "or coll.". A
 % space after the last one is kept. IPA is set as written: it takes no plain /.
+% The IPA is Forest's: a closed u is written \uU.
 \newif\ifDictionary@inpronunciation
 \newcommand{\Pronunciation}[2][]{%
   \global\Dictionary@afterlabelfalse
@@ -669,8 +674,9 @@
 %   items in grapheme order of their targets; \Derivatives[unsorted]{...} keeps a paradigm's order
 % \Use[subjective]{..} through \Use[topical]{..} for a pronoun's case forms, in case order:
 %   subjective, agentive, genitive, dative, patientive, topical
-% \Pronunciation{"Pa.vun} \Pronunciation{.vUn} for the head's IPA, without brackets;
-%   \Pronunciation[coll.]{..} for a colloquial one; \I{[]} only in free text
+% \Pronunciation{"Pa.v\uU n} for the head's IPA (Forest), without brackets;
+%   \Pronunciation[coll.]{..} for a colloquial one; \I{[]} only in free text;
+%   every u in a closed syllable written \uU, no U and no u/U fragment
 % \DialectForm{rn}{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]); \Dialect{rn} after the
 %   word type of a word used only in that dialect; tags rn and fn
 % \Variant[dual]{men}{} for another form of the headword, in its entry: in the head,

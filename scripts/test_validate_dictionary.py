@@ -572,8 +572,8 @@ class HeadTests(unittest.TestCase):
     def test_entry_with_pronunciations_and_dialect_forms_passes(self) -> None:
         self.assertEqual(
             head_errors(
-                r"\Headword{'avum}{\B{'avum}}{\Pronunciation{Pa.vun} "
-                r"\Pronunciation[coll.]{.vUn} \DialectForm{rn}{\cp{'a}vùn}{Pa.vUn} "
+                r"\Headword{'avum}{\B{'avum}}{\Pronunciation{Pa.v\uU n} "
+                r"\Pronunciation[coll.]{v\uU n} \DialectForm{rn}{\cp{'a}vùn}{Pa.vUn} "
                 r"\Grammar{vtr.} save.}",
                 r"\Headword{val}{\B{val}}{\Pronunciation{val} \Grammar{adv.}\Dialect{rn} hard.}",
                 r"\Headword{fn}{\B{fn}}{\Pronunciation{fn} \DialectForm{fn}{fn}{fn} \Grammar{n.} x.}",
@@ -613,7 +613,7 @@ class HeadTests(unittest.TestCase):
 
     def test_variant_pronunciation_is_not_the_entrys(self) -> None:
         messages = head_errors(
-            r"\Headword{kxu}{\B{kxu}}{\Variant{kxù}{\Pronunciation{k'U}} \Grammar{n.} harm.}"
+            r"\Headword{kxu}{\B{kxu}}{\Variant{kxù}{\Pronunciation{k'u}} \Grammar{n.} harm.}"
         )
         self.assertEqual(len(messages), 1)
         self.assertIn("\\Pronunciation", messages[0])
@@ -685,6 +685,65 @@ class HeadTests(unittest.TestCase):
         )
         self.assertEqual(len(messages), 1)
         self.assertIn("before", messages[0])
+
+    def test_forest_closed_u_written_as_alternation_passes(self) -> None:
+        self.assertEqual(
+            head_errors(
+                r"""\Headword{srungsiyu}{\B{srungsiyu}}{\Pronunciation{"sR\uU N.si.ju} """
+                r"""\DialectForm{rn}{srùngsiyu}{"{}sRUN.si.ju} \Grammar{n.} helper.}""",
+                r"""\Headword{'opinsrung}{\B{'opinsrung}}{\Pronunciation{"Po.pin.s$\cdot$\uU N} """
+                r"""\Pronunciation[coll.]{"pin.v\uU l} \Grammar{n.} x.}""",
+                r"""\Headword{tute}{\B{tute}}{\Pronunciation{"tu.tE} \Grammar{n.} person.}""",
+                r"""\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} \Grammar{n.} harm.}""",
+            ),
+            [],
+        )
+
+    def test_closed_u_not_written_as_alternation_is_an_error(self) -> None:
+        for ipa in (
+            "hum",
+            '"muP.ni',
+            'ka."vuk\\textcorner{} si',
+            'kEj."k$\\cdot$uR',
+            '"\\t{ts}uP."tEj',
+        ):
+            with self.subTest(ipa=ipa):
+                messages = head_errors(
+                    r"\Headword{x}{\B{x}}{\Pronunciation{" + ipa + r"} \Grammar{n.} x.}"
+                )
+                self.assertEqual(len(messages), 1)
+                self.assertIn("\\uU", messages[0])
+
+    def test_alternation_in_an_open_syllable_is_an_error(self) -> None:
+        messages = head_errors(
+            r"""\Headword{tute}{\B{tute}}{\Pronunciation{"t\uU.tE} \Grammar{n.} person.}"""
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn("open syllable", messages[0])
+
+    def test_accent_on_an_open_u_is_one_sound(self) -> None:
+        self.assertEqual(
+            head_errors(r"""\Headword{x}{\B{x}}{\Pronunciation{"t\~{u}.tE} \Grammar{n.} x.}"""),
+            [],
+        )
+
+    def test_each_closed_u_syllable_is_reported(self) -> None:
+        messages = head_errors(
+            r"""\Headword{x}{\B{x}}{\Pronunciation{"sun.kE.s\uU n} \Grammar{n.} x.}""",
+            r"""\Headword{y}{\B{y}}{\Pronunciation{"sun.kE.sun} \Grammar{n.} x.}""",
+        )
+        self.assertEqual(len(messages), 3)
+
+    def test_U_in_a_pronunciation_is_an_error(self) -> None:
+        for body in (
+            r"\Pronunciation{sR\uU N} \Pronunciation{sRUN}",
+            r"""\Pronunciation{"Pa.v\uU n} \Pronunciation[coll.]{.vUn}""",
+        ):
+            with self.subTest(body=body):
+                messages = head_errors(r"\Headword{x}{\B{x}}{" + body + r" \Grammar{n.} x.}")
+                self.assertEqual(len(messages), 1)
+                self.assertIn("U", messages[0])
+                self.assertIn("\\DialectForm", messages[0])
 
     def test_hand_written_letters_do_not_supply_the_word_type(self) -> None:
         messages = head_errors(
@@ -1013,7 +1072,7 @@ class LabelTests(unittest.TestCase):
     def test_free_text_after_the_pronunciation_passes(self) -> None:
         for head in (
             r"\emph{prod.} \Grammar{vtr.}",
-            r"\emph{or} \B{kxù} \Pronunciation{k'U} \Grammar{n.}",
+            r"\emph{or} \B{kxù} \Pronunciation{k'u} \Grammar{n.}",
             r"(\emph{gen.} \B{kxuyä}) \Grammar{n.}",
             r"\emph{n.s}",
         ):
