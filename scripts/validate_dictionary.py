@@ -153,6 +153,14 @@ SLASH_PATTERN = re.compile(r"\\slash(?![A-Za-z])")
 # A literal translation written by hand: lit. or lit: not ending a Na'vi word,
 # except "lit. and fig.".
 HAND_LITERAL_PATTERN = re.compile(r"(?<![\w'\\-])lit[.:](?!\s*and fig\.)", re.IGNORECASE)
+# "topic" naming the case, which is called topical; the English word stays.
+TOPIC_CASE_PATTERN = re.compile(
+    r"\b(?:with|in|or) the topic\b|\btopic (?:case|subordinate)\b"
+    r"|\(\s*(?:\\emph\s*\{\s*)?topic\s*\}?\s*\)",
+    re.IGNORECASE,
+)
+# Macros whose text is a translation rather than the dictionary's own prose.
+TRANSLATION_MACROS = ("Example", "Example*", "Literally")
 
 DIALECTS = ("rn", "fn")
 
@@ -1722,7 +1730,12 @@ def top_level(text: str) -> str:
 
 
 def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]]:
-    """Examples, \\LINK in entries and literal translations written by hand."""
+    """Examples, \\LINK in entries, literal translations written by hand and
+    "topic" naming the case in an entry's prose."""
+    translations: dict[int, list[tuple[int, int]]] = {}
+    for macro in macros:
+        if macro.name in TRANSLATION_MACROS:
+            translations.setdefault(id(macro.source), []).append((macro.start, macro.end))
     for macro in macros:
         if macro.name in ("Example", "Example*"):
             navi, english = macro.arguments[0].text, macro.arguments[1].text
@@ -1753,6 +1766,14 @@ def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]
                 line = macro.source.count("\n", 0, match.start()) + 1
                 yield Location(macro.path, line), (
                     "literal translation written by hand must be \\Literally{..}"
+                )
+            for match in TOPIC_CASE_PATTERN.finditer(macro.source, body.start, body.end):
+                spans = translations.get(id(macro.source), ())
+                if any(start <= match.start() < end for start, end in spans):
+                    continue
+                line = macro.source.count("\n", 0, match.start()) + 1
+                yield Location(macro.path, line), (
+                    f"{match.group()!r} names the case, which is called topical"
                 )
 
 

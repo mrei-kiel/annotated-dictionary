@@ -1193,6 +1193,35 @@ class ExampleTests(unittest.TestCase):
                 self.assertEqual(len(messages), 1)
                 self.assertIn("\\Literally", messages[0])
 
+    def test_topic_naming_the_case_is_an_error(self) -> None:
+        for body in (
+            r"\emph{vin.} wait for (\emph{with the topic}).",
+            r"\emph{vin.} be afraid (\emph{with the topic} of).",
+            r"\emph{vin.} feel empathy (for, \emph{or the topic}).",
+            r"\emph{vin.} agree (\emph{with the thing agreed upon in the topic}).",
+            r"\emph{vin.} admit. \Use[with the topic]{\Example{Po.}{He.}{b-x}}",
+            r"\emph{suf.} \emph{to mark the topic case of a n.}",
+            r"\emph{conj.} that (\emph{to introduce a topic subordinate clause})",
+            r"from. \Derivatives{\Derivative{furia}{fu\-ri\-a}{that (\emph{topic})}}",
+            r"\emph{adj.} worthy (With the Topic).",
+        ):
+            with self.subTest(body=body):
+                messages = example_errors(body)
+                self.assertEqual(len(messages), 1)
+                self.assertIn("topical", messages[0])
+
+    def test_topic_as_the_english_word_passes(self) -> None:
+        for body in (
+            r"\emph{vin.} wait for (\emph{with the topical}).",
+            r"\emph{conj.} that (\emph{to introduce a topical subordinate clause})",
+            r"\emph{n.} matter (subject), topic.",
+            r"\emph{n.} word. \Example{Po.}{We thank you for your teachings about these topics.}{b-x}",
+            r"\emph{n.} word. \Example{Po.}{I am interested in the topic.}{b-x}",
+            r"\emph{n.} word. \Example*{Po.}{Hi. \Literally{with the topic}}",
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(example_errors(body), [])
+
     def test_navi_word_ending_in_lit_passes(self) -> None:
         self.assertEqual(
             example_errors(r"\Example{Fmi mi\-vak\-to pa'\-lit!}{Try.}{b-x} \B{Stxe\-lit.}"),
