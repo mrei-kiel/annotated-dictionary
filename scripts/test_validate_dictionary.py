@@ -460,7 +460,7 @@ class RelationTests(unittest.TestCase):
     def test_lists_of_a_form_are_kept_apart_from_its_headword_lists(self) -> None:
         errors, _ = relation_findings(
             kxu=(
-                r"\Form{kxutsyIp}{kxutsyìp}{\Ref{win}{win}}{\I{[k'u]} \Grammar{n.} x."
+                r"\Form{kxutsyIp}{kxutsyìp}{\Ref{-tsyIp}{\mbox{-tsyìp}}}{\I{[k'u]} \Grammar{n.} x."
                 rf" \Opposite{{{ref('us')}}}}} \SeeAlso{{{ref('us')}}}"
             ),
             us=rf"\Opposite{{{ref('kxutsyIp')}}}",
@@ -469,9 +469,9 @@ class RelationTests(unittest.TestCase):
 
     def test_forms_of_one_entry_may_list_each_other(self) -> None:
         errors, _ = relation_findings(kxu=(
-            r"\Form{kxuam}{kxuam}{\Ref{win}{win}}{\I{[k'u]} \Grammar{n.} x."
+            r"\Form{kxuam}{kxuam}{\Ref{-tsyIp}{\mbox{-tsyìp}}}{\I{[k'u]} \Grammar{n.} x."
             rf" \Opposite{{{ref('kxuay')}}}}}"
-            r" \Form{kxuay}{kxuay}{\Ref{win}{win}}{\I{[k'u]} \Grammar{n.} y."
+            r" \Form{kxuay}{kxuay}{\Ref{-tsyIp}{\mbox{-tsyìp}}}{\I{[k'u]} \Grammar{n.} y."
             rf" \Opposite{{{ref('kxuam')}}}}}"
         ))
         self.assertEqual(errors, [])
@@ -485,7 +485,7 @@ class RelationTests(unittest.TestCase):
     def test_list_item_pointing_inside_its_own_entry_is_an_error(self) -> None:
         # (a list naming its own headword is check_reference_list's error)
         errors, _ = relation_findings(kxu=(
-            r"\Form{kxutsyIp}{kxutsyìp}{\Ref{win}{win}}{\I{[k'u]} \Grammar{n.} x.}"
+            r"\Form{kxutsyIp}{kxutsyìp}{\Ref{-tsyIp}{\mbox{-tsyìp}}}{\I{[k'u]} \Grammar{n.} x.}"
             rf" \SeeAlso{{{ref('kxutsyIp')}}}"
         ))
         self.assertEqual(len(errors), 1, errors)
@@ -1466,6 +1466,41 @@ class FormTests(unittest.TestCase):
                 messages = form_errors(pam(form(affixes=affixes)))
                 self.assertEqual(len(messages), 1, messages)
                 self.assertIn("affix", messages[0])
+
+    # ma + 'itan: a form built with a word, not an affix
+    ITAN = r"\Headword{'itan}{\B{'itan}}{\Pronunciation{Pi.tan} \Grammar{n.} son. %s}"
+
+    def ma(self, affixes: str = r"\Ref{'itan}{'itan}") -> str:
+        return (
+            r"\Headword{ma}{\B{ma}}{\Pronunciation{ma} \Grammar{part.} vocative. "
+            + form("maitan", body=r"\Pronunciation{ma.i.tan} \Grammar{ph.} my son.", affixes=affixes)
+            + "}"
+        )
+
+    def test_form_built_with_another_headword_passes_when_it_lists_the_form(self) -> None:
+        itan = self.ITAN % r"\Derivatives{\Derivative{maitan}{maitan}{my son}}"
+        self.assertEqual(form_errors(self.ma(), itan), [])
+
+    def test_word_in_a_form_needs_the_form_under_its_derivatives(self) -> None:
+        messages = form_errors(self.ma(), self.ITAN % "")
+        self.assertTrue(any("'itan" in m and "Derivatives" in m for m in messages), messages)
+
+    def test_derivative_may_name_a_form_and_is_sorted_by_its_word(self) -> None:
+        def derivative_errors(items: str) -> list[str]:
+            source = self.ma() + "\n" + self.ITAN % (r"\Derivatives{" + items + "}")
+            source += "\n" + r"\Headword{'itanay}{\B{'itanay}}{\Pronunciation{x} \Grammar{n.} x.}"
+            macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+            return [message for _, message in check_derivatives(macros, headword_keys(macros))]
+
+        maitan = r"\Derivative{maitan}{maitan}{my son}"
+        itanay = r"\Derivative{'itanay}{'itanay}{x}"
+        self.assertEqual(derivative_errors(itanay + maitan), [])
+        messages = derivative_errors(maitan + itanay)
+        self.assertTrue(any("out of order" in m for m in messages), messages)
+
+    def test_form_naming_its_own_headword_in_its_affixes_is_an_error(self) -> None:
+        messages = form_errors(self.ma(r"\Ref{ma}{ma}"))
+        self.assertTrue(any("own headword" in m for m in messages), messages)
 
     def test_form_anchor_is_a_target_in_its_entry(self) -> None:
         self.assertEqual(

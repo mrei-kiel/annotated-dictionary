@@ -463,14 +463,16 @@ def check_derivative_item(
 
 
 def headword_keys(macros: Iterable[Macro]) -> dict[str, CollationKey]:
-    """Each headword's anchor with the collation key of its word and IPA."""
+    """Each headword's anchor, and each form's, with the collation key of its
+    word and IPA: a \\Derivative may name a form built with its entry's word
+    (maitan, ma + 'itan, under 'itan)."""
     return {
         macro.arguments[0].text.strip(): collation_key(
             headword_word(macro.arguments[0].text, macro.arguments[1].text),
-            main_ipa(macro.arguments[2].text),
+            main_ipa(macro.arguments[2 if macro.name == "Headword" else 3].text),
         )
         for macro in macros
-        if macro.name == "Headword"
+        if macro.name in ("Headword", FORM_MACRO)
     }
 
 
@@ -779,18 +781,31 @@ class Relation:
 
 def relations(macros: list[Macro]) -> list[Relation]:
     """Every item of a relation list or \\Derivatives inside an entry, with its
-    target read as the entry it stands in."""
+    target read as the entry it stands in. A word (not an affix) named among a
+    \\Form's affixes, as 'itan in maitan (ma + 'itan), is part of the entry's
+    \\Etymology."""
     entries = entry_anchors(macros)
+    affixes = affix_entries(macros)
     found: list[Relation] = []
     for macro in macros:
         if macro.name == "Derivative":
             kind = "Derivatives"
         elif macro.name == "Ref" and macro.parent is not None and macro.parent.name in LISTS:
             kind = macro.parent.name
+        elif (
+            macro.name == "Ref"
+            and macro.parent is not None
+            and macro.parent.name == FORM_MACRO
+            and macro.container is macro.parent.arguments[2]
+            and macro.arguments[0].text.strip() not in affixes
+        ):
+            kind = "Etymology"
         else:
             continue
         entry = enclosing_headword(macro)
         target = entries.get(macro.arguments[0].text.strip())
+        if macro.parent.name == FORM_MACRO and entry is not None and target == entry.arguments[0].text.strip():
+            continue  # check_forms reports a form naming its own headword
         if entry is not None and target is not None:
             found.append(Relation(kind, entry.arguments[0].text.strip(), target, macro))
     return found
@@ -1047,9 +1062,11 @@ def check_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             children[macro.parent].append(macro)
     affixes = affix_entries(macros)
     spelled_headwords: set[str] = set()
+    headwords: set[str] = set()
     for macro in macros:
         if macro.name == "Headword":
             spelled_headwords |= word_forms(macro.arguments[1].text)
+            headwords.add(macro.arguments[0].text.strip())
 
     for macro in macros:
         if macro.name != FORM_MACRO:
@@ -1066,11 +1083,14 @@ def check_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             if child.container is affix_text and child.name == "Ref"
         ]
         if not references or remainder(macro, affix_text, children[macro], ("Ref",)).strip():
-            yield macro, f"\\Form {anchor!r} affixes may hold only \\Ref to affix entries"
+            yield macro, f"\\Form {anchor!r} affixes may hold only \\Ref to affix entries or words"
+        own = parent.arguments[0].text.strip() if parent is not None else None
         for reference in references:
             target = reference.arguments[0].text.strip()
-            if target not in affixes:
-                yield reference, f"\\Form {anchor!r} affix {target!r} is not an affix entry"
+            if target == own:
+                yield reference, f"\\Form {anchor!r} affix {target!r} is the form's own headword"
+            elif target not in affixes and target not in headwords:
+                yield reference, f"\\Form {anchor!r} affix {target!r} is not an affix entry or a headword"
         head = [child for child in children[macro] if child.container is body]
         pronunciation = next((child for child in head if child.name == "Pronunciation"), None)
         word_type = next((child for child in head if child.name == "Grammar"), None)
