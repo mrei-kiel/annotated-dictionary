@@ -14,6 +14,9 @@ from validate_dictionary import (
     abbreviation_key,
     affix_entries,
     agrees,
+    anchor_of,
+    check_entry_order,
+    entry_keys,
     check_abbreviations,
     check_derivatives,
     check_heads,
@@ -1784,6 +1787,90 @@ class PronunciationOrderTests(unittest.TestCase):
         )
         keys = headword_keys(list(walk(source, Path("t.tex"), 0, len(source))))
         self.assertLess(keys["txawew"], keys["txaw"])
+
+
+def headword_entry(anchor: str, display: str, ipa: str, body: str = "") -> str:
+    return rf"\Headword{{{anchor}}}{{\B{{{display}}}}}{{\Pronunciation{{{ipa}}} {body}\Grammar{{n.}} x.}}" + "\n"
+
+
+def redirect_entry(anchor: str, display: str, target: str) -> str:
+    return rf"\Redirect{{{anchor}}}{{{display}}}{{{target}}}" + "\n"
+
+
+# kxu stands in another file and holds the variant and the form that the
+# redirects in the tests point to.
+KXU = headword_entry(
+    "kxu", "kxu", "k'u",
+    r'\Variant{mawup}{\Pronunciation{"ma.wup}} \Variant{mawik}{} '
+    r'\Form{mawatyu}{ma\cp{wat}yu}{\Ref{kxu}{kxu}}{\Pronunciation{"ma.wat.ju} \Grammar{n.} x.} ',
+)
+
+
+def entry_order_macros(source: str) -> list:
+    return [
+        macro
+        for path, text in ((Path("k.tex"), KXU), (Path("m.tex"), source))
+        for macro in walk(text, path, 0, len(text))
+        if macro.complete
+    ]
+
+
+def entry_order_errors(source: str) -> list[str]:
+    return [message for _, message in check_entry_order(entry_order_macros(source))]
+
+
+MAW = headword_entry("maw", "maw", "maw")
+MAWAT = headword_entry("mawat", r"\cp{ma}wat", '"ma.wat')
+
+
+class EntryOrderTests(unittest.TestCase):
+    def test_entries_in_grapheme_order_pass(self) -> None:
+        self.assertEqual(entry_order_errors(headword_entry("ma", "ma", "ma") + MAW), [])
+
+    def test_entry_out_of_order_is_an_error_naming_both(self) -> None:
+        messages = entry_order_errors(MAW + headword_entry("ma", "ma", "ma"))
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'ma'", messages[0])
+        self.assertIn("'maw'", messages[0])
+
+    def test_split_vowel_pair_sorts_before_the_diphthong(self) -> None:
+        self.assertEqual(entry_order_errors(MAWAT + MAW), [])
+        self.assertEqual(len(entry_order_errors(MAW + MAWAT)), 1)
+
+    def test_redirect_takes_the_ipa_of_the_variant_it_names(self) -> None:
+        source = redirect_entry("mawup", r"\cp{ma}wup", r"\Ref{kxu}{kxu}") + MAW
+        self.assertEqual(entry_order_errors(source), [])
+
+    def test_redirect_takes_the_ipa_of_the_form_it_points_at(self) -> None:
+        source = redirect_entry(
+            "mawatyu2", r"ma\cp{wat}yu", r"\Ref{kxu}{kxu}\FormMark\Ref{mawatyu}{mawatyu}"
+        ) + MAW
+        self.assertEqual(entry_order_errors(source), [])
+
+    def test_redirect_with_the_spelling_of_its_target_takes_its_ipa(self) -> None:
+        source = redirect_entry("mawat2", r"\cp{ma}wat", r"\Ref{mawat}{mawat}") + MAWAT + MAW
+        self.assertEqual(entry_order_errors(source), [])
+
+    def test_redirect_without_ipa_sorts_by_spelling(self) -> None:
+        # mawik's variant has no pronunciation: aw reads as a diphthong
+        before = redirect_entry("mawik", "mawik", r"\Ref{kxu}{kxu}")
+        self.assertEqual(entry_order_errors(MAW + before), [])
+        self.assertEqual(len(entry_order_errors(before + MAW)), 1)
+        keys = entry_keys(entry_order_macros(before))
+        self.assertEqual(
+            [anchor_of(macro) for macro, (_, ipa) in keys.items() if ipa is None], ["mawik"]
+        )
+
+    def test_files_are_ordered_each_on_its_own(self) -> None:
+        # kxu, in k.tex, stands after maw by key but in another file
+        self.assertEqual(entry_order_errors(MAW), [])
+
+    def test_forms_are_not_entries_of_the_file(self) -> None:
+        source = headword_entry(
+            "pam", "pam", "pam",
+            r"\Form{pamtsyIp}{pam\cp{tsyìp}}{\Ref{kxu}{kxu}}{\Pronunciation{pam} \Grammar{n.} x.} ",
+        ) + headword_entry("pe", "pe", "pE")
+        self.assertEqual(entry_order_errors(source), [])
 
 
 if __name__ == "__main__":

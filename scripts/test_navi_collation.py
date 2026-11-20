@@ -44,6 +44,7 @@ class CollationTests(unittest.TestCase):
 
     def test_meta_construction_collates_with_its_prefix(self) -> None:
         self.assertEqual(collation_key("tì-us"), collation_key("tì"))
+        self.assertEqual(collation_key("tì-us", "tI."), collation_key("tì", "tI."))
 
 
 class HeadwordTests(unittest.TestCase):
@@ -52,6 +53,9 @@ class HeadwordTests(unittest.TestCase):
 
     def test_real_capitals_are_kept_as_letters(self) -> None:
         self.assertEqual(headword_word("Aonung", r"\B{A\-o\-nung}"), "aonung")
+
+    def test_a_reference_in_the_display_counts_by_its_text(self) -> None:
+        self.assertEqual(headword_word("tI-us", r"\Ref{tI-}{\mbox{tì-}}"), "tì-us")
 
     def test_affix_markers_outside_the_bold_text_are_ignored(self) -> None:
         self.assertEqual(headword_word("ay+", r"\B{ay}\texttt{+}"), "ay+")

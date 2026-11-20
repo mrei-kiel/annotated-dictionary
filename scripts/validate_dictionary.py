@@ -1643,6 +1643,72 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 )
 
 
+def spellings_with_ipa(macro: Macro, children: dict[Macro, list[Macro]]) -> Iterator[tuple[str, str | None]]:
+    """The display of a headword or form and of each variant, dialect form and
+    form inside it, in the order they are written, with its IPA."""
+    if macro.name in ("Headword", FORM_MACRO):
+        yield macro.arguments[1].text, main_ipa(macro.arguments[-1].text)
+    elif macro.name in VARIANTS:
+        yield macro.arguments[0].text, main_ipa(macro.arguments[1].text)
+    elif macro.name == "DialectForm":
+        yield macro.arguments[1].text, macro.arguments[2].text.strip() or None
+    for child in children[macro]:
+        yield from spellings_with_ipa(child, children)
+
+
+def entry_keys(macros: list[Macro]) -> dict[Macro, tuple[CollationKey, str | None]]:
+    """Each headword and redirect standing at the top of a file, with its
+    collation key and the IPA the key was taken from. A redirect has no IPA of
+    its own: it takes that of the spelling it shares with the form or headword
+    it points at, or with a variant or dialect form in it, the form first; with
+    none, its key is the spelling alone and its IPA None."""
+    children: dict[Macro, list[Macro]] = defaultdict(list)
+    for macro in macros:
+        if macro.parent is not None:
+            children[macro.parent].append(macro)
+    anchored = {
+        anchor_of(macro): macro for macro in macros if macro.name in ("Headword", FORM_MACRO)
+    }
+
+    keys: dict[Macro, tuple[CollationKey, str | None]] = {}
+    for macro in macros:
+        if macro.parent is not None or macro.name not in ("Headword", "Redirect"):
+            continue
+        word = headword_word(macro.arguments[0].text, macro.arguments[1].text)
+        if macro.name == "Headword":
+            ipa = main_ipa(macro.arguments[2].text)
+        else:
+            spelling = word_forms(macro.arguments[1].text)
+            targets = [
+                anchored[anchor_of(child)]
+                for child in reversed(children[macro])
+                if child.name == "Ref" and anchor_of(child) in anchored
+            ]
+            ipa = next(
+                (
+                    candidate_ipa
+                    for target in targets
+                    for display, candidate_ipa in spellings_with_ipa(target, children)
+                    if candidate_ipa is not None and word_forms(display) & spelling
+                ),
+                None,
+            )
+        keys[macro] = (collation_key(word, ipa), ipa)
+    return keys
+
+
+def check_entry_order(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """The headwords and redirects of each file in grapheme order."""
+    previous: tuple[Path, CollationKey, Macro] | None = None
+    for macro, (key, _) in entry_keys(macros).items():
+        if previous is not None and previous[0] == macro.path and key < previous[1]:
+            yield macro, (
+                f"\\{macro.name} {anchor_of(macro)!r} is out of order; it belongs "
+                f"before \\{previous[2].name} {anchor_of(previous[2])!r}"
+            )
+        previous = (macro.path, key, macro)
+
+
 def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Codes, the sources defined from them, and every citation of a source."""
     kinds: dict[str, str] = {}
@@ -1913,6 +1979,10 @@ def main(arguments: list[str]) -> int:
         errors += 1
 
     for macro, message in check_homographs(macros):
+        report_error(macro, message)
+        errors += 1
+
+    for macro, message in check_entry_order(macros):
         report_error(macro, message)
         errors += 1
 

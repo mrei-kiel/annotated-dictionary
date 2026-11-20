@@ -63,6 +63,8 @@ def latex_text(source: str) -> str:
     """Extract the plain text of a small display argument."""
     source = re.sub(r"\\I\s*\{.*", "", source, count=1, flags=re.DOTALL)
     source = re.sub(r"\\textsuperscript\s*\{.*", "", source, count=1, flags=re.DOTALL)
+    # a reference shows its text, not its target
+    source = re.sub(r"\\(?:Ref|HL)\s*\{[^{}]*\}", "", source)
     previous = None
     while source != previous:
         previous = source
@@ -147,7 +149,7 @@ def graphemes(word: str, ipa: str | None = None) -> tuple[str, ...]:
     # Affix, productive-form and homonym marks are not part of the order.
     word = word.casefold()
     # ``tì-us`` is the construction tì- + ‹us› and collates right after tì-.
-    if ipa is None and word == "tì-us":
+    if word == "tì-us":
         word = "tì"
     word = re.sub(r"[-+.\d]", "", word)
     flags = iter(diphthong_flags(word, ipa))
