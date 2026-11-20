@@ -169,7 +169,14 @@
 % brackets. Adjacent pronunciations, with nothing but spaces between them,
 % print "or" between them; \Pronunciation[coll.]{IPA} prints "or coll.". A
 % space after the last one is kept. IPA is set as written: it takes no plain /.
-% The IPA is Forest's: a closed u is written \uU.
+% The IPA is Forest's: a closed u is written \uU. Its sounds: vowels a E I i o
+% u \uU \ae; consonants p t k ' P f s h v z m n N l R w j \t{ts}; syllabic
+% \s{r} \s{l}; \textcorner; length : (tipa prints the IPA length mark); marks
+% . " "" - {} $\cdot$; \- is only noticed. A word has one stress " and one
+% secondary "" at most; a compound may have more stresses. A colloquial one may
+% nasalise o: \~{o} (vonvä'). A \DialectForm (Reef, rn) may also hold U b d g S
+% \t{tS}. TeX drops the space after a control word, so a command other than
+% \uU before a space takes {}: jak\textcorner{} si.
 \newif\ifDictionary@inpronunciation
 \newcommand{\Pronunciation}[2][]{%
   \global\Dictionary@afterlabelfalse
@@ -191,7 +198,7 @@
     \global\Dictionary@inpronunciationfalse
     \ifDictionary@spaceafter\space\fi}%
 }
-% A word's form in one dialect (rn or fn): tag, word and its IPA, set as
+% A word's form in Reef (rn), the only dialect form so far: tag, word and its IPA, set as
 % (RN: word [IPA]). \Dialect{rn} labels a word used only in that dialect.
 \newcommand{\DialectForm}[3]{%
   (\textsc{#1}: \B{\Dictionary@text{#2}} \I{[#3]})%
@@ -676,9 +683,11 @@
 %   subjective, agentive, genitive, dative, patientive, topical
 % \Pronunciation{"Pa.v\uU n} for the head's IPA (Forest), without brackets;
 %   \Pronunciation[coll.]{..} for a colloquial one; \I{[]} only in free text;
-%   every u in a closed syllable written \uU, no U and no u/U fragment
+%   every u in a closed syllable written \uU, no U and no u/U fragment;
+%   only Forest sounds (see \Pronunciation), Reef's in \DialectForm{rn};
+%   {} after a command before a space: \textcorner{} si, but "sR\uU N
 % \DialectForm{rn}{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]); \Dialect{rn} after the
-%   word type of a word used only in that dialect; tags rn and fn
+%   word type of a word used only in that dialect; \DialectForm tag rn, \Dialect rn and fn
 % \Variant[dual]{men}{} for another form of the headword, in its entry: in the head,
 %   after the pronunciation; body only \Pronunciation and \DialectForm, empty when
 %   pronounced like the headword; \Variant{\cp{tse}nge}{\Pronunciation{..}} prints or;

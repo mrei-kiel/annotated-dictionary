@@ -32,6 +32,7 @@ from validate_dictionary import (
     check_variants,
     headword_displays,
     headword_keys,
+    ipa_notices,
     relation_notices,
     walk,
 )
@@ -576,7 +577,7 @@ class HeadTests(unittest.TestCase):
                 r"\Pronunciation[coll.]{v\uU n} \DialectForm{rn}{\cp{'a}vùn}{Pa.vUn} "
                 r"\Grammar{vtr.} save.}",
                 r"\Headword{val}{\B{val}}{\Pronunciation{val} \Grammar{adv.}\Dialect{rn} hard.}",
-                r"\Headword{fn}{\B{fn}}{\Pronunciation{fn} \DialectForm{fn}{fn}{fn} \Grammar{n.} x.}",
+                r"\Headword{fn}{\B{fn}}{\Pronunciation{fn} \Grammar{n.}\Dialect{fn} x.}",
             ),
             [],
         )
@@ -663,7 +664,7 @@ class HeadTests(unittest.TestCase):
                     r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} " + macro + r" \Grammar{n.} harm.}"
                 )
                 self.assertEqual(len(messages), 1)
-                self.assertIn("rn, fn", messages[0])
+                self.assertIn("rn", messages[0])
 
     def test_dialect_form_without_word_or_pronunciation_is_an_error(self) -> None:
         for macro in (r"\DialectForm{rn}{ }{k'u}", r"\DialectForm{rn}{kxù}{}"):
@@ -705,7 +706,7 @@ class HeadTests(unittest.TestCase):
             '"muP.ni',
             'ka."vuk\\textcorner{} si',
             'kEj."k$\\cdot$uR',
-            '"\\t{ts}uP."tEj',
+            '"\\t{ts}uP.tEj',
         ):
             with self.subTest(ipa=ipa):
                 messages = head_errors(
@@ -722,10 +723,8 @@ class HeadTests(unittest.TestCase):
         self.assertIn("open syllable", messages[0])
 
     def test_accent_on_an_open_u_is_one_sound(self) -> None:
-        self.assertEqual(
-            head_errors(r"""\Headword{x}{\B{x}}{\Pronunciation{"t\~{u}.tE} \Grammar{n.} x.}"""),
-            [],
-        )
+        messages = head_errors(r"""\Headword{x}{\B{x}}{\Pronunciation{"t\~{u}.tE} \Grammar{n.} x.}""")
+        self.assertFalse([message for message in messages if "\\uU" in message], messages)
 
     def test_each_closed_u_syllable_is_reported(self) -> None:
         messages = head_errors(
@@ -752,6 +751,233 @@ class HeadTests(unittest.TestCase):
         )
         self.assertEqual(len(messages), 1)
         self.assertIn("\\Grammar", messages[0])
+
+
+def ipa_entry(ipa: str, display: str = "x", body: str = "", grammar: str = "n.") -> str:
+    return (
+        rf"\Headword{{{display}}}{{\B{{{display}}}}}{{\Pronunciation{{{ipa}}} {body}"
+        rf"\Grammar{{{grammar}}} x.}}"
+    )
+
+
+def ipa_errors(*entries: str) -> list[str]:
+    """Head errors other than check_forest_u's."""
+    forest_u = ("closed syllable", "open syllable", "Reef's U")
+    return [message for message in head_errors(*entries) if not any(part in message for part in forest_u)]
+
+
+def ipa_findings(*entries: str) -> list[tuple[str, str]]:
+    source = "\n".join(entries)
+    macros = [macro for macro in walk(source, Path("t.tex"), 0, len(source)) if macro.complete]
+    return [(kind, message) for _, kind, message in ipa_notices(macros)]
+
+
+def ipa_kinds(*entries: str) -> list[str]:
+    return [kind for kind, _ in ipa_findings(*entries)]
+
+
+def shape_kinds(*entries: str) -> list[str]:
+    """IPA notices other than the spelling's."""
+    return [kind for kind in ipa_kinds(*entries) if kind != "spelling"]
+
+
+class IpaInventoryTests(unittest.TestCase):
+    def test_forest_sounds_and_marks_pass(self) -> None:
+        for ipa in (
+            r'"Pa.v\uU n',
+            r"t'aw",
+            r'"p\ae{}.k\ae.\t{ts}E',
+            r'"t\s{r}.t\s{l}.Na',
+            r'"Pa.sap\textcorner{} si',
+            r'"zo.hi.j$\cdot$af-fE',
+            r'"{}E.wan',
+        ):
+            with self.subTest(ipa=ipa):
+                self.assertEqual(ipa_errors(ipa_entry(ipa)), [])
+
+    def test_sound_outside_the_forest_inventory_is_an_error(self) -> None:
+        for ipa, sound in (
+            ('"la.Pang', "'g'"),
+            (r"sngop\textcorner", "'g'"),
+            ('"{s}wa.Ran', "'{'"),
+            ('"ba.sa', "'b'"),
+            (r'"\t{tS}a', r"'\\t{tS}'"),
+            (r'"v\~{o}.va', r"'\\~{o}'"),
+            ("$x$ka", "'$x$'"),
+        ):
+            with self.subTest(ipa=ipa):
+                messages = ipa_errors(ipa_entry(ipa))
+                self.assertTrue(messages, ipa)
+                self.assertIn(sound, messages[0])
+                self.assertIn("Forest", messages[0])
+
+    def test_colloquial_pronunciation_may_nasalise_a_vowel(self) -> None:
+        entry = ipa_entry(r'von."v\ae{}P', body=r'\Pronunciation[coll.]{v\~{o}."v\ae{}P} ')
+        self.assertEqual(ipa_errors(entry), [])
+
+    def test_reef_dialect_form_may_hold_reef_sounds(self) -> None:
+        body = r'\DialectForm{rn}{kxùm}{"gUm.ba.dE.Sa.\t{tS}a} '
+        self.assertEqual(ipa_errors(ipa_entry(r"k'\uU m", body=body)), [])
+
+    def test_sound_outside_the_reef_inventory_is_an_error(self) -> None:
+        body = r"\DialectForm{rn}{kxùm}{gUx} "
+        messages = ipa_errors(ipa_entry(r"k'\uU m", body=body))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("'x'", messages[0])
+        self.assertIn("Reef", messages[0])
+
+    def test_U_in_a_pronunciation_is_reported_once(self) -> None:
+        self.assertEqual(len(head_errors(ipa_entry("sRUN"))), 1)
+
+    def test_length_and_soft_hyphen_are_not_errors(self) -> None:
+        for ipa in ("sa:", r"""pIm.\-"t'an"""):
+            with self.subTest(ipa=ipa):
+                self.assertEqual(ipa_errors(ipa_entry(ipa)), [])
+
+    def test_dialect_form_is_reef(self) -> None:
+        messages = ipa_errors(ipa_entry("ka", body=r"\DialectForm{fn}{ka}{ka} "))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("rn", messages[0])
+
+
+class IpaStressTests(unittest.TestCase):
+    def test_one_stress_and_one_secondary_pass(self) -> None:
+        for ipa in ('"ka.ma', '""ka.ma."ka', '""ka.ma', '"ka.ma "ka.ma'):
+            with self.subTest(ipa=ipa):
+                self.assertEqual(ipa_errors(ipa_entry(ipa)), [])
+
+    def test_two_stresses_in_a_word_are_an_error(self) -> None:
+        for ipa, count in (('"ka."ma', "2 stresses"), ('""ka.""ma."ka', "2 secondary stresses")):
+            with self.subTest(ipa=ipa):
+                messages = ipa_errors(ipa_entry(ipa))
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(count, messages[0])
+
+    def test_a_compound_and_its_forms_may_have_more(self) -> None:
+        body = (
+            r"""\Form{nItxankeltrrtrr}{nìtxankeltrrtrr}{\Ref{nI-}{nì-}}"""
+            r"""{\Pronunciation{nI."t'an.kEl."t\s{r}.t\s{r}} \Grammar{adv.} x.} """
+        )
+        entry = ipa_entry(r'''"t'an.kEl."t\s{r}.t\s{r}''', display="txankeltrrtrr", body=body)
+        self.assertEqual(ipa_errors(entry), [])
+
+    def test_a_compound_has_one_secondary_stress_at_most(self) -> None:
+        entry = ipa_entry('""ka.""ma."ka', display="txankeltrrtrr")
+        self.assertEqual(len(ipa_errors(entry)), 1)
+
+    def test_colloquial_pronunciation_nasalises_only_o(self) -> None:
+        entry = ipa_entry("ka.ma", body=r'\Pronunciation[coll.]{"k\~{a}.ma} ')
+        self.assertEqual(len(ipa_errors(entry)), 1)
+
+
+class IpaSpaceTests(unittest.TestCase):
+    def test_space_swallowed_by_a_command_is_an_error(self) -> None:
+        for ipa in (r"jak\textcorner si", r'"{}El.t\uU t\textcorner hEj."ka.haw', r'"v\ae P'):
+            with self.subTest(ipa=ipa):
+                messages = [m for m in ipa_errors(ipa_entry(ipa)) if "drops the space" in m]
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("{}", messages[0])
+
+    def test_space_kept_or_meant_passes(self) -> None:
+        for ipa in (
+            r"jak\textcorner{} si",
+            r'"sR\uU N.si',
+            r"sNop\textcorner",
+            r'"Pa.sap\textcorner {} si',
+        ):
+            with self.subTest(ipa=ipa):
+                self.assertEqual(ipa_errors(ipa_entry(ipa)), [])
+
+    def test_space_in_a_dialect_form_is_checked(self) -> None:
+        body = r"\DialectForm{rn}{x}{jak\textcorner si} "
+        self.assertEqual(len(ipa_errors(ipa_entry("ja", body=body))), 1)
+
+
+class IpaNoticeTests(unittest.TestCase):
+    def test_stressed_and_one_syllable_words_pass(self) -> None:
+        for ipa in ('"ka.ma', "kam", r'"Pa.sap\textcorner{} si', r'"P\uU m.\t{ts}a'):
+            with self.subTest(ipa=ipa):
+                self.assertEqual(shape_kinds(ipa_entry(ipa)), [])
+
+    def test_word_without_stress_is_a_notice(self) -> None:
+        self.assertEqual(shape_kinds(ipa_entry("ka.ma")), ["no stress"])
+        self.assertEqual(shape_kinds(ipa_entry(r"t\uU m.pa")), ["no stress"])
+
+    def test_fragment_needs_no_stress(self) -> None:
+        for ipa in (".ka.ma", "ka.ma.", "-ka.ma", "ka.ma-"):
+            with self.subTest(ipa=ipa):
+                self.assertEqual(shape_kinds(ipa_entry(ipa)), [])
+
+    def test_affix_needs_no_stress_and_may_lack_a_vowel(self) -> None:
+        self.assertEqual(shape_kinds(ipa_entry("al.m", grammar="inf.")), [])
+
+    def test_length_mark_is_no_notice(self) -> None:
+        self.assertEqual(shape_kinds(ipa_entry('"sa:')), [])
+
+    def test_soft_hyphen_is_a_notice(self) -> None:
+        self.assertEqual(shape_kinds(ipa_entry(r"""pIm.\-"t'an""")), ["unusual mark"])
+
+    def test_syllable_without_vowel_is_a_notice(self) -> None:
+        self.assertEqual(shape_kinds(ipa_entry('"ka.m')), ["no vowel"])
+
+    def test_syllabic_consonants_are_vowels(self) -> None:
+        self.assertEqual(shape_kinds(ipa_entry(r'"t\s{r}.t\s{l}')), [])
+
+
+class IpaSpellingTests(unittest.TestCase):
+    def test_spelling_matching_its_ipa_passes(self) -> None:
+        for display, ipa in (
+            ("txawew", '"t\'a.wEw'),
+            ("kxu", "k'u"),
+            ("srung", r'"sR\uU N'),
+            ("tsmukan", r'"\t{ts}m\uU .kan'),
+            ("'ä'o", r'"P\ae.Po'),
+            ("ngay", "Naj"),
+            ("pxìrr", r"p'I\s{r}"),
+            ("tìng mikyun", r'tIN "mi.kj\uU n'),
+            ("-tsyìp", r".\t{ts}jIp\textcorner"),
+            ("ke'u", r'"kE.Pu'),
+            ("oeng", "wEN"),
+            ("saa", "sa:"),
+            ("ìì", "I:"),
+            ("oìsss", 'o."{}Is:'),
+            ("oìsss si", 'o."{}Is: si'),
+            ("tuté", 'tu."tE'),
+            ("oe", '"o.E'),
+        ):
+            with self.subTest(display=display):
+                self.assertEqual(ipa_findings(ipa_entry(ipa, display=display)), [])
+
+    def test_spelling_against_its_ipa_is_a_notice(self) -> None:
+        findings = ipa_findings(ipa_entry('"la.Pang', display="la'ang"))
+        self.assertEqual([kind for kind, _ in findings], ["spelling"])
+        self.assertIn("'N'", findings[0][1])
+        self.assertIn("'ng'", findings[0][1])
+
+    def test_r_spelled_as_trill_is_a_notice(self) -> None:
+        self.assertEqual(ipa_kinds(ipa_entry('"ra.wa', display="rawa")), ["spelling"])
+
+    def test_reef_dialect_form_is_compared_with_its_own_ipa(self) -> None:
+        for word, ipa in (
+            ("kxùm", "gUm"),
+            ("srùng", "sRUN"),
+            ("tsyìp", r"\t{tS}Ip"),
+            ("säsrùng", 'sE."{}sRUN'),
+        ):
+            with self.subTest(word=word):
+                body = rf"\DialectForm{{rn}}{{{word}}}{{{ipa}}} "
+                self.assertEqual(ipa_kinds(ipa_entry("ka", display="ka", body=body)), [])
+        body = r"\DialectForm{rn}{kxùm}{gum} "
+        self.assertEqual(ipa_kinds(ipa_entry("ka", display="ka", body=body)), ["spelling"])
+
+    def test_u_with_grave_is_reef_only(self) -> None:
+        self.assertEqual(ipa_kinds(ipa_entry("k'u", display="kxù")), ["spelling"])
+
+    def test_variant_is_compared_with_its_own_ipa(self) -> None:
+        body = r"\Variant{kxa}{\Pronunciation{ka}} "
+        self.assertEqual(ipa_kinds(ipa_entry("ka", display="ka", body=body)), ["spelling"])
+        body = r"\Variant{ka}{} "
+        self.assertEqual(ipa_kinds(ipa_entry("ka", display="ka", body=body)), [])
 
 
 def part_errors(*entries: str) -> list[str]:

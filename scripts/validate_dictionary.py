@@ -6,9 +6,12 @@ from __future__ import annotations
 import os
 import re
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from difflib import SequenceMatcher
+from functools import cache
+from itertools import chain
 from pathlib import Path
 
 from navi_collation import (
@@ -163,6 +166,7 @@ TOPIC_CASE_PATTERN = re.compile(
 TRANSLATION_MACROS = ("Example", "Example*", "Literally")
 
 DIALECTS = ("rn", "fn")
+DIALECT_FORMS = ("rn",)  # a \DialectForm is Reef's
 
 # The word types \Grammar holds and the labels \Category holds, each list in
 # the order its labels are written.
@@ -226,6 +230,44 @@ IPA_TOKEN_PATTERN = re.compile(
     r"|(?P<sound>.)",
     re.DOTALL,
 )
+# The sounds a pronunciation may hold: \Pronunciation is Forest, \DialectForm
+# Reef. \- is left to the notices; U in a \Pronunciation to check_forest_u.
+# tipa's : is the IPA length mark.
+LENGTH = ":"
+FOREST_SOUNDS = (
+    "a", "E", "I", "i", "o", "u", FOREST_U, r"\ae",
+    "p", "t", "k", "'", "P", "f", "s", "h", "v", "z", "m", "n", "N", "l", "R",
+    "w", "j", r"\t{ts}", r"\s{r}", r"\s{l}", r"\textcorner", LENGTH,
+)
+REEF_SOUNDS = FOREST_SOUNDS + ("U", "b", "d", "g", "S", r"\t{tS}")
+# A colloquial pronunciation may nasalise a vowel: vonvä' [v\~{o}."v\ae{}P].
+COLLOQUIAL_SOUNDS = {r"\~{o}"}
+UNUSUAL_MARKS = (r"\-",)
+SILENT_MARKS = ("{}", r"$\cdot$", "[", "]")
+IPA_VOWELS = ("a", "E", "I", "i", "o", "u", "U", FOREST_U, r"\ae", r"\s{r}", r"\s{l}")
+# Pronunciations the owner has confirmed with \-.
+MARKED_PRONUNCIATIONS: tuple[str, ...] = ()
+# tipa: " is the primary stress, "" the secondary. A word has one of each at
+# most; a compound, and the forms in its entry, may have more.
+PRIMARY_STRESS_PATTERN = re.compile(r'(?<!")"(?!")')
+COMPOUND_ENTRIES = ("eanean", "txankeltrrtrr")
+# A control word that swallows the spaces after it, as in jak\textcorner si.
+SWALLOWING_PATTERN = re.compile(r"\\[A-Za-z]+\s+")
+# Spelling to IPA, each spelling with the sound sequences it may stand for.
+SPELLING_SOUNDS: dict[str, tuple[tuple[str, ...], ...]] = {
+    "ng": (("N",),), "tx": (("t", "'"),), "px": (("p", "'"),), "kx": (("k", "'"),),
+    "ts": ((r"\t{ts}",),), "ll": ((r"\s{l}",),), "rr": ((r"\s{r}",),),
+    "ì": (("I",),), "e": (("E",),), "é": (("E",),), "ä": ((r"\ae",),), "'": (("P",),),
+    "r": (("R",),), "y": (("j",),), "u": (("u",), (FOREST_U,)),
+    "oe": (("o", "E"), ("w", "E")),  # oe, oeng: [wE]
+    " ": ((),),  # a space ends a word, and a long sound
+    **{letter: ((letter,),) for letter in "aiopktfshvzmnlw"},
+}
+REEF_SPELLING_SOUNDS = {
+    **SPELLING_SOUNDS,
+    "ù": (("U",),), "ä": ((r"\ae",), ("E",)), "px": (("p", "'"), ("b",)), "tx": (("t", "'"), ("d",)),
+    "kx": (("k", "'"), ("g",)), "tsy": ((r"\t{tS}",),), "sy": (("S",),),
+}
 
 OPTION_PATTERN = re.compile(r"\s*\[(?P<option>[^\]{}]*)\]")
 MACRO_PATTERN = re.compile(r"\\(?:(?P<name>[A-Za-z]+)|.)", re.DOTALL)
@@ -1313,11 +1355,238 @@ def check_forest_u(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
         )
 
 
+def ipa_sound(token: re.Match[str]) -> str:
+    """A token as written, without spaces and a closing {}: \\ae{} is \\ae."""
+    text = re.sub(r"\s+", "", token[0])
+    if token.lastgroup == "command" and text.endswith("{}"):
+        text = text[:-2]
+    return text
+
+
+def check_ipa_sounds(
+    macro: Macro, ipa: str, dialect: str, sounds: tuple[str, ...]
+) -> Iterator[tuple[Macro, str]]:
+    """Each sound and silent mark outside the dialect's inventory, once."""
+    allowed = set(sounds) | set(UNUSUAL_MARKS) | set(SILENT_MARKS)
+    if macro.name == "Pronunciation":
+        allowed.add("U")  # check_forest_u reports it
+    if macro.name == "Pronunciation" and macro.option == COLLOQUIAL:
+        allowed |= COLLOQUIAL_SOUNDS
+    reported: set[str] = set()
+    for token in IPA_TOKEN_PATTERN.finditer(ipa):
+        sound = ipa_sound(token)
+        if token.lastgroup == "boundary" or sound in allowed or sound in reported:
+            continue
+        reported.add(sound)
+        yield macro, (
+            f"\\{macro.name} {ipa.strip()!r} holds {sound!r}, not among the {dialect} "
+            "sounds (see the IPA notes in dictionary.sty)"
+        )
+
+
+def check_swallowed_space(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
+    """A control word followed by spaces and more IPA: TeX drops the spaces,
+    so jak\\textcorner si prints as one word. \\uU is a sound inside a
+    syllable, and its space only ends the command's name."""
+    tokens = list(IPA_TOKEN_PATTERN.finditer(ipa.rstrip()))
+    for token in tokens[:-1]:
+        if token.lastgroup == "command" and SWALLOWING_PATTERN.fullmatch(token[0]):
+            command = token[0].strip()
+            yield macro, (
+                f"\\{macro.name} {ipa.strip()!r}: TeX drops the space after {command}; "
+                f"write {command}{{}} before it"
+            )
+
+
+def check_stresses(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
+    """One primary and one secondary stress per word at most; a compound's
+    entry may have more primary ones."""
+    entry = enclosing_headword(macro)
+    compound = entry is not None and anchor_of(entry) in COMPOUND_ENTRIES
+    for word in ipa_words(ipa):
+        for count, kind in (
+            (0 if compound else len(PRIMARY_STRESS_PATTERN.findall(word)), "stresses"),
+            (word.count('""'), "secondary stresses"),
+        ):
+            if count > 1:
+                yield macro, (
+                    f"\\{macro.name} {ipa.strip()!r}: the word {word!r} has {count} {kind}; "
+                    "a word has one at most, a compound more (see the IPA notes in dictionary.sty)"
+                )
+
+
+def check_ipa_guards(
+    macro: Macro, ipa: str, dialect: str, sounds: tuple[str, ...]
+) -> Iterator[tuple[Macro, str]]:
+    """The sounds, spaces and stresses of one IPA spelling."""
+    yield from check_ipa_sounds(macro, ipa, dialect, sounds)
+    yield from check_swallowed_space(macro, ipa)
+    yield from check_stresses(macro, ipa)
+
+
+def ipa_words(ipa: str) -> Iterator[str]:
+    """The words of an IPA spelling, split where a space is set: a space
+    swallowed by a command does not split."""
+    start = None
+    for token in IPA_TOKEN_PATTERN.finditer(ipa + " "):
+        if token.lastgroup == "boundary" and token[0].isspace():
+            if start is not None:
+                yield ipa[start : token.start()]
+            start = None
+        elif start is None:
+            start = token.start()
+
+
+def is_vowel(sound: str) -> bool:
+    """A vowel or syllabic consonant, also under an accent: \\~{o}."""
+    accented = re.fullmatch(r"\\[^A-Za-z]\{(.+)\}", sound)
+    return sound in IPA_VOWELS or (accented is not None and accented.group(1) in IPA_VOWELS)
+
+
+def ipa_shape_notices(macro: Macro, ipa: str, affix: bool) -> Iterator[tuple[Macro, str, str]]:
+    """Stress, unusual marks and vowels of one IPA spelling. An affix needs
+    no stress and may have a syllable without a vowel; a fragment, starting
+    or ending in . or -, needs no stress."""
+    said = f"\\{macro.name} {ipa.strip()!r}"
+    for word in ipa_words(ipa):
+        fragment = word.startswith((".", "-")) or word.endswith((".", "-"))
+        if '"' not in word and not fragment and not affix and len(list(ipa_syllables(word))) > 1:
+            yield macro, "no stress", f"{said}: the word {word!r} has no stress"
+    marks = sorted(
+        {ipa_sound(token) for token in IPA_TOKEN_PATTERN.finditer(ipa)} & set(UNUSUAL_MARKS)
+    )
+    if marks and ipa.strip() not in MARKED_PRONUNCIATIONS:
+        yield macro, "unusual mark", f"{said} holds {', '.join(marks)}"
+    if affix:
+        return
+    for syllable, tokens in ipa_syllables(ipa):
+        sounds = [sound for token in tokens if (sound := ipa_sound(token)) != r"\-"]
+        if sounds and not any(is_vowel(sound) for sound in sounds):
+            yield macro, "no vowel", f"{said}: the syllable {syllable!r} has no vowel"
+
+
+def spelled_sounds(ipa: str) -> list[str]:
+    """The sounds of an IPA spelling, for comparing with the word's spelling."""
+    return [
+        sound
+        for token in IPA_TOKEN_PATTERN.finditer(ipa)
+        if token.lastgroup not in ("boundary", "silent")
+        and (sound := ipa_sound(token)) not in (r"\textcorner", r"\-")
+    ]
+
+
+def spelling_matches(
+    spelling: str, sounds: list[str], table: dict[str, tuple[tuple[str, ...], ...]]
+) -> bool:
+    """Whether the spelling, unit by unit, can stand for the sounds. A letter
+    written two or more times may stand for one long sound: saa, [sa:]."""
+    longest = max(len(unit) for unit in table)
+
+    @cache
+    def matches(letter: int, sound: int) -> bool:
+        if letter == len(spelling):
+            return sound == len(sounds)
+        rest = spelling[letter:]
+        run = len(rest) - len(rest.lstrip(rest[0]))
+        if run > 1:
+            for sequence in table.get(spelling[letter], ()):
+                long = sequence + (LENGTH,)
+                if tuple(sounds[sound : sound + len(long)]) == long and matches(
+                    letter + run, sound + len(long)
+                ):
+                    return True
+        for length in range(min(longest, len(rest)), 0, -1):
+            for sequence in table.get(rest[:length], ()):
+                if tuple(sounds[sound : sound + len(sequence)]) == sequence and matches(
+                    letter + length, sound + len(sequence)
+                ):
+                    return True
+        return False
+
+    return matches(0, 0)
+
+
+def spelling_as_ipa(spelling: str, table: dict[str, tuple[tuple[str, ...], ...]]) -> list[str]:
+    """The spelling as IPA, longest unit first, each unit's first reading."""
+    longest = max(len(unit) for unit in table)
+    sounds: list[str] = []
+    letter = 0
+    while letter < len(spelling):
+        for length in range(longest, 0, -1):
+            unit = spelling[letter : letter + length]
+            if unit in table:
+                sounds.extend(table[unit][0])
+                letter += length
+                break
+        else:
+            sounds.append(spelling[letter])
+            letter += 1
+    return sounds
+
+
+def spelling_notice(display: str, ipa: str, reef: bool) -> str | None:
+    """Where no spelling of a display can stand for its IPA, the first
+    difference between the closest spelling, as IPA, and the IPA."""
+    table = REEF_SPELLING_SOUNDS if reef else SPELLING_SOUNDS
+    sounds = spelled_sounds(ipa)
+    spellings = sorted(
+        "".join(letter for letter in form.replace("’", "'") if letter.isalpha() or letter in "' ")
+        for form in word_forms(display)
+    )
+    if not spellings or any(spelling_matches(spelling, sounds, table) for spelling in spellings):
+        return None
+
+    def difference(spelling: str) -> tuple[float, str, list[str]]:
+        spelled = spelling_as_ipa(spelling, table)
+        return -SequenceMatcher(None, spelled, sounds).ratio(), spelling, spelled
+
+    _, spelling, spelled = min(difference(spelling) for spelling in spellings)
+    for tag, first, last, start, end in SequenceMatcher(None, spelled, sounds).get_opcodes():
+        if tag != "equal":
+            return (
+                f"{spelling!r} spelled as IPA is {''.join(spelled)!r}, its IPA "
+                f"{ipa.strip()!r}: {''.join(spelled[first:last])!r} against "
+                f"{''.join(sounds[start:end])!r}"
+            )
+    return None
+
+
+def ipa_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+    """Notices on the IPA, each with its kind: stress, unusual marks, vowels,
+    and a spelling its IPA does not spell out. A headword, form or variant is
+    compared with its first \\Pronunciation, a \\DialectForm with its own IPA."""
+    affixes = affix_entries(macros)
+    for macro in macros:
+        if macro.name in ("Pronunciation", "DialectForm"):
+            entry = enclosing_headword(macro)
+            affix = (
+                entry is not None and enclosing_form(macro) is None and anchor_of(entry) in affixes
+            )
+            yield from ipa_shape_notices(macro, macro.arguments[-1].text, affix)
+
+        reef = False
+        if macro.name in ("Headword", FORM_MACRO):
+            display, ipa = macro.arguments[1].text, main_ipa(macro.arguments[-1].text)
+        elif macro.name in VARIANTS:
+            display, ipa = macro.arguments[0].text, main_ipa(macro.arguments[1].text)
+        elif macro.name == "DialectForm":
+            display, ipa = macro.arguments[1].text, macro.arguments[2].text
+            reef = True  # a \DialectForm is Reef's
+        else:
+            continue
+        if ipa is None or not ipa.strip():
+            continue
+        message = spelling_notice(display, ipa, reef)
+        if message is not None:
+            yield macro, "spelling", f"\\{macro.name} {message}"
+
+
 def check_dialect(macro: Macro) -> Iterator[tuple[Macro, str]]:
     tag = macro.arguments[0].text.strip()
-    if tag not in DIALECTS:
+    allowed = DIALECT_FORMS if macro.name == "DialectForm" else DIALECTS
+    if tag not in allowed:
         yield macro, (
-            f"\\{macro.name} tag {tag!r} must be one of {', '.join(DIALECTS)}"
+            f"\\{macro.name} tag {tag!r} must be one of {', '.join(allowed)}"
         )
 
 
@@ -1337,6 +1606,7 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield from check_option(macro)
             yield from check_ipa(macro, macro.arguments[0].text)
             yield from check_forest_u(macro, macro.arguments[0].text)
+            yield from check_ipa_guards(macro, macro.arguments[0].text, "Forest", FOREST_SOUNDS)
             follows = previous_end.get(macro.path)
             adjacent = follows is not None and not macro.source[follows : macro.start].strip()
             if macro.option == COLLOQUIAL and not adjacent:
@@ -1352,6 +1622,7 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             if not macro.arguments[1].text.strip():
                 yield macro, "\\DialectForm has an empty word"
             yield from check_ipa(macro, macro.arguments[2].text)
+            yield from check_ipa_guards(macro, macro.arguments[2].text, "Reef", REEF_SOUNDS)
         elif macro.name == "Dialect":
             yield from check_dialect(macro)
 
@@ -2009,11 +2280,15 @@ def main(arguments: list[str]) -> int:
         report_error(macro, message)
         errors += 1
 
-    notices = 0
-    for macro, message in relation_notices(macros):
+    notices: Counter[str] = Counter()
+    found_notices = chain(
+        ((macro, "one-way \\SeeAlso links", message) for macro, message in relation_notices(macros)),
+        ((macro, f"IPA {kind}", message) for macro, kind, message in ipa_notices(macros)),
+    )
+    for macro, kind, message in found_notices:
         if show_notices:
             print(f"{macro.path.as_posix()}:{macro.line}: notice: {message}")
-        notices += 1
+        notices[kind] += 1
 
     for macro, message in check_heads(macros):
         report_error(macro, message)
@@ -2074,7 +2349,8 @@ def main(arguments: list[str]) -> int:
     )
     if notices:
         hint = "" if show_notices else "; run with --notices to list them"
-        print(f"{notices} notice(s): one-way \\SeeAlso links{hint}.")
+        kinds = ", ".join(f"{count} {kind}" for kind, count in notices.items())
+        print(f"{notices.total()} notice(s): {kinds}{hint}.")
     if errors:
         print(f"Dictionary validation failed with {errors} error(s): {checked} checked.")
         return 1
