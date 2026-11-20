@@ -469,7 +469,7 @@ def headword_keys(macros: Iterable[Macro]) -> dict[str, CollationKey]:
     return {
         macro.arguments[0].text.strip(): collation_key(
             headword_word(macro.arguments[0].text, macro.arguments[1].text),
-            main_ipa(macro.arguments[2 if macro.name == "Headword" else 3].text),
+            main_ipa(macro.arguments[-1].text),
         )
         for macro in macros
         if macro.name in ("Headword", FORM_MACRO)
@@ -788,6 +788,7 @@ def relations(macros: list[Macro]) -> list[Relation]:
     affixes = affix_entries(macros)
     found: list[Relation] = []
     for macro in macros:
+        in_form_affixes = False
         if macro.name == "Derivative":
             kind = "Derivatives"
         elif macro.name == "Ref" and macro.parent is not None and macro.parent.name in LISTS:
@@ -799,12 +800,12 @@ def relations(macros: list[Macro]) -> list[Relation]:
             and macro.container is macro.parent.arguments[2]
             and macro.arguments[0].text.strip() not in affixes
         ):
-            kind = "Etymology"
+            kind, in_form_affixes = "Etymology", True
         else:
             continue
         entry = enclosing_headword(macro)
         target = entries.get(macro.arguments[0].text.strip())
-        if macro.parent.name == FORM_MACRO and entry is not None and target == entry.arguments[0].text.strip():
+        if in_form_affixes and entry is not None and target == entry.arguments[0].text.strip():
             continue  # check_forms reports a form naming its own headword
         if entry is not None and target is not None:
             found.append(Relation(kind, entry.arguments[0].text.strip(), target, macro))
