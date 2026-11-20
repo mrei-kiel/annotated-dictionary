@@ -825,6 +825,15 @@ class PartTests(unittest.TestCase):
         self.assertEqual(len(messages), 1)
         self.assertIn("topical", messages[0])
 
+    def test_a_capitalised_case_label_is_an_error_and_still_ordered(self) -> None:
+        messages = part_errors(
+            kxu(r"\Grammar{pn.} I. \Use[Topic]{x.} \Use[Genitive]{y.}")
+        )
+        self.assertEqual(len(messages), 3)
+        self.assertIn("'topical' instead", messages[0])
+        self.assertIn("'genitive' instead", messages[1])
+        self.assertIn("case order", messages[2])
+
     def test_use_beside_a_sense_is_an_error(self) -> None:
         messages = part_errors(
             kxu(r"\Grammar{n.} \Sense{harm.} \Sense{damage.} \Use[idiom]{x.}")

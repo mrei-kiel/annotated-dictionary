@@ -106,9 +106,18 @@ PART_PARENTS = {
     "Use": ("Headword", "Sense"),
     "SubUse": ("Use", "Form"),
 }
-# Labels of uses that set out a word's case forms, in case order, and labels
-# written instead of one of them.
-CASE_LABELS = ("subjective", "agentive", "genitive", "dative", "patientive", "topical")
+# The cases in case order, each with its variant label (the subjective has
+# none). Uses that set out a word's case forms are labelled with the case's
+# name; a label written instead of one, in any capitalisation, is corrected.
+CASES = (
+    ("subjective", None),
+    ("agentive", "agent."),
+    ("genitive", "gen."),
+    ("dative", "dat."),
+    ("patientive", "pat."),
+    ("topical", "top."),
+)
+CASE_LABELS = tuple(case for case, _ in CASES)
 CASE_LABEL_CORRECTIONS = {"topic": "topical"}
 # A word formed predictably from the headword with productive affixes, of
 # predictable meaning: \Form{anchor}{display}{affix references}{body}, in the
@@ -161,12 +170,12 @@ CATEGORIES = (
     "name", "male name", "female name", "family name", "clan name", "loan",
     "coll.", "vulg.", "slang", "proverbial", "nfp.", "ofp.",
 )
-# The labels of a \Variant and its \Redirect, in the order they are written.
-# The cases follow the case order: agentive, genitive, dative, patientive,
-# topical (the subjective has no label).
+# The labels of a \Variant and its \Redirect, in the order they are written,
+# the cases in case order.
 VARIANT_LABELS = (
     "coll.", "short", "abbr.", "dual", "trial", "pl.", "short pl.",
-    "agent.", "gen.", "dat.", "pat.", "top.", "perf", "imperf",
+    *(label for _, label in CASES if label is not None),
+    "perf", "imperf",
 )
 # A period written after a \Redirect, on its line.
 HAND_PERIOD_PATTERN = re.compile(r"[ \t]*\.")
@@ -1060,20 +1069,18 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
 
 def check_case_order(parts: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Sibling uses labelled with cases stand in case order, each case
-    label spelled as the glossary names the case (topical, not topic)."""
+    label spelled as the glossary names the case: lower case, topical not topic."""
     previous = -1
     for part in parts:
         if part.name not in LABELLED:
             continue
-        label = (part.option or "").strip()
-        if label in CASE_LABEL_CORRECTIONS:
-            yield part, (
-                f"\\{part.name} label {label!r} must use "
-                f"{CASE_LABEL_CORRECTIONS[label]!r} instead"
-            )
-            label = CASE_LABEL_CORRECTIONS[label]
+        written = (part.option or "").strip()
+        label = written.lower()
+        label = CASE_LABEL_CORRECTIONS.get(label, label)
         if label not in CASE_LABELS:
             continue
+        if written != label:
+            yield part, f"\\{part.name} label {written!r} must use {label!r} instead"
         if CASE_LABELS.index(label) < previous:
             yield part, (
                 f"\\{part.name} label {label!r} is out of order; the case order is "
