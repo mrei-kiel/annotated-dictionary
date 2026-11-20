@@ -106,6 +106,10 @@ PART_PARENTS = {
     "Use": ("Headword", "Sense"),
     "SubUse": ("Use", "Form"),
 }
+# Labels of uses that set out a word's case forms, in case order, and labels
+# written instead of one of them.
+CASE_LABELS = ("subjective", "agentive", "genitive", "dative", "patientive", "topical")
+CASE_LABEL_CORRECTIONS = {"topic": "topical"}
 # A word formed predictably from the headword with productive affixes, of
 # predictable meaning: \Form{anchor}{display}{affix references}{body}, in the
 # entry's body after its uses and before its lists. Its body is a small head:
@@ -1012,6 +1016,7 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"lone \\{name} without a label: give it a label, add a second "
                     "one or drop the part"
                 )
+        yield from check_case_order(parts)
 
         if scope.name not in ("Headword", FORM_MACRO):
             continue
@@ -1051,6 +1056,30 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield types[senses[0]][0], (
                 f"every \\Sense has \\Grammar{{{written[0]}}}; it belongs in the head"
             )
+
+
+def check_case_order(parts: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """Sibling uses labelled with cases stand in case order, each case
+    label spelled as the glossary names the case (topical, not topic)."""
+    previous = -1
+    for part in parts:
+        if part.name not in LABELLED:
+            continue
+        label = (part.option or "").strip()
+        if label in CASE_LABEL_CORRECTIONS:
+            yield part, (
+                f"\\{part.name} label {label!r} must use "
+                f"{CASE_LABEL_CORRECTIONS[label]!r} instead"
+            )
+            label = CASE_LABEL_CORRECTIONS[label]
+        if label not in CASE_LABELS:
+            continue
+        if CASE_LABELS.index(label) < previous:
+            yield part, (
+                f"\\{part.name} label {label!r} is out of order; the case order is "
+                f"{', '.join(CASE_LABELS)}"
+            )
+        previous = max(previous, CASE_LABELS.index(label))
 
 
 def check_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:

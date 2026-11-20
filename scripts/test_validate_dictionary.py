@@ -789,6 +789,42 @@ class PartTests(unittest.TestCase):
         )
         self.assertEqual(len(messages), 5)
 
+    def test_case_uses_in_case_order_pass(self) -> None:
+        self.assertEqual(
+            part_errors(
+                kxu(
+                    r"\Grammar{pn.} I. \Use[subjective]{x.} \Use[agentive]{x.}"
+                    r" \Use[genitive]{x.} \Use[dative]{x.} \Use[patientive]{x.}"
+                    r" \Use[topical]{x.}"
+                ),
+                kxu(r"\Grammar{pn.} I. \Use[genitive]{x.} \Use[idiom]{x.} \Use[dative]{x.}"),
+                kxu(
+                    r"\Grammar{pn.} I. \Use[genitive]{x.} \Use[dative]{x.}"
+                    r" \Form{a}{a}{\Ref{kxu}{kxu}}{\Pronunciation{a} \Grammar{pn.} we."
+                    r" \SubUse[subjective]{x.} \SubUse[topical]{x.}}"
+                ),
+            ),
+            [],
+        )
+
+    def test_case_uses_out_of_case_order_are_an_error(self) -> None:
+        messages = part_errors(
+            kxu(
+                r"\Grammar{pn.} I. \Use[subjective]{x.} \Use[patientive]{x.}"
+                r" \Use[genitive]{x.}"
+            ),
+            kxu(r"\Grammar{pn.} I. \Use[a]{x. \SubUse[dative]{y.} \SubUse[agentive]{z.}}"
+                r" \Use[b]{y.}"),
+            kxu(r"\Grammar{pn.} \Sense{I. \Use[topical]{x.} \Use[dative]{y.}} \Sense{me.}"),
+        )
+        self.assertEqual(len(messages), 3)
+        self.assertTrue(all("case order" in message for message in messages))
+
+    def test_topic_as_a_case_label_is_an_error(self) -> None:
+        messages = part_errors(kxu(r"\Grammar{pn.} I. \Use[dative]{x.} \Use[topic]{y.}"))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("topical", messages[0])
+
     def test_use_beside_a_sense_is_an_error(self) -> None:
         messages = part_errors(
             kxu(r"\Grammar{n.} \Sense{harm.} \Sense{damage.} \Use[idiom]{x.}")
