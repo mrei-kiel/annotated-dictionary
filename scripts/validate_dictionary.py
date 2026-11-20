@@ -158,9 +158,11 @@ CATEGORIES = (
     "coll.", "vulg.", "slang", "proverbial", "nfp.", "ofp.",
 )
 # The labels of a \Variant and its \Redirect, in the order they are written.
+# The cases follow the case order: agentive, genitive, dative, patientive,
+# topical (the subjective has no label).
 VARIANT_LABELS = (
     "coll.", "short", "abbr.", "dual", "trial", "pl.", "short pl.",
-    "gen.", "dat.", "agent.", "pat.", "top.", "perf", "imperf",
+    "agent.", "gen.", "dat.", "pat.", "top.", "perf", "imperf",
 )
 # A period written after a \Redirect, on its line.
 HAND_PERIOD_PATTERN = re.compile(r"[ \t]*\.")
