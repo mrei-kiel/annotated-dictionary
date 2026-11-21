@@ -481,7 +481,7 @@ class RelationTests(unittest.TestCase):
         self.assertEqual(errors, [])
 
     def test_form_listing_its_headword_is_an_error(self) -> None:
-        body = r"\Pronunciation{pam.\t{ts}jIp} \Grammar{n.} small. \SeeAlso{\Ref{pam}{pam}}"
+        body = r"""\Pronunciation{"pam.\t{ts}jIp} \Grammar{n.} small. \SeeAlso{\Ref{pam}{pam}}"""
         messages = form_errors(pam(form(body=body)))
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("own entry", messages[0])
@@ -573,8 +573,8 @@ class HeadTests(unittest.TestCase):
     def test_entry_with_pronunciations_and_dialect_forms_passes(self) -> None:
         self.assertEqual(
             head_errors(
-                r"\Headword{'avum}{\B{'avum}}{\Pronunciation{Pa.v\uU n} "
-                r"\Pronunciation[coll.]{v\uU n} \DialectForm{rn}{\cp{'a}vùn}{Pa.vUn} "
+                r"""\Headword{'avum}{\B{'avum}}{\Pronunciation{"Pa.v\uU n} """
+                r"""\Pronunciation[coll.]{v\uU n} \DialectForm{rn}{\cp{'a}vùn}{"Pa.vUn} """
                 r"\Grammar{vtr.} save.}",
                 r"\Headword{val}{\B{val}}{\Pronunciation{val} \Grammar{adv.}\Dialect{rn} hard.}",
                 r"\Headword{fn}{\B{fn}}{\Pronunciation{fn} \Grammar{n.}\Dialect{fn} x.}",
@@ -869,7 +869,7 @@ class IpaStressTests(unittest.TestCase):
                 self.assertEqual(ipa_errors(ipa_entry(ipa)), [])
 
     def test_colloquial_pronunciation_nasalises_only_o(self) -> None:
-        entry = ipa_entry("ka.ma", body=r'\Pronunciation[coll.]{"k\~{a}.ma} ')
+        entry = ipa_entry('"ka.ma', body=r'\Pronunciation[coll.]{"k\~{a}.ma} ')
         self.assertEqual(len(ipa_errors(entry)), 1)
 
 
@@ -902,17 +902,26 @@ class IpaNoticeTests(unittest.TestCase):
             with self.subTest(ipa=ipa):
                 self.assertEqual(shape_kinds(ipa_entry(ipa)), [])
 
-    def test_word_without_stress_is_a_notice(self) -> None:
-        self.assertEqual(shape_kinds(ipa_entry("ka.ma")), ["no stress"])
-        self.assertEqual(shape_kinds(ipa_entry(r"t\uU m.pa")), ["no stress"])
+    def test_word_without_stress_is_an_error(self) -> None:
+        for ipa in ("ka.ma", r"t\uU m.pa", r'"ka.ma ka.ma'):
+            with self.subTest(ipa=ipa):
+                entry = ipa_entry(ipa)
+                messages = ipa_errors(entry)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("no stress", messages[0])
+                self.assertEqual(shape_kinds(entry), [])
+        body = r"\DialectForm{rn}{kama}{ka.ma} "
+        self.assertEqual(len(ipa_errors(ipa_entry('"ka.ma', body=body))), 1)
 
     def test_fragment_needs_no_stress(self) -> None:
         for ipa in (".ka.ma", "ka.ma.", "-ka.ma", "ka.ma-"):
             with self.subTest(ipa=ipa):
                 self.assertEqual(shape_kinds(ipa_entry(ipa)), [])
+                self.assertEqual(ipa_errors(ipa_entry(ipa)), [])
 
     def test_affix_needs_no_stress_and_may_lack_a_vowel(self) -> None:
         self.assertEqual(shape_kinds(ipa_entry("al.m", grammar="inf.")), [])
+        self.assertEqual(ipa_errors(ipa_entry("al.m", grammar="inf.")), [])
 
     def test_length_mark_is_no_notice(self) -> None:
         self.assertEqual(shape_kinds(ipa_entry('"sa:')), [])
@@ -1797,7 +1806,7 @@ def pam(body: str = "", head: str = r"\Pronunciation{pam} \Grammar{n.} sound.") 
     return r"\Headword{pam}{\B{pam}}{" + head + " " + body + "}"
 
 
-def form(anchor: str = "pamtsyIp", body: str = r"\Pronunciation{pam.\t{ts}jIp} \Grammar{n.} small sound.",
+def form(anchor: str = "pamtsyIp", body: str = r"""\Pronunciation{"pam.\t{ts}jIp} \Grammar{n.} small sound.""",
          affixes: str = r"\Ref{-tsyIp}{\mbox{-tsyìp}}") -> str:
     return rf"\Form{{{anchor}}}{{{anchor}}}{{{affixes}}}{{{body}}}"
 
@@ -1805,7 +1814,7 @@ def form(anchor: str = "pamtsyIp", body: str = r"\Pronunciation{pam.\t{ts}jIp} \
 class FormTests(unittest.TestCase):
     def test_form_with_pronunciation_word_type_examples_and_sub_use_passes(self) -> None:
         body = (
-            r"\Pronunciation{pam.\t{ts}jIp} \Grammar{n.} \Category{fauna} small sound."
+            r"""\Pronunciation{"pam.\t{ts}jIp} \Grammar{n.} \Category{fauna} small sound."""
             r" \Example*{Pamtsyìp.}{A little sound.} \SubUse[proverb]{\Example*{x}{y}}"
             r" \SeeAlso{\Ref{-tsyIp}{\mbox{-tsyìp}}}"
         )
@@ -1818,7 +1827,7 @@ class FormTests(unittest.TestCase):
     def test_form_without_pronunciation_or_word_type_is_an_error(self) -> None:
         for body, missing in (
             (r"\Grammar{n.} small sound.", "\\Pronunciation"),
-            (r"\Pronunciation{pam.\t{ts}jIp} small sound.", "\\Grammar"),
+            (r"""\Pronunciation{"pam.\t{ts}jIp} small sound.""", "\\Grammar"),
         ):
             with self.subTest(missing=missing):
                 messages = form_errors(pam(form(body=body)))
@@ -1831,12 +1840,12 @@ class FormTests(unittest.TestCase):
         self.assertTrue(any("\\Form must stand in" in m for m in messages), messages)
 
     def test_etymology_or_derivatives_in_a_form_is_an_error(self) -> None:
-        body = r"\Pronunciation{pam.\t{ts}jIp} \Grammar{n.} small. \Etymology{\Ref{pam}{pam}}"
+        body = r"""\Pronunciation{"pam.\t{ts}jIp} \Grammar{n.} small. \Etymology{\Ref{pam}{pam}}"""
         messages = form_errors(pam(form(body=body)))
         self.assertTrue(any("belongs to the whole headword" in m for m in messages), messages)
 
     def test_use_in_a_form_is_an_error(self) -> None:
-        body = r"\Pronunciation{pam.\t{ts}jIp} \Grammar{n.} small. \Use[x]{y.} \Use[z]{w.}"
+        body = r"""\Pronunciation{"pam.\t{ts}jIp} \Grammar{n.} small. \Use[x]{y.} \Use[z]{w.}"""
         messages = form_errors(pam(form(body=body)))
         self.assertTrue(any("\\Use must stand in" in m for m in messages), messages)
 
@@ -1848,12 +1857,12 @@ class FormTests(unittest.TestCase):
                 self.assertIn("affix", messages[0])
 
     # ma + 'itan: a form built with a word, not an affix
-    ITAN = r"\Headword{'itan}{\B{'itan}}{\Pronunciation{Pi.tan} \Grammar{n.} son. %s}"
+    ITAN = r"""\Headword{'itan}{\B{'itan}}{\Pronunciation{"Pi.tan} \Grammar{n.} son. %s}"""
 
     def ma(self, affixes: str = r"\Ref{'itan}{'itan}") -> str:
         return (
             r"\Headword{ma}{\B{ma}}{\Pronunciation{ma} \Grammar{part.} vocative. "
-            + form("maitan", body=r"\Pronunciation{ma.i.tan} \Grammar{ph.} my son.", affixes=affixes)
+            + form("maitan", body=r"""\Pronunciation{ma."i.tan} \Grammar{ph.} my son.""", affixes=affixes)
             + "}"
         )
 
@@ -1919,13 +1928,13 @@ class FormTests(unittest.TestCase):
         self.assertTrue(any("'pamtsyIp'" in m and "headword" in m for m in messages), messages)
 
     def test_form_word_type_does_not_make_its_headword_an_affix(self) -> None:
-        body = r"\Pronunciation{pam.\t{ts}jIp} \Grammar{suf.} small."
+        body = r"""\Pronunciation{"pam.\t{ts}jIp} \Grammar{suf.} small."""
         source = TSYIP + pam(form(body=body))
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         self.assertNotIn("pam", affix_entries(macros))
 
     SENSES = (
-        r"\Pronunciation{pam.\t{ts}jIp}"
+        r"""\Pronunciation{"pam.\t{ts}jIp}"""
         r" \Sense{\Grammar{n.} small sound. \Example*{x}{y}}"
         r" \Sense{\Grammar{adv.} softly. \Use[idiom]{\Example*{x}{y}} \Use[proverb]{\Example*{x}{y}}}"
     )
@@ -1934,13 +1943,13 @@ class FormTests(unittest.TestCase):
         self.assertEqual(form_errors(pam(form(body=self.SENSES))), [])
 
     def test_form_sense_without_word_type_is_an_error(self) -> None:
-        body = r"\Pronunciation{pam.\t{ts}jIp} \Sense{\Grammar{n.} small.} \Sense{softly.}"
+        body = r"""\Pronunciation{"pam.\t{ts}jIp} \Sense{\Grammar{n.} small.} \Sense{softly.}"""
         messages = form_errors(pam(form(body=body)))
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("\\Sense has no \\Grammar", messages[0])
 
     def test_lone_sense_in_a_form_is_an_error(self) -> None:
-        body = r"\Pronunciation{pam.\t{ts}jIp} \Sense{\Grammar{n.} small.}"
+        body = r"""\Pronunciation{"pam.\t{ts}jIp} \Sense{\Grammar{n.} small.}"""
         messages = form_errors(pam(form(body=body)))
         self.assertTrue(any("lone \\Sense" in m for m in messages), messages)
 
@@ -1968,7 +1977,7 @@ class FormTests(unittest.TestCase):
 
     def test_variant_spelled_like_its_form_needs_no_redirect(self) -> None:
         body = (
-            r"\Pronunciation{pam.\t{ts}jIp} \Variant{pam\cp{tsyìp}}{\Pronunciation{pam.\t{ts}jIp}}"
+            r"""\Pronunciation{"pam.\t{ts}jIp} \Variant{pam\cp{tsyìp}}{\Pronunciation{"pam.\t{ts}jIp}}"""
             r" \Grammar{n.} small sound."
         )
         source = TSYIP + pam(rf"\Form{{pamtsyIp}}{{\cp{{pam}}tsyìp}}{{\Ref{{-tsyIp}}{{x}}}}{{{body}}}")
@@ -1977,7 +1986,7 @@ class FormTests(unittest.TestCase):
         self.assertEqual([message for _, message in check_variants(macros)], [])
 
     def test_infix_positions_in_a_form_count_its_own_pronunciation(self) -> None:
-        body = r"\Pronunciation{z$\cdot$Ej.k$\cdot$o} \Grammar{vtr.} \InfixPositions{1,2} heal."
+        body = r"""\Pronunciation{"z$\cdot$Ej.k$\cdot$o} \Grammar{vtr.} \InfixPositions{1,2} heal."""
         self.assertEqual(form_errors(pam(form(body=body))), [])
 
 
@@ -2015,7 +2024,7 @@ class FormRedirectTests(unittest.TestCase):
 
     def test_variant_in_a_form_redirects_to_the_form(self) -> None:
         body = (
-            r"\Pronunciation{pam.\t{ts}jIp} \Variant[short]{pamtsìp}{\Pronunciation{pam.tsIp}}"
+            r"""\Pronunciation{"pam.\t{ts}jIp} \Variant[short]{pamtsìp}{\Pronunciation{pam.tsIp}}"""
             r" \Grammar{n.} small sound."
         )
         through = r"\Ref{pam}{pam}\FormMark\Ref{pamtsyIp}{pamtsyìp}"

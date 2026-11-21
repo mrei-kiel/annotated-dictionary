@@ -1410,15 +1410,28 @@ def check_swallowed_space(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]
             )
 
 
-def check_stresses(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
-    """One primary and one secondary stress per word at most, save the
-    TWO_STRESS_WORDS; none in a pronunciation labelled stress unknown."""
-    if macro.option == STRESS_UNKNOWN and '"' in ipa:
+def check_stresses(macro: Macro, ipa: str, affix: bool) -> Iterator[tuple[Macro, str]]:
+    """A stress on each word of two syllables or more, but in an affix, a
+    fragment starting or ending in . or -, or a pronunciation labelled stress
+    unknown, which has none; one primary and one secondary stress per word at
+    most, save the TWO_STRESS_WORDS."""
+    unknown = macro.option == STRESS_UNKNOWN
+    if unknown and '"' in ipa:
         yield macro, (
             f"\\{macro.name}[{STRESS_UNKNOWN}] {ipa.strip()!r} has a stress; "
             "drop the stress or the label"
         )
     for word in ipa_words(ipa):
+        fragment = word.startswith((".", "-")) or word.endswith((".", "-"))
+        if (
+            '"' not in word
+            and not (fragment or affix or unknown)
+            and len(list(ipa_syllables(word))) > 1
+        ):
+            yield macro, (
+                f"\\{macro.name} {ipa.strip()!r}: the word {word!r} has no stress; "
+                f"stress it or, if no source gives it, label it [{STRESS_UNKNOWN}]"
+            )
         stresses = len(PRIMARY_STRESS_PATTERN.findall(word))
         for count, kind in (
             (0 if word in TWO_STRESS_WORDS else stresses, "stresses"),
@@ -1432,12 +1445,18 @@ def check_stresses(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
 
 
 def check_ipa_guards(
-    macro: Macro, ipa: str, dialect: str, sounds: tuple[str, ...]
+    macro: Macro, ipa: str, dialect: str, sounds: tuple[str, ...], affixes: set[str]
 ) -> Iterator[tuple[Macro, str]]:
     """The sounds, spaces and stresses of one IPA spelling."""
     yield from check_ipa_sounds(macro, ipa, dialect, sounds)
     yield from check_swallowed_space(macro, ipa)
-    yield from check_stresses(macro, ipa)
+    yield from check_stresses(macro, ipa, in_affix(macro, affixes))
+
+
+def in_affix(macro: Macro, affixes: set[str]) -> bool:
+    """Whether the macro belongs to an affix's entry, outside its forms."""
+    entry = enclosing_headword(macro)
+    return entry is not None and enclosing_form(macro) is None and anchor_of(entry) in affixes
 
 
 def ipa_words(ipa: str) -> Iterator[str]:
@@ -1460,19 +1479,9 @@ def is_vowel(sound: str) -> bool:
 
 
 def ipa_shape_notices(macro: Macro, ipa: str, affix: bool) -> Iterator[tuple[Macro, str, str]]:
-    """Stress, unusual marks and vowels of one IPA spelling. An affix needs
-    no stress and may have a syllable without a vowel; a fragment, starting
-    or ending in . or -, needs no stress."""
+    """Unusual marks and vowels of one IPA spelling. An affix may have a
+    syllable without a vowel."""
     said = f"\\{macro.name} {ipa.strip()!r}"
-    unknown = macro.option == STRESS_UNKNOWN
-    for word in ipa_words(ipa):
-        fragment = word.startswith((".", "-")) or word.endswith((".", "-"))
-        if (
-            '"' not in word
-            and not (fragment or affix or unknown)
-            and len(list(ipa_syllables(word))) > 1
-        ):
-            yield macro, "no stress", f"{said}: the word {word!r} has no stress"
     marks = sorted(
         {ipa_sound(token) for token in IPA_TOKEN_PATTERN.finditer(ipa)} & set(UNUSUAL_MARKS)
     )
@@ -1579,11 +1588,9 @@ def ipa_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
     affixes = affix_entries(macros)
     for macro in macros:
         if macro.name in ("Pronunciation", "DialectForm"):
-            entry = enclosing_headword(macro)
-            affix = (
-                entry is not None and enclosing_form(macro) is None and anchor_of(entry) in affixes
+            yield from ipa_shape_notices(
+                macro, macro.arguments[-1].text, in_affix(macro, affixes)
             )
-            yield from ipa_shape_notices(macro, macro.arguments[-1].text, affix)
 
         reef = False
         if macro.name in ("Headword", FORM_MACRO):
@@ -1616,6 +1623,7 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     pronounced: dict[Macro, Macro] = {}
     typed: dict[Macro, Macro] = {}
     previous_end: dict[Path, int] = {}
+    affixes = affix_entries(macros)
     for macro in macros:
         if macro.name == "Grammar":
             entry = enclosing_headword(macro)
@@ -1627,7 +1635,9 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield from check_option(macro)
             yield from check_ipa(macro, macro.arguments[0].text)
             yield from check_forest_u(macro, macro.arguments[0].text)
-            yield from check_ipa_guards(macro, macro.arguments[0].text, "Forest", FOREST_SOUNDS)
+            yield from check_ipa_guards(
+                macro, macro.arguments[0].text, "Forest", FOREST_SOUNDS, affixes
+            )
             follows = previous_end.get(macro.path)
             adjacent = follows is not None and not macro.source[follows : macro.start].strip()
             if macro.option == COLLOQUIAL and not adjacent:
@@ -1643,7 +1653,9 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             if not macro.arguments[1].text.strip():
                 yield macro, "\\DialectForm has an empty word"
             yield from check_ipa(macro, macro.arguments[2].text)
-            yield from check_ipa_guards(macro, macro.arguments[2].text, "Reef", REEF_SOUNDS)
+            yield from check_ipa_guards(
+                macro, macro.arguments[2].text, "Reef", REEF_SOUNDS, affixes
+            )
         elif macro.name == "Dialect":
             yield from check_dialect(macro)
 
