@@ -248,8 +248,9 @@ IPA_VOWELS = ("a", "E", "I", "i", "o", "u", "U", FOREST_U, r"\ae", r"\s{r}", r"\
 # Pronunciations the owner has confirmed with \-.
 MARKED_PRONUNCIATIONS: tuple[str, ...] = ()
 # tipa: " is the primary stress, "" the secondary. A word has one of each at
-# most.
+# most, save the words below, stressed on two syllables.
 PRIMARY_STRESS_PATTERN = re.compile(r'(?<!")"(?!")')
+TWO_STRESS_WORDS = ('"{}E.an."{}E.an',)
 # A control word that swallows the spaces after it, as in jak\textcorner si.
 SWALLOWING_PATTERN = re.compile(r"\\[A-Za-z]+\s+")
 # Spelling to IPA, each spelling with the sound sequences it may stand for.
@@ -1398,10 +1399,12 @@ def check_swallowed_space(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]
 
 
 def check_stresses(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
-    """One primary and one secondary stress per word at most."""
+    """One primary and one secondary stress per word at most, save the
+    TWO_STRESS_WORDS."""
     for word in ipa_words(ipa):
+        stresses = len(PRIMARY_STRESS_PATTERN.findall(word))
         for count, kind in (
-            (len(PRIMARY_STRESS_PATTERN.findall(word)), "stresses"),
+            (0 if word in TWO_STRESS_WORDS else stresses, "stresses"),
             (word.count('""'), "secondary stresses"),
         ):
             if count > 1:
