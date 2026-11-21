@@ -856,12 +856,17 @@ class IpaStressTests(unittest.TestCase):
     def test_no_entry_is_exempt(self) -> None:
         for display in ("eanean", "txankeltrrtrr"):
             with self.subTest(display=display):
-                entry = ipa_entry(r'''"t'an.kEl."t\s{r}.t\s{r}''', display=display)
+                entry = ipa_entry('"ka."ma', display=display)
                 self.assertEqual(len(ipa_errors(entry)), 1)
 
-    def test_eanean_has_two_stresses(self) -> None:
-        entry = ipa_entry('"{}E.an."{}E.an', display="eanean")
-        self.assertEqual(ipa_errors(entry), [])
+    def test_words_with_two_stresses(self) -> None:
+        for ipa in (
+            '"{}E.an."{}E.an',
+            r'''"t'an.kEl."t\s{r}.t\s{r}''',
+            r'''nI."t'an.kEl."t\s{r}.t\s{r}''',
+        ):
+            with self.subTest(ipa=ipa):
+                self.assertEqual(ipa_errors(ipa_entry(ipa)), [])
 
     def test_colloquial_pronunciation_nasalises_only_o(self) -> None:
         entry = ipa_entry("ka.ma", body=r'\Pronunciation[coll.]{"k\~{a}.ma} ')

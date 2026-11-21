@@ -248,9 +248,13 @@ IPA_VOWELS = ("a", "E", "I", "i", "o", "u", "U", FOREST_U, r"\ae", r"\s{r}", r"\
 # Pronunciations the owner has confirmed with \-.
 MARKED_PRONUNCIATIONS: tuple[str, ...] = ()
 # tipa: " is the primary stress, "" the secondary. A word has one of each at
-# most, save the words below, stressed on two syllables.
+# most, save the words below, with two primary stresses.
 PRIMARY_STRESS_PATTERN = re.compile(r'(?<!")"(?!")')
-TWO_STRESS_WORDS = ('"{}E.an."{}E.an',)
+TWO_STRESS_WORDS = (
+    '"{}E.an."{}E.an',
+    r'''"t'an.kEl."t\s{r}.t\s{r}''',
+    r'''nI."t'an.kEl."t\s{r}.t\s{r}''',
+)
 # A control word that swallows the spaces after it, as in jak\textcorner si.
 SWALLOWING_PATTERN = re.compile(r"\\[A-Za-z]+\s+")
 # Spelling to IPA, each spelling with the sound sequences it may stand for.
