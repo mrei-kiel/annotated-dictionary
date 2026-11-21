@@ -853,17 +853,11 @@ class IpaStressTests(unittest.TestCase):
                 self.assertEqual(len(messages), 1, messages)
                 self.assertIn(count, messages[0])
 
-    def test_a_compound_and_its_forms_may_have_more(self) -> None:
-        body = (
-            r"""\Form{nItxankeltrrtrr}{nìtxankeltrrtrr}{\Ref{nI-}{nì-}}"""
-            r"""{\Pronunciation{nI."t'an.kEl."t\s{r}.t\s{r}} \Grammar{adv.} x.} """
-        )
-        entry = ipa_entry(r'''"t'an.kEl."t\s{r}.t\s{r}''', display="txankeltrrtrr", body=body)
-        self.assertEqual(ipa_errors(entry), [])
-
-    def test_a_compound_has_one_secondary_stress_at_most(self) -> None:
-        entry = ipa_entry('""ka.""ma."ka', display="txankeltrrtrr")
-        self.assertEqual(len(ipa_errors(entry)), 1)
+    def test_no_entry_is_exempt(self) -> None:
+        for display in ("eanean", "txankeltrrtrr"):
+            with self.subTest(display=display):
+                entry = ipa_entry(r'''"t'an.kEl."t\s{r}.t\s{r}''', display=display)
+                self.assertEqual(len(ipa_errors(entry)), 1)
 
     def test_colloquial_pronunciation_nasalises_only_o(self) -> None:
         entry = ipa_entry("ka.ma", body=r'\Pronunciation[coll.]{"k\~{a}.ma} ')
