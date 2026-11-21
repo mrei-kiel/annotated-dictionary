@@ -1410,11 +1410,22 @@ def check_swallowed_space(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]
             )
 
 
-def check_stresses(macro: Macro, ipa: str, needs_stress: bool) -> Iterator[tuple[Macro, str]]:
+def primary_stresses(word: str) -> int:
+    return len(PRIMARY_STRESS_PATTERN.findall(word))
+
+
+def most_primary_stresses(ipa: str) -> int:
+    """The most primary stresses a word of the IPA has, at least one."""
+    return max((primary_stresses(word) for word in ipa_words(ipa)), default=1) or 1
+
+
+def check_stresses(
+    macro: Macro, ipa: str, needs_stress: bool, allowed: int = 1
+) -> Iterator[tuple[Macro, str]]:
     """A stress on each word of two syllables or more where needs_stress, but
     in a fragment starting or ending in . or -, or a pronunciation labelled
-    stress unknown, which has none; one primary and one secondary stress per
-    word at most, save the TWO_STRESS_WORDS."""
+    stress unknown, which has none; allowed primary stresses and one
+    secondary per word at most, save the TWO_STRESS_WORDS."""
     unknown = macro.option == STRESS_UNKNOWN
     if unknown and '"' in ipa:
         yield macro, (
@@ -1433,25 +1444,29 @@ def check_stresses(macro: Macro, ipa: str, needs_stress: bool) -> Iterator[tuple
                 f"\\{macro.name} {ipa.strip()!r}: the word {word!r} has no stress; "
                 f"stress it or, if no source gives it, label it [{STRESS_UNKNOWN}]"
             )
-        stresses = len(PRIMARY_STRESS_PATTERN.findall(word))
-        for count, kind in (
-            (0 if word in TWO_STRESS_WORDS else stresses, "stresses"),
-            (word.count('""'), "secondary stresses"),
+        for count, most, kind in (
+            (0 if word in TWO_STRESS_WORDS else primary_stresses(word), allowed, "stresses"),
+            (word.count('""'), 1, "secondary stresses"),
         ):
-            if count > 1:
+            if count > most:
                 yield macro, (
                     f"\\{macro.name} {ipa.strip()!r}: the word {word!r} has {count} {kind}; "
-                    "a word has one at most (see the IPA notes in dictionary.sty)"
+                    f"it may have {most} at most (see the IPA notes in dictionary.sty)"
                 )
 
 
 def check_ipa_guards(
-    macro: Macro, ipa: str, dialect: str, sounds: tuple[str, ...], needs_stress: bool
+    macro: Macro,
+    ipa: str,
+    dialect: str,
+    sounds: tuple[str, ...],
+    needs_stress: bool,
+    allowed_stresses: int = 1,
 ) -> Iterator[tuple[Macro, str]]:
     """The sounds, spaces and stresses of one IPA spelling."""
     yield from check_ipa_sounds(macro, ipa, dialect, sounds)
     yield from check_swallowed_space(macro, ipa)
-    yield from check_stresses(macro, ipa, needs_stress)
+    yield from check_stresses(macro, ipa, needs_stress, allowed_stresses)
 
 
 def in_affix(macro: Macro, affixes: set[str]) -> bool:
@@ -1658,11 +1673,13 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             if not macro.arguments[1].text.strip():
                 yield macro, "\\DialectForm has an empty word"
             yield from check_ipa(macro, macro.arguments[2].text)
-            # A Reef form needs a stress where the Forest pronunciation before it has one.
-            forest_stressed = '"' in main_forest_ipa.get(macro.path, "")
+            # A Reef form needs a stress where the Forest pronunciation before
+            # it has one, and may have as many as it has.
+            forest_ipa = main_forest_ipa.get(macro.path, "")
             yield from check_ipa_guards(
                 macro, macro.arguments[2].text, "Reef", REEF_SOUNDS,
-                forest_stressed and not in_affix(macro, affixes),
+                '"' in forest_ipa and not in_affix(macro, affixes),
+                most_primary_stresses(forest_ipa),
             )
         elif macro.name == "Dialect":
             yield from check_dialect(macro)
