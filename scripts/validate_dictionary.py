@@ -184,10 +184,13 @@ CATEGORIES = (
     "name", "male name", "female name", "family name", "clan name", "loan",
     "coll.", "vulg.", "slang", "proverbial", "nfp.", "ofp.",
 )
+# The number labels of a \Variant; only irregular number forms are given, so a
+# \Variant* (a regular form) prints under none of them.
+NUMBER_LABELS = ("dual", "trial", "pl.", "short pl.")
 # The labels of a \Variant and its \Redirect, in the order they are written,
 # the cases in case order.
 VARIANT_LABELS = (
-    "coll.", "short", "abbr.", "dual", "trial", "pl.", "short pl.",
+    "coll.", "short", "abbr.", *NUMBER_LABELS,
     *(label for _, label in CASES if label is not None),
     "perf", "imperf",
 )
@@ -1984,6 +1987,12 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield from check_label_list(macro, VARIANT_LABELS, macro.option)
         if not word.strip():
             yield macro, "\\Variant has an empty word"
+        printed_labels = inherited.get(macro, variant_labels(macro)).split(", ")
+        if macro.name == "Variant*" and any(label in NUMBER_LABELS for label in printed_labels):
+            yield macro, (
+                f"\\Variant* {word.strip()!r} is a regular number form; only irregular "
+                "number forms are given: drop it, or drop the * if it is irregular"
+            )
         if remainder(macro, macro.arguments[1], children[macro], VARIANT_BODY).strip():
             yield macro, "\\Variant body may hold only \\Pronunciation and \\DialectForm"
         if entry is None or not word.strip():

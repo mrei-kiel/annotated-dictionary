@@ -214,11 +214,12 @@
 % \DialectForm and is empty when the form is pronounced like the headword.
 % Without a label, or with coll., it prints "or" ("or coll.") before the word.
 % In the head, before the first \Grammar, any other label gathers with the
-% variants right after it into one bracket: (dual men, trial pxen, pl. ayen).
+% variants right after it into one bracket: (dual mestampe, trial pxestampe).
 % An unlabelled variant after a labelled one stays in the bracket as "or":
-% (dual mesutampe or mestampe, trial ...). A \Form's head works the same.
+% (dual mestampe or pemstan, trial ...). A \Form's head works the same.
 % Below the head a labelled variant prints its labels, word and body without
-% a bracket. \Variant* is a regular form: printed the same, with no redirect.
+% a bracket. \Variant* is a regular form: printed the same, with no redirect;
+% regular number forms (dual, trial, pl., short pl.) are not given at all.
 % \Redirect[labels]{anchor}{display}{target}
 % is a line of its own: the display in bold, the labels, " : ", the \Ref
 % targets with commas between them, and the period. Labels come from the
@@ -693,12 +694,14 @@
 %   {} after a command before a space: \textcorner{} si, but "sR\uU N
 % \DialectForm{rn}{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]); \Dialect{rn} after the
 %   word type of a word used only in that dialect; \DialectForm tag rn, \Dialect rn and fn
-% \Variant[dual]{men}{} for another form of the headword, in its entry: in the head,
+% \Variant[pl.]{ay\-'ll\-ngo}{} for another form of the headword, in its entry: in the head,
 %   after the pronunciation; body only \Pronunciation and \DialectForm, empty when
 %   pronounced like the headword; \Variant{\cp{tse}nge}{\Pronunciation{..}} prints or;
-%   \Variant*[pl.]{ay\-en}{} for a regular form, which gets no redirect
-% \Redirect[dual]{men}{men}{\Ref{'en}{'en}} for every irregular variant not spelled
-%   like a headword, and for homonyms, a line of its own in alphabetical place; no
+%   \Variant*[dat.]{oer}{} for a regular form, which gets no redirect; a regular
+%   number form is not given
+% \Redirect[pl.]{ay'llngo}{ay\-'ll\-ngo}{\Ref{'llngo}{'llngo}} for every irregular variant not spelled
+%   like a headword, and for homonyms (also a regular number form spelled like another
+%   word: \Redirect[short pl.]{fil2}{..}{\Ref{pil}{pil}}), a line of its own in alphabetical place; no
 %   IPA, no final period; labels coll., short, abbr., dual, trial, pl., short pl., agent., gen., dat., pat., top.,
 %   perf, imperf, the same on the variant and its redirect
 % \Form{pamtsyIp}{\cp{pam}tsyìp}{\Ref{-tsyIp}{\mbox{-tsyìp}}}{\Pronunciation{..} \Grammar{n.} gloss.}

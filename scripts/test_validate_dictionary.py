@@ -1673,17 +1673,37 @@ class VariantTests(unittest.TestCase):
         self.assertEqual(len(messages), 1)
         self.assertIn("'tsenge'", messages[0])
 
+    def test_regular_number_form_is_an_error(self) -> None:
+        for label in ("dual", "trial", "pl.", "short pl.", "short pl., agent."):
+            with self.subTest(label=label):
+                messages = variant_errors(
+                    entries=ENTRIES.replace(r"\Variant[dual]{men}", rf"\Variant*[{label}]{{men}}"),
+                    redirects=REDIRECTS.replace(r"\Redirect[dual]{men}{men}{\Ref{'en}{'en}}", ""),
+                )
+                self.assertEqual(len(messages), 1)
+                self.assertIn("'men'", messages[0])
+                self.assertIn("number form", messages[0])
+
+    def test_regular_variant_printed_under_a_number_label_is_an_error(self) -> None:
+        messages = variant_errors(
+            entries=ENTRIES.replace(r"\Variant[trial]{pxen}{}", r"\Variant*{pxen}{}"),
+            redirects=REDIRECTS.replace(r"\Redirect[trial]{pxen2}{pxen\textsuperscript{\on{2}}}{\Ref{'en}{'en}}", ""),
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn("'pxen'", messages[0])
+        self.assertIn("number form", messages[0])
+
     def test_regular_variant_needs_no_redirect(self) -> None:
         self.assertEqual(
             variant_errors(
-                entries=ENTRIES.replace(r"\Variant[dual]{men}", r"\Variant*[dual]{men}"),
+                entries=ENTRIES.replace(r"\Variant[dual]{men}", r"\Variant*[dat.]{men}"),
                 redirects=REDIRECTS.replace(r"\Redirect[dual]{men}{men}{\Ref{'en}{'en}}", ""),
             ),
             [],
         )
 
     def test_regular_variant_with_a_redirect_is_an_error(self) -> None:
-        messages = variant_errors(entries=ENTRIES.replace(r"\Variant[dual]{men}", r"\Variant*[dual]{men}"))
+        messages = variant_errors(entries=ENTRIES.replace(r"\Variant[dual]{men}", r"\Variant*[dat.]{men}"))
         self.assertEqual(len(messages), 1)
         self.assertIn("'men'", messages[0])
         self.assertIn("regular", messages[0])
@@ -1714,15 +1734,15 @@ class VariantTests(unittest.TestCase):
         self.assertIn("label", messages[0])
 
     OR_AFTER_LABEL = (
-        r"\Headword{tute}{\B{tute}}{\Pronunciation{t} \Variant*[dual]{mesute}{} "
-        r"\Variant{meste}{} \Variant*[trial]{pxesute}{} \Grammar{n.} person.}"
+        r"\Headword{tute}{\B{tute}}{\Pronunciation{t} \Variant*[dat.]{mesute}{} "
+        r"\Variant{meste}{} \Variant*[top.]{pxesute}{} \Grammar{n.} person.}"
     )
 
     def test_or_variant_takes_the_label_of_the_labelled_variant_before_it(self) -> None:
         self.assertEqual(
             variant_errors(
                 entries=self.OR_AFTER_LABEL,
-                redirects=r"\Redirect[dual]{meste}{meste}{\Ref{tute}{tute}}",
+                redirects=r"\Redirect[dat.]{meste}{meste}{\Ref{tute}{tute}}",
             ),
             [],
         )
@@ -1734,7 +1754,7 @@ class VariantTests(unittest.TestCase):
         )
         self.assertEqual(len(messages), 1)
         self.assertIn("'meste'", messages[0])
-        self.assertIn("'dual'", messages[0])
+        self.assertIn("'dat.'", messages[0])
 
     def test_or_variant_takes_no_label_across_other_text(self) -> None:
         self.assertEqual(
