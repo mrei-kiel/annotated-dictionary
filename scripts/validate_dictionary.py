@@ -1410,11 +1410,11 @@ def check_swallowed_space(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]
             )
 
 
-def check_stresses(macro: Macro, ipa: str, affix: bool) -> Iterator[tuple[Macro, str]]:
-    """A stress on each word of two syllables or more, but in an affix, a
-    fragment starting or ending in . or -, or a pronunciation labelled stress
-    unknown, which has none; one primary and one secondary stress per word at
-    most, save the TWO_STRESS_WORDS."""
+def check_stresses(macro: Macro, ipa: str, needs_stress: bool) -> Iterator[tuple[Macro, str]]:
+    """A stress on each word of two syllables or more where needs_stress, but
+    in a fragment starting or ending in . or -, or a pronunciation labelled
+    stress unknown, which has none; one primary and one secondary stress per
+    word at most, save the TWO_STRESS_WORDS."""
     unknown = macro.option == STRESS_UNKNOWN
     if unknown and '"' in ipa:
         yield macro, (
@@ -1425,7 +1425,8 @@ def check_stresses(macro: Macro, ipa: str, affix: bool) -> Iterator[tuple[Macro,
         fragment = word.startswith((".", "-")) or word.endswith((".", "-"))
         if (
             '"' not in word
-            and not (fragment or affix or unknown)
+            and needs_stress
+            and not (fragment or unknown)
             and len(list(ipa_syllables(word))) > 1
         ):
             yield macro, (
@@ -1445,12 +1446,12 @@ def check_stresses(macro: Macro, ipa: str, affix: bool) -> Iterator[tuple[Macro,
 
 
 def check_ipa_guards(
-    macro: Macro, ipa: str, dialect: str, sounds: tuple[str, ...], affixes: set[str]
+    macro: Macro, ipa: str, dialect: str, sounds: tuple[str, ...], needs_stress: bool
 ) -> Iterator[tuple[Macro, str]]:
     """The sounds, spaces and stresses of one IPA spelling."""
     yield from check_ipa_sounds(macro, ipa, dialect, sounds)
     yield from check_swallowed_space(macro, ipa)
-    yield from check_stresses(macro, ipa, in_affix(macro, affixes))
+    yield from check_stresses(macro, ipa, needs_stress)
 
 
 def in_affix(macro: Macro, affixes: set[str]) -> bool:
@@ -1624,6 +1625,7 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     typed: dict[Macro, Macro] = {}
     previous_end: dict[Path, int] = {}
     affixes = affix_entries(macros)
+    main_forest_ipa: dict[Path, str] = {}  # the last non-colloquial \Pronunciation's
     for macro in macros:
         if macro.name == "Grammar":
             entry = enclosing_headword(macro)
@@ -1635,9 +1637,12 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield from check_option(macro)
             yield from check_ipa(macro, macro.arguments[0].text)
             yield from check_forest_u(macro, macro.arguments[0].text)
+            forest_ipa = macro.arguments[0].text
             yield from check_ipa_guards(
-                macro, macro.arguments[0].text, "Forest", FOREST_SOUNDS, affixes
+                macro, forest_ipa, "Forest", FOREST_SOUNDS, not in_affix(macro, affixes)
             )
+            if macro.option != COLLOQUIAL:
+                main_forest_ipa[macro.path] = forest_ipa
             follows = previous_end.get(macro.path)
             adjacent = follows is not None and not macro.source[follows : macro.start].strip()
             if macro.option == COLLOQUIAL and not adjacent:
@@ -1653,8 +1658,11 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             if not macro.arguments[1].text.strip():
                 yield macro, "\\DialectForm has an empty word"
             yield from check_ipa(macro, macro.arguments[2].text)
+            # A Reef form needs a stress where the Forest pronunciation before it has one.
+            forest_stressed = '"' in main_forest_ipa.get(macro.path, "")
             yield from check_ipa_guards(
-                macro, macro.arguments[2].text, "Reef", REEF_SOUNDS, affixes
+                macro, macro.arguments[2].text, "Reef", REEF_SOUNDS,
+                forest_stressed and not in_affix(macro, affixes),
             )
         elif macro.name == "Dialect":
             yield from check_dialect(macro)

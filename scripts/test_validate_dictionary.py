@@ -913,6 +913,13 @@ class IpaNoticeTests(unittest.TestCase):
         body = r"\DialectForm{rn}{kama}{ka.ma} "
         self.assertEqual(len(ipa_errors(ipa_entry('"ka.ma', body=body))), 1)
 
+    def test_reef_form_needs_a_stress_only_when_the_forest_one_has_one(self) -> None:
+        entry = (
+            r"\Headword{x}{\B{x}}{\Pronunciation[stress unknown]{ka.ma} "
+            r"\DialectForm{rn}{kama}{ka.ma} \Grammar{n.} x.}"
+        )
+        self.assertEqual(ipa_errors(entry), [])
+
     def test_fragment_needs_no_stress(self) -> None:
         for ipa in (".ka.ma", "ka.ma.", "-ka.ma", "ka.ma-"):
             with self.subTest(ipa=ipa):
