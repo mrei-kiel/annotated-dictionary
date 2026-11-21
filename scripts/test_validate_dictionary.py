@@ -923,6 +923,20 @@ class IpaNoticeTests(unittest.TestCase):
     def test_syllable_without_vowel_is_a_notice(self) -> None:
         self.assertEqual(shape_kinds(ipa_entry('"ka.m')), ["no vowel"])
 
+    def test_hrh_has_no_vowel(self) -> None:
+        self.assertEqual(shape_kinds(ipa_entry("hRh")), [])
+
+    def test_stress_unknown_is_labelled(self) -> None:
+        entry = r"\Headword{x}{\B{x}}{\Pronunciation[stress unknown]{ka.ma} \Grammar{n.} x.}"
+        self.assertEqual(shape_kinds(entry), [])
+        self.assertEqual(ipa_errors(entry), [])
+
+    def test_stress_unknown_with_a_stress_is_an_error(self) -> None:
+        entry = r'\Headword{x}{\B{x}}{\Pronunciation[stress unknown]{"ka.ma} \Grammar{n.} x.}'
+        messages = ipa_errors(entry)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("stress unknown", messages[0])
+
     def test_syllabic_consonants_are_vowels(self) -> None:
         self.assertEqual(shape_kinds(ipa_entry(r'"t\s{r}.t\s{l}')), [])
 
@@ -966,6 +980,7 @@ class IpaSpellingTests(unittest.TestCase):
             ("srùng", "sRUN"),
             ("tsyìp", r"\t{tS}Ip"),
             ("säsrùng", 'sE."{}sRUN'),
+            (r"\cp{dùm}tsä'wll", r'"dUm.\t{ts}EP.w\s{l}'),
         ):
             with self.subTest(word=word):
                 body = rf"\DialectForm{{rn}}{{{word}}}{{{ipa}}} "

@@ -133,13 +133,15 @@ WHOLE_WORD = ("Derivatives", "Etymology")
 UNSORTED = "unsorted"
 FORM = "form"
 COLLOQUIAL = "coll."
+# A pronunciation whose stress no source gives.
+STRESS_UNKNOWN = "stress unknown"
 # Macros taking a [bracketed] option before their braced arguments, and the
-# one option each accepts.
+# options each accepts.
 OPTIONS = {
     "Derivatives": UNSORTED,
     "Ref": FORM,
     "Derivative": FORM,
-    "Pronunciation": COLLOQUIAL,
+    "Pronunciation": (COLLOQUIAL, STRESS_UNKNOWN),
     "DefineSource": None,  # the origin code, checked by check_sources
     "Redirect": None,  # variant labels, checked by check_variants
     "Variant": None,
@@ -247,6 +249,8 @@ SILENT_MARKS = ("{}", r"$\cdot$", "[", "]")
 IPA_VOWELS = ("a", "E", "I", "i", "o", "u", "U", FOREST_U, r"\ae", r"\s{r}", r"\s{l}")
 # Pronunciations the owner has confirmed with \-.
 MARKED_PRONUNCIATIONS: tuple[str, ...] = ()
+# Words the owner has confirmed without a vowel.
+VOWELLESS_WORDS = ("hRh",)
 # tipa: " is the primary stress, "" the secondary. A word has one of each at
 # most, save the words below, with two primary stresses.
 PRIMARY_STRESS_PATTERN = re.compile(r'(?<!")"(?!")')
@@ -271,6 +275,7 @@ REEF_SPELLING_SOUNDS = {
     **SPELLING_SOUNDS,
     "ù": (("U",),), "ä": ((r"\ae",), ("E",)), "px": (("p", "'"), ("b",)), "tx": (("t", "'"), ("d",)),
     "kx": (("k", "'"), ("g",)), "tsy": ((r"\t{tS}",),), "sy": (("S",),),
+    **{letter: ((letter,),) for letter in "bdg"},  # dùmtsä'wll
 }
 
 OPTION_PATTERN = re.compile(r"\s*\[(?P<option>[^\]{}]*)\]")
@@ -647,8 +652,11 @@ def headword_displays(macros: Iterable[Macro]) -> dict[str, str]:
 
 def check_option(macro: Macro) -> Iterator[tuple[Macro, str]]:
     allowed = OPTIONS[macro.name]
-    if macro.option is not None and macro.option != allowed:
-        yield macro, f"\\{macro.name} option {macro.option!r} must be [{allowed}]"
+    if isinstance(allowed, str):
+        allowed = (allowed,)
+    if macro.option is not None and macro.option not in allowed:
+        choices = " or ".join(f"[{option}]" for option in allowed)
+        yield macro, f"\\{macro.name} option {macro.option!r} must be {choices}"
 
 
 def check_agreement(
@@ -1404,7 +1412,12 @@ def check_swallowed_space(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]
 
 def check_stresses(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
     """One primary and one secondary stress per word at most, save the
-    TWO_STRESS_WORDS."""
+    TWO_STRESS_WORDS; none in a pronunciation labelled stress unknown."""
+    if macro.option == STRESS_UNKNOWN and '"' in ipa:
+        yield macro, (
+            f"\\{macro.name}[{STRESS_UNKNOWN}] {ipa.strip()!r} has a stress; "
+            "drop the stress or the label"
+        )
     for word in ipa_words(ipa):
         stresses = len(PRIMARY_STRESS_PATTERN.findall(word))
         for count, kind in (
@@ -1451,16 +1464,21 @@ def ipa_shape_notices(macro: Macro, ipa: str, affix: bool) -> Iterator[tuple[Mac
     no stress and may have a syllable without a vowel; a fragment, starting
     or ending in . or -, needs no stress."""
     said = f"\\{macro.name} {ipa.strip()!r}"
+    unknown = macro.option == STRESS_UNKNOWN
     for word in ipa_words(ipa):
         fragment = word.startswith((".", "-")) or word.endswith((".", "-"))
-        if '"' not in word and not fragment and not affix and len(list(ipa_syllables(word))) > 1:
+        if (
+            '"' not in word
+            and not (fragment or affix or unknown)
+            and len(list(ipa_syllables(word))) > 1
+        ):
             yield macro, "no stress", f"{said}: the word {word!r} has no stress"
     marks = sorted(
         {ipa_sound(token) for token in IPA_TOKEN_PATTERN.finditer(ipa)} & set(UNUSUAL_MARKS)
     )
     if marks and ipa.strip() not in MARKED_PRONUNCIATIONS:
         yield macro, "unusual mark", f"{said} holds {', '.join(marks)}"
-    if affix:
+    if affix or ipa.strip() in VOWELLESS_WORDS:
         return
     for syllable, tokens in ipa_syllables(ipa):
         sounds = [sound for token in tokens if (sound := ipa_sound(token)) != r"\-"]
