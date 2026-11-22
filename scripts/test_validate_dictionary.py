@@ -20,6 +20,7 @@ from validate_dictionary import (
     check_abbreviations,
     check_derivatives,
     check_heads,
+    check_soft_hyphens,
     check_anchors,
     check_homographs,
     derived_anchor,
@@ -40,6 +41,7 @@ from validate_dictionary import (
     relation_notices,
     walk,
 )
+from navi_hyphenation import hyphenate as hyphenated, rule_breaks
 
 
 HEADWORDS = r"""
@@ -181,7 +183,7 @@ class ReferenceTests(unittest.TestCase):
 
     def test_reference_without_a_display_passes(self) -> None:
         self.assertEqual(reference_errors(r"\Ref{tute}"), [])
-        self.assertEqual(reference_errors(r"\SeeAlso{\Ref{tute}, \Ref{tseng}{tseng}}"), [])
+        self.assertEqual(reference_errors(r"\SeeAlso{\Ref{tute}, \Ref{tseng}}"), [])
 
     def test_display_is_taken_only_straight_after_the_target(self) -> None:
         source = r"\Ref{tute} {x}"
@@ -210,7 +212,7 @@ class ReferenceTests(unittest.TestCase):
         self.assertIn("display", messages[0])
 
     def test_reference_to_an_alternative_form_passes(self) -> None:
-        self.assertEqual(reference_errors(r"\Ref{zau}{zau}"), [])
+        self.assertEqual(reference_errors(r"\Ref{zau}{zau,}"), [])
 
     def test_disagreement_without_form_is_an_error(self) -> None:
         messages = reference_errors(r"\Ref{tseng}{tse\-nge}")
@@ -222,10 +224,10 @@ class ReferenceTests(unittest.TestCase):
         self.assertEqual(reference_errors(r"\Ref[form]{tseng}{tse\-nge}"), [])
 
     def test_form_on_an_agreeing_pair_is_an_error(self) -> None:
-        self.assertEqual(len(reference_errors(r"\Ref[form]{tseng}{tseng}")), 1)
+        self.assertEqual(len(reference_errors(r"\Ref[form]{tseng}{tseng,}")), 1)
 
     def test_unknown_option_is_an_error(self) -> None:
-        messages = reference_errors(r"\Ref[sic]{tseng}{tseng}")
+        messages = reference_errors(r"\Ref[sic]{tseng}{tseng,}")
         self.assertEqual(len(messages), 1)
         self.assertIn("'sic'", messages[0])
 
@@ -2438,6 +2440,103 @@ class EntryOrderTests(unittest.TestCase):
             r"\Form{pam\cp{tsyìp}}{\Ref{kxu}{kxu}}{\Pronunciation{pam} \Grammar{n.} x.} ",
         ) + headword_entry("pe", "pE")
         self.assertEqual(entry_order_errors(source), [])
+
+
+class HyphenationRuleTests(unittest.TestCase):
+    def test_a_lone_consonant_starts_the_syllable(self) -> None:
+        self.assertEqual(hyphenated("txana"), "txa-na")
+        self.assertEqual(hyphenated("tsafnetxonìri"), "tsa-fne-txo-nì-ri")
+
+    def test_two_consonants_split_unless_they_make_an_onset(self) -> None:
+        self.assertEqual(hyphenated("lì'fya"), "lì'-fya")
+        self.assertEqual(hyphenated("tsamsiyu"), "tsam-si-yu")
+        self.assertEqual(hyphenated("teyngta"), "teyng-ta")
+        self.assertEqual(hyphenated("pastu"), "pa-stu")
+
+    def test_ejectives_ts_and_ng_are_one_consonant(self) -> None:
+        self.assertEqual(hyphenated("ikran"), "ik-ran")
+        self.assertEqual(hyphenated("pxasìkx"), "pxa-sìkx")
+        self.assertEqual(hyphenated("tsatseng"), "tsa-tseng")
+        self.assertEqual(hyphenated("ayngal"), "ay-ngal")
+
+    def test_a_diphthong_before_a_vowel_splits(self) -> None:
+        self.assertEqual(hyphenated("txawew"), "txa-wew")
+        self.assertEqual(hyphenated("ngeyä"), "nge-yä")
+        self.assertEqual(hyphenated("kxawm"), "kxawm")
+
+    def test_a_diphthong_before_ll_or_rr_gives_it_the_onset(self) -> None:
+        self.assertEqual(hyphenated("fkxakewll"), "fkxa-ke-wll")
+        self.assertEqual(hyphenated("atawrrpa"), "ata-wrr-pa")
+
+    def test_ll_and_rr_after_a_consonant_are_syllables(self) -> None:
+        self.assertEqual(hyphenated("'llngo"), "'ll-ngo")
+        self.assertEqual(hyphenated("takrra"), "ta-krra")
+        self.assertEqual(hyphenated("pamrelluke"), "pam-rel-lu-ke")
+
+    def test_vowels_meeting_break(self) -> None:
+        self.assertEqual(hyphenated("kaltxì"), "kal-txì")
+        self.assertEqual(hyphenated("fìtseng"), "fì-tseng")
+        self.assertEqual(hyphenated("lefpomtokx"), "le-fpom-tokx")
+        self.assertEqual(hyphenated("meoauniaea"), "me-o-a-u-ni-a-ea")
+        self.assertEqual(hyphenated("oeru"), "oe-ru")
+        self.assertEqual(hyphenated("Oena"), "Oe-na")
+        self.assertEqual(hyphenated("hoeta"), "ho-e-ta")
+
+    def test_a_break_leaves_two_letters_on_each_side(self) -> None:
+        self.assertEqual(rule_breaks("ohe"), ())
+        self.assertEqual(hyphenated("tìkan"), "tì-kan")
+        self.assertEqual(hyphenated("eyawra"), "eyaw-ra")
+        self.assertEqual(hyphenated("ätxäle"), "ätxä-le")
+        self.assertEqual(hyphenated("fì-tsyìp"), "fì-tsyìp")
+
+    def test_capitals_and_accented_letters(self) -> None:
+        self.assertEqual(hyphenated("'Ìnglìsì"), "'Ìng-lì-sì")
+        self.assertEqual(hyphenated("Eywa"), "Ey-wa")
+
+
+class SoftHyphenTests(unittest.TestCase):
+    def errors(self, source: str) -> list[str]:
+        return [message for _, message in check_soft_hyphens(Path("t.tex"), source)]
+
+    def test_soft_hyphen_in_navi_is_an_error(self) -> None:
+        for source in (
+            r"\Headword{\B{tu\-te}}{x}",
+            r"\Example{Oe new ki\-vä.}{I want to go.}{b-x}",
+            r"\Example*{Oe new ki\-vä.}{I want to go.}",
+            r"\Ref{tute}{tu\-te}",
+            r"\Derivatives{\Derivative{tute}{tu\-te}{person}}",
+            r"\Variant[pl.]{ay\-'ll\-ngo}{}",
+            r"\Redirect{ay\-'ll\-ngo}{\Ref{'llngo}}",
+            r"\Form{pam\cp{tsyìp}\-}{\Ref{kxu}}{x}",
+            r"""\DialectForm{rn}{\cp{'a}\-vùn}{"Pa.vUn}""",
+            r"the name \N{Ney\-ti\-ri} in a gloss",
+            r"a word \B{kif\-ey} in a gloss",
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(len(self.errors(source)), source.count("\\-"), source)
+
+    def test_soft_hyphen_in_english_and_ipa_is_left_alone(self) -> None:
+        self.assertEqual(self.errors(r"\Example{Oe.}{a dream\-walker}{b-x}"), [])
+        self.assertEqual(self.errors(r"\Sense{(tree)\-trunk.}"), [])
+        self.assertEqual(self.errors(r"""\Pronunciation{"tu.\-tE}"""), [])
+
+
+class EqualDisplayTests(unittest.TestCase):
+    def test_a_display_equal_to_its_targets_is_an_error(self) -> None:
+        messages = reference_errors(r"\Ref{tseng}{tseng}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("drop it", messages[0])
+        messages = reference_errors(r"\Derivatives{\Derivative{tseng}{tseng}{place}}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("leave it empty", messages[0])
+
+    def test_colour_in_the_target_does_not_set_a_display_apart(self) -> None:
+        # the target \B{\cp{tu}te} prints tute in a reference
+        self.assertEqual(len(reference_errors(r"\Ref{tute}{tute}")), 1)
+
+    def test_a_display_set_apart_from_its_targets_passes(self) -> None:
+        self.assertEqual(reference_errors(r"\Ref{tseng}{tseng,}"), [])
+        self.assertEqual(reference_errors(r"\Ref[form]{tseng}{tsenge}"), [])
 
 
 if __name__ == "__main__":

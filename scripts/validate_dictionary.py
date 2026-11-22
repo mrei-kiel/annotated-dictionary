@@ -22,7 +22,6 @@ from navi_collation import (
     main_ipa,
 )
 
-
 ANCHOR = "anchor"  # defines a hyperlink target
 TARGET = "target"  # links to a hyperlink target
 TEXT = "text"  # typeset text, walked for nested macros
@@ -704,6 +703,11 @@ def check_agreement(
     if not display or target not in words:
         return  # reported as an empty display or a missing target
     written, spelled = spelling(display), spelling(words[target])
+    if display == printed_display(words[target]).strip() and not in_head_display(macro):
+        yield macro, (
+            f"\\{macro.name} {target!r} display '{display}' is its target's; "
+            + ("drop it" if macro.name == "Ref" else "leave it empty")
+        )
     if written != spelled and written.casefold() == spelled.casefold():
         yield macro, (
             f"\\{macro.name} {target!r} display '{display}' differs from its target "
@@ -721,6 +725,16 @@ def check_agreement(
             f"\\{macro.name} {target!r} display '{display}' does not agree with "
             f"its headword {headword!r}; correct it or mark it [{FORM}]"
         )
+
+
+def in_head_display(macro: Macro) -> bool:
+    """Whether the macro stands in a headword's or form's display."""
+    child, parent = macro, macro.parent
+    while parent is not None:
+        if parent.name in DERIVED_ANCHOR and child.container is parent.arguments[1]:
+            return True
+        child, parent = parent, parent.parent
+    return False
 
 
 def check_references(
@@ -2420,6 +2434,73 @@ def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]
                 )
 
 
+# Na'vi text, which the build hyphenates (navi_hyphenation.py): each macro's
+# argument holding Na'vi, by its index in Macro.arguments, and \B{..} and
+# \N{..} anywhere.
+NAVI_ARGUMENTS = {
+    "Example": 0,
+    "Example*": 0,
+    "Ref": 1,
+    "HL": 1,
+    "Derivative": 1,
+    "Variant": 0,
+    "Variant*": 0,
+    "Redirect": 0,
+    "Headword": 1,
+    FORM_MACRO: 1,
+    "DialectForm": 1,
+}
+NAVI_TEXT_PATTERN = re.compile(r"\\[BN](?![A-Za-z])\s*(?=\{)")
+SOFT_HYPHEN = "\\-"
+
+
+def navi_spans(source: str, macros: Iterable[Macro]) -> list[tuple[int, int]]:
+    """Where Na'vi stands in the source: \\B, \\N and the Na'vi arguments."""
+    spans = []
+    for match in NAVI_TEXT_PATTERN.finditer(source):
+        parsed = braced_argument(source, match.end())
+        if parsed is not None:
+            spans.append((match.end(), parsed[1]))
+    for macro in macros:
+        index = NAVI_ARGUMENTS.get(macro.name)
+        if index is not None and index < len(macro.arguments):
+            argument = macro.arguments[index]
+            spans.append((argument.start, argument.end))
+    return spans
+
+
+def check_soft_hyphens(path: Path, source: str) -> Iterator[tuple[Location, str]]:
+    """No \\- in Na'vi: the build hyphenates it (IPA keeps its own check)."""
+    macros = list(walk(source, path, 0, len(source)))
+    spans = navi_spans(source, macros)
+    for match in re.finditer(re.escape(SOFT_HYPHEN), source):
+        if any(start <= match.start() < end for start, end in spans):
+            yield Location(path, source.count("\n", 0, match.start()) + 1), (
+                "\\- in Na'vi: the build hyphenates Na'vi by its syllables; drop it"
+            )
+
+
+def printed_display(display: str) -> str:
+    """A head's display as a reference prints it: \\B and \\cp dropped."""
+    out = []
+    position = 0
+    while position < len(display):
+        match = re.compile(r"\\(?:B|cp)(?![A-Za-z])\s*").match(display, position)
+        if match is not None:
+            parsed = braced_argument(display, match.end())
+            if parsed is not None:
+                out.append(printed_display(parsed[0]))
+                position = parsed[1]
+                continue
+        if display[position] == "\\" and position + 1 < len(display):
+            out.append(display[position:position + 2])
+            position += 2
+            continue
+        out.append(display[position])
+        position += 1
+    return "".join(out)
+
+
 def abbreviation_key(label: str) -> str:
     """The first column of a label's row in the Abbreviations chapter."""
     return ABBREVIATION_KEYS.get(label, f"\\emph{{{label}}}")
@@ -2561,6 +2642,13 @@ def main(arguments: list[str]) -> int:
     for location, message in check_examples(macros):
         report_error(location, message)
         errors += 1
+
+    for path in source_files:
+        source = strip_comments(path.read_text(encoding="utf-8"))
+        relative = path.relative_to(repository)
+        for location, message in check_soft_hyphens(relative, source):
+            report_error(location, message)
+            errors += 1
 
     abbreviations = repository / ABBREVIATIONS_FILE
     table = strip_comments(abbreviations.read_text(encoding="utf-8"))

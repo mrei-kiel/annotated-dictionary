@@ -38,9 +38,545 @@
   \end{multicols}%
 }
 
+% Na'vi hyphenation. Na'vi text is hyphenated by the build: \Dictionary@navi
+% reads its argument token by token, finds each word's spelling (through
+% \cp, \B and braces, which do not end a word), syllabifies it and sets \-
+% at each break, so a word breaks only where a syllable starts. A break
+% leaves at least 2 letters on each side, within a word or a piece of one
+% between hyphens (oe-ru, ta-krra, ä-o-i: none).
+% The rules (\__dictionary_navi_rules:): a nucleus is a vowel (a ä e i ì o u
+% ù é), a diphthong (aw ay ew ey, not before a vowel, ll or rr: txa-wew,
+% fkxa-ke-wll), or ll and rr after a consonant or at the start (trr,
+% 'll-ngo); between two nuclei the break goes before the longest onset Na'vi
+% allows, a syllable taking its onset before the one before takes a coda:
+% one consonant, or f, s or ts before k kx l m n ng p px t tx r w y
+% (lì'-fya, tsa-fne-txo-nì-ri); two vowels meeting break between them
+% (ho-e-ta). kx px tx ts ng are one consonant. There are no exceptions:
+% every word breaks by these rules. The text is set in a
+% language without patterns, so English hyphenation never breaks Na'vi.
+% Na'vi is read in \B, \N (Na'vi in English text, not bold), example
+% renderings and the displays of heads, forms, variants, redirects, dialect
+% forms and references. scripts/navi_hyphenation.py breaks words the same
+% way, for the validator.
+\newlanguage\Dictionary@navilanguage
+\ExplSyntaxOn
+\quark_new:N \q__dictionary_navi_stop
+\quark_new:N \q__dictionary_navi_close
+% Whether the walk emits the text (second pass) or only reads spellings.
+\bool_new:N \l__dictionary_navi_emit_bool
+\tl_new:N \l__dictionary_navi_out_tl
+\tl_new:N \g__dictionary_navi_spelling_tl % the current word, one character a letter
+\int_new:N \g__dictionary_navi_letter_int % letters of the current word so far
+\int_new:N \g__dictionary_navi_consumed_int % a break already set before a group
+\seq_new:N \g__dictionary_navi_words_seq % each word's breaks, from reading to emitting
+\tl_new:N \g__dictionary_navi_breaks_tl % the current word's breaks: ,2,5,
+\str_new:N \l__dictionary_navi_key_str
+% Commands that leave a word whole (their argument read as part of it), and
+% commands whose braced arguments are not Na'vi text.
+\tl_const:Nn \c__dictionary_navi_transparent_tl { \cp \B \emph \textbf \cb }
+\tl_const:Nn \c__dictionary_navi_opaque_tl
+  {
+    \I \Ref \HL \HT \on \ding \mbox \texttt \textsuperscript \color
+    \textcolor \hspace \label \href \LINK \Source \textipa
+  }
+% #1 set with its Na'vi words hyphenated. Text without commands or braces,
+% the most, goes word by word, each word
+% hyphenated once and kept by its spelling as written; other text is read
+% twice, for the spellings and then to set the breaks.
+\str_new:N \l__dictionary_navi_text_str
+\cs_new_protected:Npn \Dictionary@navi #1
+  {
+    \__dictionary_navi_hyphenate:n {#1}
+    \group_begin:
+      \language \Dictionary@navilanguage
+      \cs_set_eq:NN \Dictionary@navi \use:n
+      \l__dictionary_navi_out_tl
+    \group_end:
+  }
+% The same for a text argument of a structural macro: the slashes of
+% \Dictionary@text set after hyphenation.
+\cs_new_protected:Npn \Dictionary@navitext #1
+  {
+    \__dictionary_navi_hyphenate:n {#1}
+    \group_begin:
+      \language \Dictionary@navilanguage
+      \cs_set_eq:NN \Dictionary@navi \use:n
+      \exp_args:NV \Dictionary@text \l__dictionary_navi_out_tl
+    \group_end:
+  }
+% #1 hyphenated, into \l__dictionary_navi_out_tl.
+\cs_new_protected:Npn \__dictionary_navi_hyphenate:n #1
+  {
+    \cs_if_exist:cTF { g__dictionary_navi_t_ \tl_to_str:n {#1} _tl }
+      {
+        \tl_set_eq:Nc \l__dictionary_navi_out_tl
+          { g__dictionary_navi_t_ \tl_to_str:n {#1} _tl }
+      }
+      {
+        \str_set:Nn \l__dictionary_navi_text_str {#1}
+        \exp_args:NNo \str_if_in:NnTF \l__dictionary_navi_text_str { \c_backslash_str }
+          { \__dictionary_navi_text:n {#1} }
+          {
+            \exp_args:NNo \str_if_in:NnTF \l__dictionary_navi_text_str { \c_left_brace_str }
+              { \__dictionary_navi_text:n {#1} }
+              {
+                \tl_clear:N \l__dictionary_navi_out_tl
+                \bool_set_false:N \l__dictionary_navi_later_word_bool
+                \__dictionary_navi_words:w #1 ~ \q__dictionary_navi_stop { } ~
+              }
+          }
+      }
+  }
+% Text with commands or braces, hyphenated and kept for the next time: a
+% reference prints its target's display again and again.
+\cs_new_protected:Npn \__dictionary_navi_text:n #1
+  {
+    \__dictionary_navi_tokens:n {#1}
+    \tl_gclear_new:c { g__dictionary_navi_t_ \tl_to_str:n {#1} _tl }
+    \tl_gset_eq:cN { g__dictionary_navi_t_ \tl_to_str:n {#1} _tl }
+      \l__dictionary_navi_out_tl
+  }
+\cs_new_protected:Npn \__dictionary_navi_tokens:n #1
+  {
+    \seq_gclear:N \g__dictionary_navi_words_seq
+    \bool_set_false:N \l__dictionary_navi_emit_bool
+    \__dictionary_navi_walk:n {#1}
+    \bool_set_true:N \l__dictionary_navi_emit_bool
+    \tl_build_begin:N \l__dictionary_navi_out_tl
+    \__dictionary_navi_walk:n {#1}
+    \tl_build_end:N \l__dictionary_navi_out_tl
+  }
+% One word #1, up to a space, and the rest; a space between each two.
+\bool_new:N \l__dictionary_navi_later_word_bool
+\cs_new_protected:Npn \__dictionary_navi_words:w #1 ~
+  {
+    \str_if_eq:nnF {#1} { \q__dictionary_navi_stop { } }
+      {
+        \bool_if:NTF \l__dictionary_navi_later_word_bool
+          { \tl_put_right:Nn \l__dictionary_navi_out_tl { ~ } }
+          { \bool_set_true:N \l__dictionary_navi_later_word_bool }
+        \cs_if_exist:cF { g__dictionary_navi_w_ \tl_to_str:n {#1} _tl }
+          {
+            \group_begin:
+              \__dictionary_navi_tokens:n {#1}
+              \tl_gset_eq:cN { g__dictionary_navi_w_ \tl_to_str:n {#1} _tl }
+                \l__dictionary_navi_out_tl
+            \group_end:
+          }
+        \tl_put_right:Nv \l__dictionary_navi_out_tl
+          { g__dictionary_navi_w_ \tl_to_str:n {#1} _tl }
+        \__dictionary_navi_words:w
+      }
+  }
+\cs_new_protected:Npn \__dictionary_navi_walk:n #1
+  {
+    \int_gzero:N \g__dictionary_navi_letter_int
+    \int_gset:Nn \g__dictionary_navi_consumed_int { -1 }
+    \tl_gclear:N \g__dictionary_navi_spelling_tl
+    \__dictionary_navi_loop: #1 \q__dictionary_navi_stop
+  }
+\cs_new_protected:Npn \__dictionary_navi_loop:
+  { \peek_after:Nw \__dictionary_navi_dispatch: }
+\cs_new_protected:Npn \__dictionary_navi_dispatch:
+  {
+    \token_if_eq_catcode:NNTF \l_peek_token \c_space_token
+      { \__dictionary_navi_space:w }
+      {
+        \token_if_eq_catcode:NNTF \l_peek_token \c_group_begin_token
+          { \__dictionary_navi_group:n }
+          {
+            \token_if_eq_meaning:NNTF \l_peek_token \q__dictionary_navi_stop
+              { \__dictionary_navi_stop:w }
+              {
+                \token_if_eq_meaning:NNTF \l_peek_token \q__dictionary_navi_close
+                  { \__dictionary_navi_close:w }
+                  { \__dictionary_navi_token:N }
+              }
+          }
+      }
+  }
+\cs_new_protected:Npn \__dictionary_navi_emit:n #1
+  {
+    \bool_if:NT \l__dictionary_navi_emit_bool
+      { \tl_build_put_right:Nn \l__dictionary_navi_out_tl {#1} }
+  }
+\use:n { \cs_new_protected:Npn \__dictionary_navi_space:w } ~
+  {
+    \__dictionary_navi_boundary:
+    \__dictionary_navi_emit:n { ~ }
+    \__dictionary_navi_loop:
+  }
+\cs_new_protected:Npn \__dictionary_navi_stop:w \q__dictionary_navi_stop
+  { \__dictionary_navi_boundary: }
+% A group continues the word around it; its text is emitted in braces.
+\cs_new_protected:Npn \__dictionary_navi_group:n #1
+  {
+    \bool_if:NT \l__dictionary_navi_emit_bool
+      {
+        \__dictionary_navi_prebreak:
+        \group_begin:
+        \tl_build_begin:N \l__dictionary_navi_out_tl
+      }
+    \__dictionary_navi_loop: #1 \q__dictionary_navi_close
+  }
+\cs_new_protected:Npn \__dictionary_navi_close:w \q__dictionary_navi_close
+  {
+    \bool_if:NT \l__dictionary_navi_emit_bool
+      {
+        \tl_build_end:N \l__dictionary_navi_out_tl
+        \exp_args:NNV \group_end:
+        \__dictionary_navi_put_group:n \l__dictionary_navi_out_tl
+      }
+    \__dictionary_navi_loop:
+  }
+\cs_new_protected:Npn \__dictionary_navi_put_group:n #1
+  { \tl_build_put_right:Nn \l__dictionary_navi_out_tl { {#1} } }
+% A break due before the first letter of a group, or of a command's
+% argument, is set before the command, so its hyphen keeps the word's colour.
+\cs_new_protected:Npn \__dictionary_navi_prebreak:
+  {
+    \bool_lazy_and:nnT
+      { \int_compare_p:nNn { \g__dictionary_navi_letter_int } > { 0 } }
+      {
+        \int_compare_p:nNn
+          { \g__dictionary_navi_consumed_int } < { \g__dictionary_navi_letter_int }
+      }
+      {
+        \__dictionary_navi_if_break:T
+          {
+            \tl_build_put_right:Nn \l__dictionary_navi_out_tl { \- }
+            \int_gset_eq:NN \g__dictionary_navi_consumed_int \g__dictionary_navi_letter_int
+          }
+      }
+  }
+\prg_new_conditional:Npnn \__dictionary_navi_if_break: { T }
+  {
+    \exp_args:NNe \tl_if_in:NnTF \g__dictionary_navi_breaks_tl
+      { , \int_use:N \g__dictionary_navi_letter_int , }
+      { \prg_return_true: } { \prg_return_false: }
+  }
+\cs_new_protected:Npn \__dictionary_navi_token:N #1
+  {
+    \token_if_cs:NTF #1
+      { \__dictionary_navi_cs:N #1 }
+      {
+        \token_if_active:NTF #1
+          { \__dictionary_navi_active:N #1 }
+          { \__dictionary_navi_char:N #1 }
+      }
+  }
+\cs_new_protected:Npn \__dictionary_navi_cs:N #1
+  {
+    \tl_if_in:NnTF \c__dictionary_navi_transparent_tl {#1}
+      {
+        \bool_if:NT \l__dictionary_navi_emit_bool { \__dictionary_navi_prebreak: }
+        \__dictionary_navi_emit:n {#1}
+        \__dictionary_navi_loop:
+      }
+      {
+        \__dictionary_navi_boundary:
+        \__dictionary_navi_emit:n {#1}
+        \tl_if_in:NnTF \c__dictionary_navi_opaque_tl {#1}
+          { \__dictionary_navi_opaque: }
+          { \__dictionary_navi_loop: }
+      }
+  }
+% The braced arguments after an opaque command, emitted as they stand.
+\cs_new_protected:Npn \__dictionary_navi_opaque:
+  {
+    \peek_catcode:NTF \c_group_begin_token
+      { \__dictionary_navi_opaque:n }
+      { \__dictionary_navi_loop: }
+  }
+\cs_new_protected:Npn \__dictionary_navi_opaque:n #1
+  {
+    \__dictionary_navi_emit:n { {#1} }
+    \__dictionary_navi_opaque:
+  }
+% Anything that is not a letter ends the word.
+\cs_new_protected:Npn \__dictionary_navi_other:n #1
+  {
+    \__dictionary_navi_boundary:
+    \__dictionary_navi_emit:n {#1}
+    \__dictionary_navi_loop:
+  }
+% A UTF-8 character: its lead byte, active, and the bytes after it. Of the
+% letters beyond ASCII, ä ì é ù stand in the spelling as 1 2 3 4.
+\cs_new_protected:Npn \__dictionary_navi_active:N #1
+  {
+    \int_compare:nNnTF { `#1 } < { "C0 }
+      { \__dictionary_navi_other:n {#1} }
+      {
+        \int_compare:nNnTF { `#1 } < { "E0 }
+          { \__dictionary_navi_utf_ii:NN #1 }
+          {
+            \int_compare:nNnTF { `#1 } < { "F0 }
+              { \__dictionary_navi_utf_iii:NNN #1 }
+              { \__dictionary_navi_utf_iv:NNNN #1 }
+          }
+      }
+  }
+\cs_new_protected:Npn \__dictionary_navi_utf_ii:NN #1#2
+  {
+    \int_case:nnF { ( `#1 - "C0 ) * 64 + `#2 - "80 }
+      {
+        { "E4 } { \__dictionary_navi_letter:nn {#1#2} { 1 } }
+        { "C4 } { \__dictionary_navi_letter:nn {#1#2} { 1 } }
+        { "EC } { \__dictionary_navi_letter:nn {#1#2} { 2 } }
+        { "CC } { \__dictionary_navi_letter:nn {#1#2} { 2 } }
+        { "E9 } { \__dictionary_navi_letter:nn {#1#2} { 3 } }
+        { "C9 } { \__dictionary_navi_letter:nn {#1#2} { 3 } }
+        { "F9 } { \__dictionary_navi_letter:nn {#1#2} { 4 } }
+        { "D9 } { \__dictionary_navi_letter:nn {#1#2} { 4 } }
+      }
+      { \__dictionary_navi_other:n {#1#2} }
+  }
+\cs_new_protected:Npn \__dictionary_navi_utf_iii:NNN #1#2#3
+  { \__dictionary_navi_other:n {#1#2#3} }
+\cs_new_protected:Npn \__dictionary_navi_utf_iv:NNNN #1#2#3#4
+  { \__dictionary_navi_other:n {#1#2#3#4} }
+% An ASCII character: a letter, the glottal stop ' (but '' is a closing
+% quote), or anything else.
+\cs_new_protected:Npn \__dictionary_navi_char:N #1
+  {
+    \int_compare:nNnTF { `#1 } = { 39 }
+      {
+        \peek_charcode_remove:NTF '
+          { \__dictionary_navi_other:n { '' } }
+          { \__dictionary_navi_letter:nn {#1} { ' } }
+      }
+      {
+        \bool_lazy_or:nnTF
+          {
+            \bool_lazy_and_p:nn
+              { \int_compare_p:nNn { `#1 } > { 96 } }
+              { \int_compare_p:nNn { `#1 } < { 123 } }
+          }
+          {
+            \bool_lazy_and_p:nn
+              { \int_compare_p:nNn { `#1 } > { 64 } }
+              { \int_compare_p:nNn { `#1 } < { 91 } }
+          }
+          { \__dictionary_navi_letter:nn {#1} {#1} }
+          { \__dictionary_navi_other:n {#1} }
+      }
+  }
+% A letter: tokens #1, the character #2 it adds to the spelling.
+\cs_new_protected:Npn \__dictionary_navi_letter:nn #1#2
+  {
+    \bool_if:NTF \l__dictionary_navi_emit_bool
+      {
+        \int_compare:nNnTF { \g__dictionary_navi_letter_int } = { 0 }
+          {
+            \seq_gpop_left:NN \g__dictionary_navi_words_seq \l__dictionary_navi_breaks_tl
+            \tl_gset_eq:NN \g__dictionary_navi_breaks_tl \l__dictionary_navi_breaks_tl
+          }
+          {
+            \int_compare:nNnF
+              { \g__dictionary_navi_consumed_int } = { \g__dictionary_navi_letter_int }
+              {
+                \__dictionary_navi_if_break:T
+                  { \tl_build_put_right:Nn \l__dictionary_navi_out_tl { \- } }
+              }
+          }
+        \tl_build_put_right:Nn \l__dictionary_navi_out_tl {#1}
+      }
+      { \tl_gput_right:Nn \g__dictionary_navi_spelling_tl {#2} }
+    \int_gincr:N \g__dictionary_navi_letter_int
+    \__dictionary_navi_loop:
+  }
+% The end of a word: on reading, its breaks found and queued.
+\cs_new_protected:Npn \__dictionary_navi_boundary:
+  {
+    \int_compare:nNnT { \g__dictionary_navi_letter_int } > { 0 }
+      {
+        \bool_if:NF \l__dictionary_navi_emit_bool
+          {
+            \str_set:Nx \l__dictionary_navi_key_str
+              { \str_lowercase:f { \g__dictionary_navi_spelling_tl } }
+            \tl_if_exist:cF { g__dictionary_navi_b_ \l__dictionary_navi_key_str _tl }
+              { \__dictionary_navi_breaks: }
+            \seq_gput_right:Nv \g__dictionary_navi_words_seq
+              { g__dictionary_navi_b_ \l__dictionary_navi_key_str _tl }
+          }
+        \int_gzero:N \g__dictionary_navi_letter_int
+        \int_gset:Nn \g__dictionary_navi_consumed_int { -1 }
+        \tl_gclear:N \g__dictionary_navi_spelling_tl
+      }
+  }
+% The breaks of the word \l__dictionary_navi_key_str, kept for the next time.
+\tl_new:N \l__dictionary_navi_breaks_tl
+\cs_new_protected:Npn \__dictionary_navi_breaks:
+  {
+    \__dictionary_navi_rules:
+    \tl_new:c { g__dictionary_navi_b_ \l__dictionary_navi_key_str _tl }
+    \tl_gset_eq:cN { g__dictionary_navi_b_ \l__dictionary_navi_key_str _tl }
+      \l__dictionary_navi_breaks_tl
+  }
+% The rules, on \l__dictionary_navi_key_str, into \l__dictionary_navi_breaks_tl:
+% the word read into nuclei and consonants (\l__dictionary_navi_parts_seq,
+% items {V or C}{position}{grapheme}), then a break between each two nuclei.
+\seq_new:N \l__dictionary_navi_parts_seq
+\int_new:N \l__dictionary_navi_length_int
+\int_new:N \l__dictionary_navi_index_int
+\bool_new:N \l__dictionary_navi_after_vowel_bool
+\tl_new:N \l__dictionary_navi_pair_tl
+\cs_new_protected:Npn \__dictionary_navi_rules:
+  {
+    \tl_set:Nn \l__dictionary_navi_breaks_tl { , }
+    \int_set:Nn \l__dictionary_navi_length_int
+      { \str_count:N \l__dictionary_navi_key_str }
+    % a word of fewer than 4 letters has no break leaving 2 on each side
+    \int_compare:nNnF { \l__dictionary_navi_length_int } < { 4 }
+      {
+        \seq_clear:N \l__dictionary_navi_parts_seq
+        \int_set:Nn \l__dictionary_navi_index_int { 1 }
+        \bool_set_false:N \l__dictionary_navi_after_vowel_bool
+        \int_do_while:nNnn
+          { \l__dictionary_navi_index_int } < { \l__dictionary_navi_length_int + 1 }
+          { \__dictionary_navi_part: }
+        \__dictionary_navi_split:
+      }
+  }
+% The character #1 places after the index.
+\cs_new:Npn \__dictionary_navi_at:n #1
+  { \str_item:Nn \l__dictionary_navi_key_str { \l__dictionary_navi_index_int + #1 } }
+\cs_new:Npn \__dictionary_navi_if_vowel:nTF #1
+  { \str_case:nnTF {#1} { {a} { } {e} { } {i} { } {o} { } {u} { } {1} { } {2} { } {3} { } {4} { } } }
+\cs_generate_variant:Nn \__dictionary_navi_if_vowel:nTF { e }
+% The part at the index: ll or rr as a nucleus where no vowel goes before,
+% a vowel or diphthong, or a consonant.
+\cs_new_protected:Npn \__dictionary_navi_part:
+  {
+    \tl_set:Nx \l__dictionary_navi_pair_tl
+      { \__dictionary_navi_at:n { 0 } \__dictionary_navi_at:n { 1 } }
+    \bool_if:NTF \l__dictionary_navi_after_vowel_bool
+      { \__dictionary_navi_part_letter: }
+      {
+        \str_case:VnTF \l__dictionary_navi_pair_tl { {ll} { } {rr} { } }
+          { \__dictionary_navi_part:nn { V } { 2 } }
+          { \__dictionary_navi_part_letter: }
+      }
+  }
+\cs_new_protected:Npn \__dictionary_navi_part_letter:
+  {
+    \__dictionary_navi_if_vowel:eTF { \__dictionary_navi_at:n { 0 } }
+      {
+        \str_case:VnTF \l__dictionary_navi_pair_tl { {aw} { } {ay} { } {ew} { } {ey} { } }
+          {
+            % the w or y goes to a following nucleus as its onset
+            \__dictionary_navi_if_vowel:eTF { \__dictionary_navi_at:n { 2 } }
+              { \__dictionary_navi_part:nn { V } { 1 } }
+              {
+                \str_case:enTF
+                  { \__dictionary_navi_at:n { 2 } \__dictionary_navi_at:n { 3 } }
+                  { {ll} { } {rr} { } }
+                  { \__dictionary_navi_part:nn { V } { 1 } }
+                  { \__dictionary_navi_part:nn { V } { 2 } }
+              }
+          }
+          { \__dictionary_navi_part:nn { V } { 1 } }
+      }
+      {
+        \str_case:VnTF \l__dictionary_navi_pair_tl
+          { {kx} { } {px} { } {tx} { } {ts} { } {ng} { } }
+          { \__dictionary_navi_part:nn { C } { 2 } }
+          { \__dictionary_navi_part:nn { C } { 1 } }
+      }
+  }
+% Records a part of kind #1 and length #2 at the index, and moves past it.
+\cs_new_protected:Npn \__dictionary_navi_part:nn #1#2
+  {
+    \seq_put_right:Nx \l__dictionary_navi_parts_seq
+      {
+        {#1} { \int_eval:n { \l__dictionary_navi_index_int - 1 } }
+        {
+          \str_range:Nnn \l__dictionary_navi_key_str
+            { \l__dictionary_navi_index_int }
+            { \l__dictionary_navi_index_int + #2 - 1 }
+        }
+      }
+    \str_if_eq:nnTF {#1} { V }
+      { \bool_set_true:N \l__dictionary_navi_after_vowel_bool }
+      { \bool_set_false:N \l__dictionary_navi_after_vowel_bool }
+    \int_add:Nn \l__dictionary_navi_index_int {#2}
+  }
+% Between each two nuclei, the break before the longest onset Na'vi allows:
+% the consonants between them in \l__dictionary_navi_cluster_seq, their
+% positions in \l__dictionary_navi_positions_seq.
+\seq_new:N \l__dictionary_navi_cluster_seq
+\seq_new:N \l__dictionary_navi_positions_seq
+\bool_new:N \l__dictionary_navi_seen_bool
+\cs_new_protected:Npn \__dictionary_navi_split:
+  {
+    \bool_set_false:N \l__dictionary_navi_seen_bool
+    \seq_clear:N \l__dictionary_navi_cluster_seq
+    \seq_clear:N \l__dictionary_navi_positions_seq
+    \seq_map_inline:Nn \l__dictionary_navi_parts_seq
+      { \__dictionary_navi_split:nnn ##1 }
+  }
+\cs_new_protected:Npn \__dictionary_navi_split:nnn #1#2#3
+  {
+    \str_if_eq:nnTF {#1} { C }
+      {
+        \seq_put_right:Nn \l__dictionary_navi_cluster_seq {#3}
+        \seq_put_right:Nn \l__dictionary_navi_positions_seq {#2}
+      }
+      {
+        \bool_if:NT \l__dictionary_navi_seen_bool
+          { \__dictionary_navi_break:nn {#2} {#3} }
+        \bool_set_true:N \l__dictionary_navi_seen_bool
+        \seq_clear:N \l__dictionary_navi_cluster_seq
+        \seq_clear:N \l__dictionary_navi_positions_seq
+      }
+  }
+% The break before the nucleus #2 at position #1: between two vowels; before
+% a lone consonant; before the last two consonants where they
+% make an onset, else before the last.
+\cs_new_protected:Npn \__dictionary_navi_break:nn #1#2
+  {
+    \int_case:nnF { \seq_count:N \l__dictionary_navi_cluster_seq }
+      {
+        { 0 } { \__dictionary_navi_put:n {#1} }
+        { 1 } { \__dictionary_navi_break_at:n { 1 } }
+      }
+      {
+        \str_case:enTF { \seq_item:Nn \l__dictionary_navi_cluster_seq { -2 } }
+          { {f} { } {s} { } {ts} { } }
+          {
+            \str_case:enTF { \seq_item:Nn \l__dictionary_navi_cluster_seq { -1 } }
+              {
+                {k} { } {kx} { } {l} { } {m} { } {n} { } {ng} { } {p} { }
+                {px} { } {t} { } {tx} { } {r} { } {w} { } {y} { }
+              }
+              { \__dictionary_navi_break_at:n { -2 } }
+              { \__dictionary_navi_break_at:n { -1 } }
+          }
+          { \__dictionary_navi_break_at:n { -1 } }
+      }
+  }
+% The break before the consonant #1 of the cluster.
+\cs_new_protected:Npn \__dictionary_navi_break_at:n #1
+  {
+    \__dictionary_navi_put:e
+      { \seq_item:Nn \l__dictionary_navi_positions_seq {#1} }
+  }
+% The break before position #1, kept if it leaves at least 2 letters on
+% each side (o-e-ru is oe-ru, ta-krr-a is ta-krra).
+\cs_new_protected:Npn \__dictionary_navi_put:n #1
+  {
+    \bool_lazy_and:nnT
+      { \int_compare_p:nNn {#1} > { 1 } }
+      { \int_compare_p:nNn { \l__dictionary_navi_length_int - #1 } > { 1 } }
+      { \tl_put_right:Nn \l__dictionary_navi_breaks_tl { #1 , } }
+  }
+\cs_generate_variant:Nn \__dictionary_navi_put:n { e }
+\ExplSyntaxOff
+\newcommand{\N}[1]{{\Dictionary@navi{#1}}}
+
 % Dictionary entry commands
 \newcommand{\hi}{\hangindent=0.3cm}
-\newcommand{\B}[1]{\textbf{#1}}
+\newcommand{\B}[1]{\textbf{\Dictionary@navi{#1}}}
 \newcommand{\I}[1]{\textipa{#1}}
 \newcommand{\on}[1]{\oldstylenums{#1}}
 \newcommand{\LINK}[2]{{\color{blue}\href{#1}{\textsc{#2}}}}
@@ -121,7 +657,7 @@
 }
 
 % Homograph numbers, generated. Headwords and redirects whose displays read
-% alike (commands, \- among them, and braces dropped, ASCII letters
+% alike (commands and braces dropped, ASCII letters
 % lowercased; affix marks and ‹› kept) are numbered 1, 2, ... in
 % the order they stand; a word read like no other gets no number. Each word
 % writes its group, its number and its display to the .aux, so the numbers
@@ -351,8 +887,8 @@
           }
       }
   }
-% The display of the target #1, without its colour and bold: the anchor
-% itself until the .aux has it.
+% The display of the target #1, without its colour and bold, hyphenated:
+% the anchor itself until the .aux has it.
 \cs_new_protected:Npn \__dictionary_target_display:n #1
   {
     \tl_if_exist:cTF { g__dictionary_display_ \tl_to_str:n {#1} _tl }
@@ -360,20 +896,21 @@
         \group_begin:
           \cs_set_eq:NN \cp \use:n
           \cs_set_eq:NN \B \use:n
-          \exp_args:Nv \Dictionary@text { g__dictionary_display_ \tl_to_str:n {#1} _tl }
+          \exp_args:Nv \Dictionary@navitext
+            { g__dictionary_display_ \tl_to_str:n {#1} _tl }
         \group_end:
       }
       { \tl_to_str:n {#1} }
   }
 % A reference: anchor #1 and display #2. An empty display prints the
 % target's, with its homograph number. A written one that reads like the
-% target (tu\-te for tute1) takes the number too; one that reads otherwise,
+% target (in other markup) takes the number too; one that reads otherwise,
 % a form or an inflected mention, is printed as it stands.
 \cs_new_protected:Npn \Dictionary@reference #1#2
   {
     \HL {#1}
       {
-        \B
+        \textbf
           {
             \tl_if_blank:nTF {#2}
               {
@@ -381,7 +918,7 @@
                 \__dictionary_target_number:n {#1}
               }
               {
-                \Dictionary@text {#2}
+                \Dictionary@navitext {#2}
                 \tl_if_exist:cT { g__dictionary_key_ \tl_to_str:n {#1} _tl }
                   {
                     \__dictionary_homograph_key:n {#2}
@@ -532,7 +1069,7 @@
 % A word's form in Reef (rn), the only dialect form so far: tag, word and its IPA, set as
 % (RN: word [IPA]). \Dialect{rn} labels a word used only in that dialect.
 \newcommand{\DialectForm}[3]{%
-  (\textsc{#1}: \B{\Dictionary@text{#2}} \I{[#3]})%
+  (\textsc{#1}: \textbf{\Dictionary@navitext{#2}} \I{[#3]})%
 }
 \newcommand{\Dialect}[1]{,\space\textsc{#1}}
 
@@ -602,7 +1139,7 @@
   }
 \cs_new:Npn \Dictionary@variantword #1#2
   {
-    \B{\Dictionary@text{#1}}
+    \textbf{\Dictionary@navitext{#1}}
     \tl_if_blank:nF {#2} { \space\ignorespaces#2\Dictionary@variantend }
   }
 \ExplSyntaxOff
@@ -627,7 +1164,7 @@
   \hi
   \stepcounter{DictionaryRedirect}%
   \expandafter\Dictionary@word\expandafter{\expandafter=\the\value{DictionaryRedirect}}{#2}%
-  \B{\Dictionary@text{#2}\Dictionary@homographnumber}%
+  \textbf{\Dictionary@navitext{#2}\Dictionary@homographnumber}%
   \if\relax\detokenize{#1}\relax\else\space\Dictionary@labels{#1}\fi
   ~:~%
   \begingroup
@@ -713,7 +1250,7 @@
 }
 % A label's reference, anchor and display, set upright in the italic label.
 \newcommand{\Dictionary@labelreference}[2]{\textup{\Dictionary@reference{#1}{#2}}}
-\newcommand{\Dictionary@labelbold}[1]{\textup{\textbf{#1}}}
+\newcommand{\Dictionary@labelbold}[1]{\textup{\textbf{\Dictionary@navi{#1}}}}
 \ExplSyntaxOn
 \int_new:N \g__dictionary_senses_int
 \int_new:N \g__dictionary_uses_int
@@ -864,7 +1401,7 @@
     \unskip \\
     \Dictionary@formsymbol \kern 0.33em
     \Dictionary@target {#1} {#2}
-    \HT {#1} { \B { \Dictionary@text {#2} } }
+    \HT {#1} { \textbf { \Dictionary@navitext {#2} } }
     \space
     \tl_gset:Nn \g__dictionary_form_affixes_tl {#3}
     \global\Dictionary@afterlabelfalse
@@ -984,7 +1521,7 @@
         \bool_if:NT \l__dictionary_later_rendering_bool
           { \c_space_tl \emph { or } \c_space_tl }
         \bool_set_true:N \l__dictionary_later_rendering_bool
-        \B { \Dictionary@text {##1} }
+        \textbf { \Dictionary@navitext {##1} }
       }
     \Dictionary@sentenceend {#1}
     \ifDictionary@sentenceend \else , \fi
@@ -1023,20 +1560,23 @@
 
 % Entry authoring reference:
 % \I{[]}, \cp{}, \B{}, \emph{}, $\cdot$, \HT{}{}; \LINK{url}{text} only outside entries
-% \Example{Oe new ki\-vä. | Oel new fu\-ta ki\-vä.}{I want to go.}{ln-frommerian-email}
+% Na'vi is hyphenated by the build (\Dictionary@navi): no \- in Na'vi, every word
+%   breaking by the syllable rules alone (ho-e-ta, swi-za-wit); Na'vi in
+%   English text, a name in a gloss or translation, is written \N{Neytiri}, or \B{..}
+%   in bold; English keeps English hyphenation, and \- where it needs one
+% \Example{Oe new kivä. | Oel new futa kivä.}{I want to go.}{ln-frommerian-email}
 %   for an example citing a source key from 05_sources.tex; | between renderings,
 %   {|} for a verse break; \Example*{..}{..} when deliberately unsourced;
 %   \Source{key} for a source of the word or a note; \Literally{..} for [lit. ..]
-% \Headword{\B{t\cp{ì}n}}{..} has the anchor tìn, the spelling of its display: soft
-%   hyphens, commands and braces dropped, letters as written (ì, ä, capitals: Eywa),
+% \Headword{\B{t\cp{ì}n}}{..} has the anchor tìn, the spelling of its display:
+%   commands and braces dropped, letters as written (ì, ä, capitals: Eywa),
 %   affix marks as printed (-tsyìp, nì-, pe+, <eyk> for ‹eyk›, beside eyk); a second
 %   head spelled alike writes its own, \Headword[kelutral2]{\B{kelutral}}{..}, and
 %   only then: the word there first keeps the bare anchor for good
-% \Ref{tìn} links to an entry and prints the target's display; \Ref{anchor}{dis\-play}
-%   only where the display differs (a soft hyphen the target lacks, a mention);
-%   \Ref[form]{tseng}{tse\-nge} when the display is a form of the headword; homograph
-%   numbers are generated, never typed: tute prints tute¹, and \Ref{tute2} tute²,
-%   as does a written display that reads like the target (\Ref{tute2}{tu\-te}); a form
+% \Ref{tìn} links to an entry and prints the target's display; \Ref{anchor}{display}
+%   only where the display differs from the target's (a mention), never one equal to
+%   it; \Ref[form]{tseng}{tsenge} when the display is a form of the headword; homograph
+%   numbers are generated, never typed: tute prints tute¹, and \Ref{tute2} tute²; a form
 %   or inflected mention prints as it stands; an anchor's digit is only an ID;
 %   \HL{}{} only outside entries
 % \ding{96}  botany, flora
@@ -1047,7 +1587,7 @@
 %   only references, one bracket per headword or part, in this order; \Etymology
 %   only on the headword, its targets those listing the entry under \Derivatives;
 %   a repeated \SeeAlso adds a ;-group; \ding{43}~ by hand only in free text
-% \Derivatives{\Derivative{anchor}{dis\-play}{gloss, no final period}}, last in the entry;
+% \Derivatives{\Derivative{anchor}{display}{gloss, no final period}}, last in the entry;
 %   \Derivative[form]{...} as on \Ref; \Derivative{tute}{}{..}, the display empty,
 %   prints the target's with its homograph number
 %   items in grapheme order of their targets; \Derivatives[unsorted]{...} keeps a paradigm's order
@@ -1061,12 +1601,12 @@
 %   {} after a command before a space: \textcorner{} si, but "sR\uU N
 % \DialectForm{rn}{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]); \Dialect{rn} after the
 %   word type of a word used only in that dialect; \DialectForm tag rn, \Dialect rn and fn
-% \Variant[pl.]{ay\-'ll\-ngo}{} for another form of the headword, in its entry: in the head,
+% \Variant[pl.]{ay'llngo}{} for another form of the headword, in its entry: in the head,
 %   after the pronunciation; body only \Pronunciation and \DialectForm, empty when
 %   pronounced like the headword; \Variant{\cp{tse}nge}{\Pronunciation{..}} prints or;
 %   \Variant*[dat.]{oer}{} for a regular form, which gets no redirect; a regular
 %   number form is not given
-% \Redirect[pl.]{ay\-'ll\-ngo}{\Ref{'llngo}} for every irregular variant not spelled
+% \Redirect[pl.]{ay'llngo}{\Ref{'llngo}} for every irregular variant not spelled
 %   like a headword, and for homographs (also a regular number form spelled like another
 %   word: \Redirect[short pl.]{fil}{\Ref{pil}}), a line of its own in alphabetical place; no
 %   anchor and no link to it, no IPA, no final period; labels coll., short, abbr., dual, trial,
