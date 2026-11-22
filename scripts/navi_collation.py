@@ -146,12 +146,13 @@ def diphthong_flags(word: str, ipa: str | None) -> list[bool]:
 
 
 def graphemes(word: str, ipa: str | None = None) -> tuple[str, ...]:
-    # Affix, productive-form and homonym marks are not part of the order.
+    # Affix marks (-x, x-, x+, an infix's <x> anchor), productive-form and
+    # homograph marks are not part of the order.
     word = word.casefold()
     # ``tì-us`` is the construction tì- + ‹us› and collates right after tì-.
     if word == "tì-us":
         word = "tì"
-    word = re.sub(r"[-+.\d]", "", word)
+    word = re.sub(r"[-+.<>\d]", "", word)
     flags = iter(diphthong_flags(word, ipa))
     result: list[str] = []
     index = 0

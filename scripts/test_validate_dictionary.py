@@ -2249,14 +2249,22 @@ class HomographTests(unittest.TestCase):
 
     def test_affix_and_word_are_not_homographs(self) -> None:
         self.assertEqual(
-            homograph_errors(word("eyk", r"\B{eyk}"), word("eyk2", r"‹\B{eyk}›")),
+            homograph_errors(word("eyk", r"\B{eyk}"), word("<eyk>", r"‹\B{eyk}›")),
             [],
         )
 
+    def test_infix_anchor_is_in_angle_brackets(self) -> None:
+        for source in (word("eyk", r"‹\B{eyk}›"), r"\Redirect{<eng>}{eng}{\Ref{'eng}}"):
+            with self.subTest(source=source):
+                messages = homograph_errors(source)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("<", messages[0])
+        self.assertEqual(homograph_errors(r"\Redirect{<eng>}{‹eng›}{\Ref{<Ang>}}"), [])
+
     def test_lone_word_with_a_numbered_anchor_is_an_error(self) -> None:
-        messages = homograph_errors(word("ay1", r"‹\B{ay}›"))
+        messages = homograph_errors(word("pay1", r"\B{pay}"))
         self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'ay'", messages[0])
+        self.assertIn("'pay'", messages[0])
 
 
 class HomographKeyTests(unittest.TestCase):

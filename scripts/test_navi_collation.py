@@ -41,6 +41,7 @@ class CollationTests(unittest.TestCase):
 
     def test_authoring_markers_do_not_affect_order(self) -> None:
         self.assertEqual(collation_key("-a+2"), collation_key("a"))
+        self.assertEqual(collation_key("<a>"), collation_key("a"))
 
     def test_meta_construction_collates_with_its_prefix(self) -> None:
         self.assertEqual(collation_key("tì-us"), collation_key("tì"))

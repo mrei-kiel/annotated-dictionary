@@ -1378,7 +1378,8 @@ def check_homographs(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     The build groups them by homograph_key, so words spelled alike have to read
     alike there too. Anchors are plain IDs: a homograph's digit need not match
     its number, but a word spelled like no other ends in a digit only where the
-    bare anchor is taken (‹eyk› as eyk2 beside eyk)."""
+    bare anchor is taken. An infix's anchor is in angle brackets, as a prefix's
+    ends in - and a suffix's starts with one: ‹eyk› is <eyk>, beside eyk."""
     for macro in macros:
         if macro.name in NUMBERED_DISPLAYS and len(macro.arguments) > 1:
             if HOMOGRAPH_NUMBER_PATTERN.search(macro.arguments[1].text):
@@ -1427,9 +1428,14 @@ def check_homographs(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             )
 
     for macro in words:
+        anchor = macro.arguments[0].text.strip()
+        infix = "‹" in macro.arguments[1].text
+        if infix != (anchor.startswith("<") and anchor.endswith(">")):
+            yield macro, (
+                f"anchor {anchor!r}: an infix (‹x›) and only an infix has the anchor <x>"
+            )
         if macro in homographs:
             continue
-        anchor = macro.arguments[0].text.strip()
         bare = TRAILING_NUMBER_PATTERN.sub("", anchor)
         if bare != anchor and bare not in anchors:
             yield macro, f"anchor {anchor!r} of a word spelled like no other must be {bare!r}"
