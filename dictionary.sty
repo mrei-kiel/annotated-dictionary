@@ -322,8 +322,9 @@
       { \tl_to_str:n {#1} }
   }
 % A reference: anchor #1 and display #2. An empty display prints the
-% target's, with its homograph number; a written one is printed as it
-% stands, a form or an inflected mention.
+% target's, with its homograph number. A written one that reads like the
+% target (tu\-te for tute1) takes the number too; one that reads otherwise,
+% a form or an inflected mention, is printed as it stands.
 \cs_new_protected:Npn \Dictionary@reference #1#2
   {
     \HL {#1}
@@ -335,7 +336,17 @@
                 \__dictionary_target_display:n {#1}
                 \__dictionary_target_number:n {#1}
               }
-              { \Dictionary@text {#2} }
+              {
+                \Dictionary@text {#2}
+                \tl_if_exist:cT { g__dictionary_key_ \tl_to_str:n {#1} _tl }
+                  {
+                    \__dictionary_homograph_key:n {#2}
+                    \str_if_eq:eeT
+                      { \tl_use:c { g__dictionary_key_ \tl_to_str:n {#1} _tl } }
+                      { \l__dictionary_key_str }
+                      { \__dictionary_target_number:n {#1} }
+                  }
+              }
           }
       }
   }
@@ -964,7 +975,8 @@
 % \Ref{anchor}{dis\-play} links to an entry; \Ref[form]{tseng}{tse\-nge} when the
 %   display is a form of the headword; homograph numbers are generated, never typed:
 %   \Headword{tute1}{\B{\cp{tu}te}} prints tute¹, and \Ref{tute1}, without a display,
-%   the target's display with its number; a written display prints as it stands;
+%   the target's display with its number, as does a written display that reads like
+%   the target (\Ref{tute1}{tu\-te}); a form or inflected mention prints as it stands;
 %   the anchor's digit is only an ID; \HL{}{} only outside entries
 % Hyperlink targets use ASCII substitutions such as ì = I and ä = A, and mark an
 %   affix as it is printed: a prefix's ends in - (nI-), a suffix's starts with -
