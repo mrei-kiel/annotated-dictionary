@@ -359,7 +359,8 @@
 \def\Dictionary@positions#1,#2\@nil{\on{#1},\on{#2}}
 
 % Parts of an entry. \Sense{body} is a meaning that stands apart from the
-% word's others; every headword and form has at least one, after its head
+% word's others; every headword and form with a gloss, examples or uses
+% has at least one (a name, n., male name., needs none), after its head
 % (pronunciations, variants, labels) and before its forms and lists. Two or
 % more are numbered in small capitals (i.); the first runs on after the head,
 % each later one starts a new line. A lone sense prints no numeral and runs
@@ -728,8 +729,9 @@
 %   right after it for every other label, \InfixPositions{2,3} for a verb's infix
 %   positions; labels from the closed lists in scripts/validate_dictionary.py, in
 %   their order; free text such as \emph{prod.} or \emph{to mark ..} stays \emph
-% \Sense{gloss. \Example{..} \Use[idiom]{..}} in every headword and form, at least
-%   one: the head (\Pronunciation, \Variant, \DialectForm, \Grammar, \Category,
+% \Sense{gloss. \Example{..} \Use[idiom]{..}} in every headword and form with a
+%   gloss, examples or uses, at least one (none after a name's label:
+%   \Category{male name}.): the head (\Pronunciation, \Variant, \DialectForm, \Grammar, \Category,
 %   \InfixPositions) before it, forms and lists after it; examples and uses only
 %   in a sense; \Grammar in the head, or in each of two or more senses when the
 %   word type differs; a lone sense prints no numeral; \SubUse only in a use; the

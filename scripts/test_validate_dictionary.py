@@ -1124,6 +1124,20 @@ class PartTests(unittest.TestCase):
             [],
         )
 
+    def test_entry_without_a_gloss_needs_no_sense(self) -> None:
+        self.assertEqual(
+            part_errors(
+                kxu(r"\Grammar{n.} \Category{male name}. \Source{dh}"),
+                kxu(r"\Grammar{n.} \Category{male name}. \Etymology{\Ref{kxu}{kxu}}"),
+                kxu(r"\Grammar{n.} \Category{male name}. \Sense{\Example*{x}{y}}"),
+            ),
+            [],
+        )
+        messages = part_errors(
+            kxu(r"\Grammar{n.} \Category{male name}. \Example*{x}{y}"),
+        )
+        self.assertTrue(any("outside every \\Sense" in m for m in messages), messages)
+
     def test_word_type_in_a_lone_sense_is_an_error(self) -> None:
         messages = part_errors(kxu(r"\Sense{\Grammar{n.} harm.}"))
         self.assertEqual(len(messages), 1, messages)
