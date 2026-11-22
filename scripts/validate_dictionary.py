@@ -68,6 +68,10 @@ SIGNATURES = {
     "Use": (TEXT,),
     "SubUse": (TEXT,),
 }
+# Macros whose last argument, a display, may be left out: \Ref{anchor} prints
+# its target's display. It is taken only straight after the target, as
+# \Dictionary@withdisplay in dictionary.sty takes it: \Ref{a} {b} has none.
+OPTIONAL_DISPLAY = ("Ref",)
 
 # The relation lists, in the fixed order they share a bracket in. Each owner,
 # a headword or one of its parts, has one bracket; \Etymology and \Synonym
@@ -305,8 +309,8 @@ AFFIX_MARKS = " ,+-"
 
 # A bracket holding only these is a list and must be written as one.
 REFERENCE_PATTERN = re.compile(
-    r"\\Ref\s*(?:\[[^\]{}]*\])?\s*\{[^{}]*\}\s*"
-    r"\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}"
+    r"\\Ref\s*(?:\[[^\]{}]*\])?\s*\{[^{}]*\}"
+    r"(?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})?"
 )
 LIST_SYMBOL_PATTERN = re.compile(r"\\ding\s*\{(?:43|214)\}")
 LIST_PUNCTUATION_PATTERN = re.compile(r"[\s,;~‹›]")
@@ -346,7 +350,10 @@ class Macro:
 
     @property
     def complete(self) -> bool:
-        return len(self.arguments) == len(SIGNATURES[self.name])
+        wanted = len(SIGNATURES[self.name])
+        if self.name in OPTIONAL_DISPLAY:
+            return len(self.arguments) in (wanted - 1, wanted)
+        return len(self.arguments) == wanted
 
 
 @dataclass(frozen=True)
@@ -414,7 +421,13 @@ def walk(
                 position = bracket.end()
 
         arguments: list[Argument] = []
-        for role in roles:
+        for index, role in enumerate(roles):
+            if (
+                name in OPTIONAL_DISPLAY
+                and index == len(roles) - 1
+                and not source.startswith("{", position, end)
+            ):
+                break  # no display: the build prints the target's
             parsed = braced_argument(source, position)
             if parsed is None:
                 break
@@ -537,8 +550,6 @@ def check_derivative_item(
     display = macro.arguments[1].text.strip()
     gloss = macro.arguments[2].text.strip()
 
-    if not display:
-        yield macro, f"\\Derivative {anchor!r} has an empty display text"
     if not gloss:
         yield macro, f"\\Derivative {anchor!r} has an empty gloss"
 
@@ -702,8 +713,14 @@ def check_references(
                 yield macro, "\\HL in an entry must be \\Ref"
         elif macro.name == "Ref":
             target = macro.arguments[0].text.strip()
-            display = macro.arguments[1].text
             yield from check_option(macro)
+            if len(macro.arguments) == 1:
+                if macro.option == FORM:
+                    yield macro, (
+                        f"\\Ref[{FORM}] {target!r} needs a display: the form it names"
+                    )
+                continue  # the build prints the target's display
+            display = macro.arguments[1].text
             if not display.strip():
                 yield macro, f"\\Ref {target!r} has an empty display text"
             if "\\slash" in display:
@@ -711,6 +728,12 @@ def check_references(
             yield from check_agreement(macro, words)
         elif macro.name == "Derivative":
             yield from check_option(macro)
+            # an empty display prints the target's
+            if not macro.arguments[1].text.strip() and macro.option == FORM:
+                yield macro, (
+                    f"\\Derivative[{FORM}] {macro.arguments[0].text.strip()!r} needs a "
+                    "display: the form it names"
+                )
             yield from check_agreement(macro, words)
 
 
@@ -1322,8 +1345,11 @@ def check_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             previous = (key, anchor)
 
 
-HOMOGRAPH_NUMBER_PATTERN = re.compile(r"\\textsuperscript\s*\{\s*\\on\s*\{(\d+)\}\s*\}")
+HOMOGRAPH_NUMBER_PATTERN = re.compile(r"\\textsuperscript\s*\{\s*\\on\s*\{\d+\}\s*\}")
 TRAILING_NUMBER_PATTERN = re.compile(r"\d+$")
+# Macros whose display the build gives a homograph number: the heads, and the
+# references, which print their target's.
+NUMBERED_DISPLAYS = ("Headword", "Redirect", "Ref", "Derivative")
 
 
 def affix_shape(anchor: str, display: str) -> tuple[bool, bool, bool]:
@@ -1333,11 +1359,34 @@ def affix_shape(anchor: str, display: str) -> tuple[bool, bool, bool]:
     return anchor.startswith("-"), anchor.endswith(("-", "+")), "‹" in display
 
 
+def homograph_key(display: str) -> str:
+    """The text by which dictionary.sty groups homographs, as its
+    \\__dictionary_homograph_key:n makes it: commands (\\- among them) and
+    braces dropped, ASCII letters lowercased, runs of spaces as one; affix marks
+    and ‹› kept, so an affix and a word of the same letters stay apart. A typed
+    superscript, reported on its own, is left out."""
+    text = SUPERSCRIPT_PATTERN.sub("", display)
+    text = re.sub(r"\\(?:[A-Za-z]+\s*|.)", "", text)
+    text = re.sub(r"[{}]", "", text)
+    text = "".join(character.lower() if character.isascii() else character for character in text)
+    return " ".join(text.split())
+
+
 def check_homographs(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """Headwords and redirects spelled alike carry homograph numbers 1, 2, …
-    in order, and each anchor ends in its number. A word spelled like no other
-    carries none, and its anchor ends in a digit only where the bare anchor is
-    taken (‹eyk› as eyk2 beside eyk)."""
+    """Headwords and redirects spelled alike are homographs; the build numbers
+    them 1, 2, … in order, so no number is typed, in a head or in a reference.
+    The build groups them by homograph_key, so words spelled alike have to read
+    alike there too. Anchors are plain IDs: a homograph's digit need not match
+    its number, but a word spelled like no other ends in a digit only where the
+    bare anchor is taken (‹eyk› as eyk2 beside eyk)."""
+    for macro in macros:
+        if macro.name in NUMBERED_DISPLAYS and len(macro.arguments) > 1:
+            if HOMOGRAPH_NUMBER_PATTERN.search(macro.arguments[1].text):
+                yield macro, (
+                    f"\\{macro.name} {macro.arguments[0].text.strip()!r}: homograph numbers "
+                    "are generated; drop the \\textsuperscript"
+                )
+
     words = [macro for macro in macros if macro.name in ("Headword", "Redirect")]
     anchors = {
         macro.arguments[0].text.strip()
@@ -1345,47 +1394,42 @@ def check_homographs(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         if macro.name in ("Headword", "Redirect", FORM_MACRO, "HT")
     }
     groups: dict[tuple[str, tuple[bool, bool, bool]], list[Macro]] = defaultdict(list)
+    keys: dict[str, list[Macro]] = defaultdict(list)
     for macro in words:
         anchor, display = macro.arguments[0].text, macro.arguments[1].text
         for spelling in word_forms(display):
             groups[spelling, affix_shape(anchor, display)].append(macro)
+        keys[homograph_key(display)].append(macro)
 
     homographs: set[Macro] = set()
-    reported: set[tuple[Macro, ...]] = set()
+    reported: set[tuple[Macro, Macro]] = set()  # words sharing several spellings
     for (spelling, _), group in groups.items():
-        if len(group) < 2 or tuple(group) in reported:
+        if len(group) < 2:
             continue
-        reported.add(tuple(group))
         homographs.update(group)
-        numbers: list[int] = []
-        for macro in group:
-            anchor = macro.arguments[0].text.strip()
-            match = HOMOGRAPH_NUMBER_PATTERN.search(macro.arguments[1].text)
-            if match is None:
-                yield macro, (
-                    f"{anchor!r} is spelled like another word ({spelling!r}); "
-                    "give it a homograph number"
-                )
+        first = group[0]
+        for macro in group[1:]:
+            if (first, macro) in reported:
                 continue
-            number = int(match.group(1))
-            numbers.append(number)
-            expected = f"{TRAILING_NUMBER_PATTERN.sub('', anchor)}{number}"
-            if anchor != expected:
+            if homograph_key(macro.arguments[1].text) != homograph_key(first.arguments[1].text):
+                reported.add((first, macro))
                 yield macro, (
-                    f"homograph anchor {anchor!r} must end in its number: {expected!r}"
+                    f"{macro.arguments[0].text.strip()!r} is spelled like "
+                    f"{first.arguments[0].text.strip()!r} ({spelling!r}), but the build "
+                    "numbers only displays that read alike; write the two alike"
                 )
-        if len(numbers) == len(group) and numbers != list(range(1, len(group) + 1)):
-            yield group[0], (
-                f"the {len(group)} words spelled {spelling!r} must be numbered 1, 2, … "
-                f"in order, not {', '.join(map(str, numbers))}"
+    for key, group in keys.items():
+        if len(group) > 1 and not homographs.issuperset(group):
+            yield group[1], (
+                f"{group[1].arguments[0].text.strip()!r} reads like "
+                f"{group[0].arguments[0].text.strip()!r} ({key!r}), and the build would "
+                "number them, but they are not spelled alike"
             )
 
     for macro in words:
         if macro in homographs:
             continue
         anchor = macro.arguments[0].text.strip()
-        if HOMOGRAPH_NUMBER_PATTERN.search(macro.arguments[1].text):
-            yield macro, f"{anchor!r} is spelled like no other word; drop its homograph number"
         bare = TRAILING_NUMBER_PATTERN.sub("", anchor)
         if bare != anchor and bare not in anchors:
             yield macro, f"anchor {anchor!r} of a word spelled like no other must be {bare!r}"

@@ -21,6 +21,7 @@ from validate_dictionary import (
     check_derivatives,
     check_heads,
     check_homographs,
+    homograph_key,
     check_labels,
     check_parts,
     check_lists,
@@ -93,7 +94,7 @@ class DerivativeOrderTests(unittest.TestCase):
 
 
 REFERENCE_HEADWORDS = r"""
-\Headword{tute1}{\B{\cp{tu}te}\textsuperscript{\on{1}}}{\I{["tu.tE]} \emph{n.} person.}
+\Headword{tute1}{\B{\cp{tu}te}}{\I{["tu.tE]} \emph{n.} person.}
 \Headword{tseng}{\B{tseng}}{\I{[tsEN]} \emph{n.} place.}
 \Headword{pe+}{\B{pe}\texttt{+}}{\I{[pE]} \emph{inter.} what.}
 \Headword{nI-}{\B{\mbox{nì-}}}{\I{[nI]} \emph{pref.} adverbial.}
@@ -173,7 +174,29 @@ class AgreementTests(unittest.TestCase):
 
 class ReferenceTests(unittest.TestCase):
     def test_agreeing_reference_passes(self) -> None:
-        self.assertEqual(reference_errors(r"\Ref{tute1}{tu\-te\textsuperscript{\on{1}}}"), [])
+        self.assertEqual(reference_errors(r"\Ref{tute1}{tu\-te}"), [])
+
+    def test_reference_without_a_display_passes(self) -> None:
+        self.assertEqual(reference_errors(r"\Ref{tute1}"), [])
+        self.assertEqual(reference_errors(r"\SeeAlso{\Ref{tute1}, \Ref{tseng}{tseng}}"), [])
+
+    def test_display_is_taken_only_straight_after_the_target(self) -> None:
+        source = r"\Ref{tute1} {x}"
+        refs = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.name == "Ref"]
+        self.assertEqual(len(refs), 1)
+        self.assertTrue(refs[0].complete)
+        self.assertEqual(len(refs[0].arguments), 1)
+
+    def test_derivative_with_an_empty_display_prints_the_targets(self) -> None:
+        self.assertEqual(reference_errors(r"\Derivatives{\Derivative{tute1}{}{person}}"), [])
+        messages = reference_errors(r"\Derivatives{\Derivative[form]{tute1}{}{person}}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("display", messages[0])
+
+    def test_form_reference_without_a_display_is_an_error(self) -> None:
+        messages = reference_errors(r"\Ref[form]{tseng}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("display", messages[0])
 
     def test_reference_to_an_alternative_form_passes(self) -> None:
         self.assertEqual(reference_errors(r"\Ref{zau}{zau}"), [])
@@ -2186,33 +2209,43 @@ def word(anchor: str, display: str, number: int | None = None) -> str:
 
 
 class HomographTests(unittest.TestCase):
-    def test_numbered_homographs_with_numbered_anchors_pass(self) -> None:
+    def test_homographs_without_typed_numbers_pass(self) -> None:
         self.assertEqual(
             homograph_errors(
-                word("tute1", r"\B{\cp{tu}te}", 1),
-                word("tute2", r"\B{tu\cp{te}}", 2),
-                r"\Redirect{tute3}{tute\textsuperscript{\on{3}}}{\Ref{tute1}{tute}}",
+                word("tute1", r"\B{\cp{tu}te}"),
+                word("tute2", r"\B{tu\cp{te}}"),
+                r"\Redirect{tute3}{tute}{\Ref{tute1}{tute}}",
             ),
             [],
         )
 
-    def test_homograph_without_number_is_an_error(self) -> None:
-        messages = homograph_errors(word("au1", r"\B{au}"), word("au2", r"\B{au}", 2))
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'au1'", messages[0])
-        self.assertIn("homograph number", messages[0])
-
-    def test_anchor_without_its_number_is_an_error(self) -> None:
-        messages = homograph_errors(word("tsun", r"\B{tsun}", 1), word("tsun2", r"\B{tsun}", 2))
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'tsun1'", messages[0])
-
-    def test_repeated_number_is_an_error(self) -> None:
-        messages = homograph_errors(
-            word("sko1", r"\B{sko}", 1),
-            r"\Redirect{sko1b}{sko\textsuperscript{\on{1}}}{\Ref{sko1}{sko}}",
+    def test_anchor_digits_need_not_match_the_order(self) -> None:
+        self.assertEqual(
+            homograph_errors(word("sko2", r"\B{sko}"), r"\Redirect{sko1}{sko}{\Ref{sko2}}"),
+            [],
         )
-        self.assertTrue(any("1, 2" in m for m in messages), messages)
+
+    def test_typed_number_is_an_error(self) -> None:
+        for source in (
+            word("au3", r"\B{au}", 1),
+            r"\Redirect{au3}{au\textsuperscript{\on{2}}}{\Ref{au1}}",
+            r"\Ref{au1}{au\textsuperscript{\on{1}}}",
+            r"\Derivatives{\Derivative{au1}{au\textsuperscript{\on{1}}}{x}}",
+        ):
+            with self.subTest(source=source):
+                messages = homograph_errors(word("au1", r"\B{au}"), word("au2", r"\B{au}"), source)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("generated", messages[0])
+
+    def test_spelling_alike_beyond_markup_is_an_error(self) -> None:
+        # the build numbers words whose displays read alike, not alternatives
+        messages = homograph_errors(word("fil1", r"\B{fil}"), word("fil2", r"\B{fil/pil}"))
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'fil2'", messages[0])
+
+    def test_words_sharing_several_spellings_are_reported_once(self) -> None:
+        messages = homograph_errors(word("fil1", r"\B{fil/pil}"), word("fil2", r"\B{pil/fil/x}"))
+        self.assertEqual(len(messages), 1, messages)
 
     def test_affix_and_word_are_not_homographs(self) -> None:
         self.assertEqual(
@@ -2220,10 +2253,18 @@ class HomographTests(unittest.TestCase):
             [],
         )
 
-    def test_lone_word_with_a_number_is_an_error(self) -> None:
-        for entry in (word("ay1", r"‹\B{ay}›"), word("ay", r"‹\B{ay}›", 1)):
-            with self.subTest(entry=entry):
-                self.assertEqual(len(homograph_errors(entry)), 1)
+    def test_lone_word_with_a_numbered_anchor_is_an_error(self) -> None:
+        messages = homograph_errors(word("ay1", r"‹\B{ay}›"))
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'ay'", messages[0])
+
+
+class HomographKeyTests(unittest.TestCase):
+    def test_markup_case_and_soft_hyphens_are_dropped(self) -> None:
+        self.assertEqual(homograph_key(r"\B{\cp{Tu}\-te}"), "tute")
+        self.assertEqual(homograph_key(r"\B{\mbox{-t}}"), "-t")
+        self.assertEqual(homograph_key(r"‹\B{eyk}›"), "‹eyk›")
+        self.assertEqual(homograph_key(r"ohe  ay\-nge "), "ohe aynge")
 
 
 class PronunciationOrderTests(unittest.TestCase):

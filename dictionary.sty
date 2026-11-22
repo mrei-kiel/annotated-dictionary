@@ -55,12 +55,15 @@
   \endgroup
   \global\Dictionary@afterpartfalse
 }
+% \Headword{anchor}{display}{body}; the display's homograph number is
+% generated (see \Dictionary@word).
 \newcommand{\Headword}[3]{%
   \global\Dictionary@afterlabelfalse
   \global\Dictionary@inheadtrue
   \Dictionary@countsenses{#3}%
+  \Dictionary@word{#1}{#2}%
   \DictionaryEntry{%
-    \HT{#1}{#2}\unskip\space\ignorespaces#3%
+    \HT{#1}{#2\Dictionary@homographnumber}\unskip\space\ignorespaces#3%
   }%
 }
 
@@ -91,16 +94,283 @@
   #2\unskip
 }
 % [form] marks a display that is a form of the target's headword, not the
-% headword itself; it does not change the output.
+% headword itself; it does not change the output. An empty display prints the
+% target's, with its homograph number, as \Ref{anchor} does.
 \newcommand{\Derivative}[4][]{%
   \unskip\stepcounter{DictionaryDerivative}%
   \space\on{\arabic{DictionaryDerivative}}.~%
-  \Dictionary@Ref{#2}{#3}, \Dictionary@text{#4}\Dictionary@period{#4}%
+  \Dictionary@reference{#2}{#3}, \Dictionary@text{#4}\Dictionary@period{#4}%
 }
 
-% A reference to an entry: target anchor and bold display. It replaces the
-% \Ref that nameref defines at the start of the document.
-\newcommand{\Dictionary@Ref}[3][]{\HL{#2}{\B{\Dictionary@text{#3}}}}
+% Homograph numbers, generated. Headwords and redirects whose displays read
+% alike (commands, \- among them, and braces dropped, ASCII letters
+% lowercased; affix marks and ‹› kept) are numbered 1, 2, ... in
+% the order they stand; a word read like no other gets no number. Each word
+% writes its group, its number and its display to the .aux, so the numbers
+% settle on the second pass. scripts/validate_dictionary.py groups them the
+% same way, in homograph_key.
+\ExplSyntaxOn
+\str_new:N \l__dictionary_key_str
+\tl_new:N \l__dictionary_homograph_tl
+\int_new:N \l__dictionary_homograph_int
+% Whether a group, a number or a display differs from the last pass's .aux,
+% and the groups counted on this pass, to compare with it at the end.
+\bool_new:N \g__dictionary_aux_changed_bool
+\seq_new:N \g__dictionary_groups_seq
+% The group a display #1 belongs to, into \l__dictionary_key_str.
+% The display is read as a string, one character at a time: a command (a \
+% and its letters with the space after them, or a \ and one other character)
+% and every brace are dropped, runs of spaces kept as one.
+\int_new:N \l__dictionary_key_state_int % 0 text, 1 after a \, 2 in a command name
+\int_new:N \l__dictionary_key_code_int
+\bool_new:N \l__dictionary_key_space_bool
+\cs_new_protected:Npn \__dictionary_homograph_key:n #1
+  {
+    \str_clear:N \l__dictionary_key_str
+    \int_zero:N \l__dictionary_key_state_int
+    \bool_set_false:N \l__dictionary_key_space_bool
+    \str_map_inline:nn {#1} { \__dictionary_key_character:n {##1} }
+    \str_set:Nx \l__dictionary_key_str { \str_lowercase:f { \l__dictionary_key_str } }
+    \str_set:Nx \l__dictionary_key_str { \tl_trim_spaces:V \l__dictionary_key_str }
+  }
+% One character #1 of the display: inside a command it is dropped (the space
+% that ends a command name with it); otherwise it goes to the text.
+\cs_new_protected:Npn \__dictionary_key_character:n #1
+  {
+    \tl_if_blank:nTF {#1}
+      { \int_set:Nn \l__dictionary_key_code_int { 32 } }
+      { \int_set:Nn \l__dictionary_key_code_int { `#1 } }
+    \int_compare:nNnTF { \l__dictionary_key_state_int } > { 0 }
+      {
+        \__dictionary_if_key_letter:TF
+          { \int_set:Nn \l__dictionary_key_state_int { 2 } }
+          {
+            \int_compare:nNnTF { \l__dictionary_key_state_int } = { 1 }
+              { \int_zero:N \l__dictionary_key_state_int }
+              {
+                \int_zero:N \l__dictionary_key_state_int
+                \int_compare:nNnF { \l__dictionary_key_code_int } = { 32 }
+                  { \__dictionary_key_text:n {#1} }
+              }
+          }
+      }
+      { \__dictionary_key_text:n {#1} }
+  }
+% Whether the character just read is an ASCII letter.
+\prg_new_conditional:Npnn \__dictionary_if_key_letter: { TF }
+  {
+    \bool_lazy_or:nnTF
+      {
+        \bool_lazy_and_p:nn
+          { \int_compare_p:nNn { \l__dictionary_key_code_int } > { 64 } }
+          { \int_compare_p:nNn { \l__dictionary_key_code_int } < { 91 } }
+      }
+      {
+        \bool_lazy_and_p:nn
+          { \int_compare_p:nNn { \l__dictionary_key_code_int } > { 96 } }
+          { \int_compare_p:nNn { \l__dictionary_key_code_int } < { 123 } }
+      }
+      { \prg_return_true: } { \prg_return_false: }
+  }
+% A character #1 outside a command: a \ starts one, a brace is dropped, a
+% space is kept unless one was just kept, anything else is kept.
+\cs_new_protected:Npn \__dictionary_key_text:n #1
+  {
+    \int_case:nnF { \l__dictionary_key_code_int }
+      {
+        { 92 } { \int_set:Nn \l__dictionary_key_state_int { 1 } }
+        { 123 } { }
+        { 125 } { }
+        { 32 }
+          {
+            \bool_if:NF \l__dictionary_key_space_bool
+              { \str_put_right:Nn \l__dictionary_key_str { ~ } }
+            \bool_set_true:N \l__dictionary_key_space_bool
+          }
+      }
+      {
+        \str_put_right:Nn \l__dictionary_key_str {#1}
+        \bool_set_false:N \l__dictionary_key_space_bool
+      }
+  }
+% A headword or redirect, anchor #1, display #2: its number counted and
+% written to the .aux with its display, and \l__dictionary_homograph_tl set
+% to the superscript it prints, empty for a word read like no other.
+\cs_new_protected:Npn \Dictionary@word #1#2
+  {
+    \__dictionary_homograph_key:n {#2}
+    \int_if_exist:cF { g__dictionary_count_ \l__dictionary_key_str _int }
+      {
+        \int_new:c { g__dictionary_count_ \l__dictionary_key_str _int }
+        \seq_gput_right:NV \g__dictionary_groups_seq \l__dictionary_key_str
+      }
+    \int_gincr:c { g__dictionary_count_ \l__dictionary_key_str _int }
+    \int_set_eq:Nc \l__dictionary_homograph_int
+      { g__dictionary_count_ \l__dictionary_key_str _int }
+    \legacy_if:nT { @filesw }
+      {
+        \iow_now:Nx \@auxout
+          {
+            \token_to_str:N \Dictionary@homograph
+              { \tl_to_str:n {#1} } { \l__dictionary_key_str }
+              { \int_use:N \l__dictionary_homograph_int }
+          }
+      }
+    % the group and number the last pass wrote for this anchor
+    \bool_lazy_and:nnF
+      { \tl_if_exist_p:c { g__dictionary_key_ \tl_to_str:n {#1} _tl } }
+      {
+        \str_if_eq_p:ee
+          { \tl_use:c { g__dictionary_key_ \tl_to_str:n {#1} _tl } }
+          { \l__dictionary_key_str }
+      }
+      { \bool_gset_true:N \g__dictionary_aux_changed_bool }
+    \int_compare:nNnF
+      { \__dictionary_number:n {#1} } = { \l__dictionary_homograph_int }
+      { \bool_gset_true:N \g__dictionary_aux_changed_bool }
+    \Dictionary@target {#1} {#2}
+    \tl_clear:N \l__dictionary_homograph_tl
+    \int_compare:nNnT { \__dictionary_total:V \l__dictionary_key_str } > { 1 }
+      {
+        \tl_set:Nx \l__dictionary_homograph_tl
+          {
+            \exp_not:N \textsuperscript
+              { \exp_not:N \on { \int_use:N \l__dictionary_homograph_int } }
+          }
+      }
+  }
+% The superscript the headword or redirect just counted prints.
+\cs_new:Npn \Dictionary@homographnumber { \tl_use:N \l__dictionary_homograph_tl }
+% The number the last pass gave anchor #1, 0 if none.
+\cs_new:Npn \__dictionary_number:n #1
+  {
+    \int_if_exist:cTF { g__dictionary_number_ \tl_to_str:n {#1} _int }
+      { \int_use:c { g__dictionary_number_ \tl_to_str:n {#1} _int } } { 0 }
+  }
+% How many words the group #1 held on the last pass.
+\cs_new:Npn \__dictionary_total:n #1
+  {
+    \int_if_exist:cTF { g__dictionary_total_ #1 _int }
+      { \int_use:c { g__dictionary_total_ #1 _int } } { 0 }
+  }
+\cs_generate_variant:Nn \__dictionary_total:n { V }
+% Read from the .aux: anchor #1 is number #3 of the group #2.
+\cs_new_protected:Npn \Dictionary@homograph #1#2#3
+  {
+    \tl_if_exist:cF { g__dictionary_key_ \tl_to_str:n {#1} _tl }
+      { \tl_new:c { g__dictionary_key_ \tl_to_str:n {#1} _tl } }
+    \tl_gset:cx { g__dictionary_key_ \tl_to_str:n {#1} _tl } { \tl_to_str:n {#2} }
+    \int_if_exist:cF { g__dictionary_number_ \tl_to_str:n {#1} _int }
+      { \int_new:c { g__dictionary_number_ \tl_to_str:n {#1} _int } }
+    \int_gset:cn { g__dictionary_number_ \tl_to_str:n {#1} _int } {#3}
+    \int_if_exist:cF { g__dictionary_total_ \tl_to_str:n {#2} _int }
+      { \int_new:c { g__dictionary_total_ \tl_to_str:n {#2} _int } }
+    \int_compare:nNnT {#3} > { \int_use:c { g__dictionary_total_ \tl_to_str:n {#2} _int } }
+      { \int_gset:cn { g__dictionary_total_ \tl_to_str:n {#2} _int } {#3} }
+  }
+% A link target's display, anchor #1, display #2, for \Ref{anchor} to print;
+% written to the .aux, and compared with what the last pass wrote.
+\cs_new_protected:Npn \Dictionary@target #1#2
+  {
+    \legacy_if:nT { @filesw }
+      {
+        \iow_now:Nx \@auxout
+          { \token_to_str:N \Dictionary@targetdisplay { \tl_to_str:n {#1} } { \tl_to_str:n {#2} } }
+      }
+    \bool_lazy_and:nnF
+      { \tl_if_exist_p:c { g__dictionary_display_ \tl_to_str:n {#1} _tl } }
+      {
+        \str_if_eq_p:ee
+          { \exp_args:Nv \tl_to_str:n { g__dictionary_display_ \tl_to_str:n {#1} _tl } }
+          { \tl_to_str:n {#2} }
+      }
+      { \bool_gset_true:N \g__dictionary_aux_changed_bool }
+  }
+% Read from the .aux: anchor #1 has the display #2.
+\cs_new_protected:Npn \Dictionary@targetdisplay #1#2
+  {
+    \tl_if_exist:cF { g__dictionary_display_ \tl_to_str:n {#1} _tl }
+      { \tl_new:c { g__dictionary_display_ \tl_to_str:n {#1} _tl } }
+    \tl_gset:cn { g__dictionary_display_ \tl_to_str:n {#1} _tl } {#2}
+  }
+% The superscript a reference to anchor #1 prints: its target's number.
+\cs_new_protected:Npn \__dictionary_target_number:n #1
+  {
+    \tl_if_exist:cT { g__dictionary_key_ \tl_to_str:n {#1} _tl }
+      {
+        \int_compare:nNnT
+          { \exp_args:Nv \__dictionary_total:n { g__dictionary_key_ \tl_to_str:n {#1} _tl } }
+          > { 1 }
+          {
+            \textsuperscript
+              { \on { \int_use:c { g__dictionary_number_ \tl_to_str:n {#1} _int } } }
+          }
+      }
+  }
+% The display of the target #1, without its colour and bold: the anchor
+% itself until the .aux has it.
+\cs_new_protected:Npn \__dictionary_target_display:n #1
+  {
+    \tl_if_exist:cTF { g__dictionary_display_ \tl_to_str:n {#1} _tl }
+      {
+        \group_begin:
+          \cs_set_eq:NN \cp \use:n
+          \cs_set_eq:NN \B \use:n
+          \exp_args:Nv \Dictionary@text { g__dictionary_display_ \tl_to_str:n {#1} _tl }
+        \group_end:
+      }
+      { \tl_to_str:n {#1} }
+  }
+% A reference: anchor #1 and display #2. An empty display prints the
+% target's, with its homograph number; a written one is printed as it
+% stands, a form or an inflected mention.
+\cs_new_protected:Npn \Dictionary@reference #1#2
+  {
+    \HL {#1}
+      {
+        \B
+          {
+            \tl_if_blank:nTF {#2}
+              {
+                \__dictionary_target_display:n {#1}
+                \__dictionary_target_number:n {#1}
+              }
+              { \Dictionary@text {#2} }
+          }
+      }
+  }
+% Calls #1 {anchor} {display}, the display empty unless a brace group follows
+% the anchor #2 straight away, without a space.
+\cs_new_protected:Npn \Dictionary@withdisplay #1#2
+  {
+    \peek_catcode:NTF \c_group_begin_token
+      { #1 {#2} }
+      { #1 {#2} { } }
+  }
+% At the end, every group's size compared with the last pass's; a rerun is
+% asked for if anything the references or heads print has changed.
+\cs_new_protected:Npn \__dictionary_check_group:n #1
+  {
+    \int_compare:nNnF
+      { \int_use:c { g__dictionary_count_ #1 _int } } = { \__dictionary_total:n {#1} }
+      { \bool_gset_true:N \g__dictionary_aux_changed_bool }
+  }
+\AddToHook { enddocument / afterlastpage }
+  {
+    \seq_map_function:NN \g__dictionary_groups_seq \__dictionary_check_group:n
+    \bool_if:NT \g__dictionary_aux_changed_bool
+      {
+        \PackageWarningNoLine { dictionary }
+          { Homograph~numbers~or~reference~displays~have~changed.~Rerun~to~get~them~right }
+      }
+  }
+\ExplSyntaxOff
+
+% A reference to an entry: \Ref[form]{anchor}{display}, the display optional
+% and taken only straight after the anchor (\Ref{a} {b} has none). It replaces
+% the \Ref that nameref defines at the start of the document.
+% [form] only tells the validator the display is a form.
+\NewDocumentCommand{\Dictionary@Ref}{O{} m}{\Dictionary@withdisplay\Dictionary@reference{#2}}
 \AddToHook{begindocument}{\let\Ref\Dictionary@Ref}
 \DeclareHookRule{begindocument}{nameref}{before}{dictionary}
 
@@ -132,10 +402,12 @@
   \endgroup
   \futurelet\Dictionary@next\Dictionary@listnext
 }
-\newcommand{\Dictionary@listitem}[3][]{%
+\NewDocumentCommand{\Dictionary@listitem}{O{} m}{%
   \ifDictionary@firstitem\Dictionary@firstitemfalse\else,\space\fi
-  \Dictionary@Ref[#1]{#2}{#3}\ignorespaces
+  \Dictionary@withdisplay\Dictionary@listreference{#2}%
 }
+% A list item's reference, anchor and display, and the spaces after it skipped.
+\newcommand{\Dictionary@listreference}[2]{\Dictionary@reference{#1}{#2}\ignorespaces}
 % The outline triangle before a \Form, and \FormMark, which sets it between
 % a headword and its form in a \Redirect: trr ▹ fìtrr. The next \Ref then
 % takes no comma.
@@ -294,7 +566,8 @@
 }
 \NewDocumentCommand{\Redirect}{O{} m m m}{%
   \hi
-  \HT{#2}{\B{\Dictionary@text{#3}}}%
+  \Dictionary@word{#2}{#3}%
+  \HT{#2}{\B{\Dictionary@text{#3}\Dictionary@homographnumber}}%
   \if\relax\detokenize{#1}\relax\else\space\Dictionary@labels{#1}\fi
   ~:~%
   \begingroup
@@ -375,7 +648,11 @@
 \newcounter{DictionaryUse}
 \newcounter{DictionarySubUse}
 \newif\ifDictionary@afterpart
-\newcommand{\Dictionary@labelref}[3][]{\textup{\Dictionary@Ref[#1]{#2}{#3}}}
+\NewDocumentCommand{\Dictionary@labelref}{O{} m}{%
+  \Dictionary@withdisplay\Dictionary@labelreference{#2}%
+}
+% A label's reference, anchor and display, set upright in the italic label.
+\newcommand{\Dictionary@labelreference}[2]{\textup{\Dictionary@reference{#1}{#2}}}
 \newcommand{\Dictionary@labelbold}[1]{\textup{\textbf{#1}}}
 \ExplSyntaxOn
 \int_new:N \g__dictionary_senses_int
@@ -520,6 +797,7 @@
   {
     \unskip \\
     \Dictionary@formsymbol \kern 0.33em
+    \Dictionary@target {#1} {#2}
     \HT {#1} { \B { \Dictionary@text {#2} } }
     \space
     \tl_gset:Nn \g__dictionary_form_affixes_tl {#3}
@@ -684,8 +962,10 @@
 %   {|} for a verse break; \Example*{..}{..} when deliberately unsourced;
 %   \Source{key} for a source of the word or a note; \Literally{..} for [lit. ..]
 % \Ref{anchor}{dis\-play} links to an entry; \Ref[form]{tseng}{tse\-nge} when the
-%   display is a form of the headword; the homonym number goes in the display:
-%   \Ref{tute1}{tu\-te\textsuperscript{\on{1}}}; \HL{}{} only outside entries
+%   display is a form of the headword; homograph numbers are generated, never typed:
+%   \Headword{tute1}{\B{\cp{tu}te}} prints tute¹, and \Ref{tute1}, without a display,
+%   the target's display with its number; a written display prints as it stands;
+%   the anchor's digit is only an ID; \HL{}{} only outside entries
 % Hyperlink targets use ASCII substitutions such as ì = I and ä = A.
 % \ding{96}  botany, flora
 % \ding{214} opposite of
@@ -696,7 +976,8 @@
 %   only on the headword, its targets those listing the entry under \Derivatives;
 %   a repeated \SeeAlso adds a ;-group; \ding{43}~ by hand only in free text
 % \Derivatives{\Derivative{anchor}{dis\-play}{gloss, no final period}}, last in the entry;
-%   \Derivative[form]{...} as on \Ref
+%   \Derivative[form]{...} as on \Ref; \Derivative{tute1}{}{..}, the display empty,
+%   prints the target's with its homograph number
 %   items in grapheme order of their targets; \Derivatives[unsorted]{...} keeps a paradigm's order
 % \Use[subjective]{..} through \Use[topical]{..} for a pronoun's case forms, in case order:
 %   subjective, agentive, genitive, dative, patientive, topical
@@ -714,8 +995,8 @@
 %   \Variant*[dat.]{oer}{} for a regular form, which gets no redirect; a regular
 %   number form is not given
 % \Redirect[pl.]{ay'llngo}{ay\-'ll\-ngo}{\Ref{'llngo}{'llngo}} for every irregular variant not spelled
-%   like a headword, and for homonyms (also a regular number form spelled like another
-%   word: \Redirect[short pl.]{fil2}{..}{\Ref{pil}{pil}}), a line of its own in alphabetical place; no
+%   like a headword, and for homographs (also a regular number form spelled like another
+%   word: \Redirect[short pl.]{fil2}{fil}{\Ref{pil}{pil}}), a line of its own in alphabetical place; no
 %   IPA, no final period; labels coll., short, abbr., dual, trial, pl., short pl., agent., gen., dat., pat., top.,
 %   perf, imperf, the same on the variant and its redirect
 % \Form{pamtsyIp}{\cp{pam}tsyìp}{\Ref{-tsyIp}{\mbox{-tsyìp}}}{\Pronunciation{..} \Grammar{n.} \Sense{gloss.}}
