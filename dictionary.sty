@@ -58,7 +58,7 @@
 \newcommand{\Headword}[3]{%
   \global\Dictionary@afterlabelfalse
   \global\Dictionary@inheadtrue
-  \Dictionary@countuses{#3}%
+  \Dictionary@countsenses{#3}%
   \DictionaryEntry{%
     \HT{#1}{#2}\unskip\space\ignorespaces#3%
   }%
@@ -359,11 +359,14 @@
 \def\Dictionary@positions#1,#2\@nil{\on{#1},\on{#2}}
 
 % Parts of an entry. \Sense{body} is a meaning that stands apart from the
-% word's others, numbered in small capitals (i.); the first runs on after
-% the head, each later one starts a new line. \Use[label]{body} is a way a
-% sense, or an entry without senses, is used: (a. label). \SubUse[label]{body}
-% is part of a use: (a.1 label). Each scope counts its own parts; a \Use or
-% \SubUse with no second one in its scope prints no letter: (idiom). The
+% word's others; every headword and form has at least one, after its head
+% (pronunciations, variants, labels) and before its forms and lists. Two or
+% more are numbered in small capitals (i.); the first runs on after the head,
+% each later one starts a new line. A lone sense prints no numeral and runs
+% on after the head, as if unwritten. \Use[label]{body} is a way a sense is
+% used: (a. label). \SubUse[label]{body} is part of a use: (a.1 label). Each
+% scope counts its own parts; a \Use or \SubUse with no second one in its
+% scope prints no letter: (idiom). The
 % label is set in italics, with \Ref and \B upright and \Grammar and
 % \Category printing their labels. A \SeeAlso or \Opposite outside every
 % part, after one, belongs to the whole word and starts its own line.
@@ -374,6 +377,7 @@
 \newcommand{\Dictionary@labelref}[3][]{\textup{\Dictionary@Ref[#1]{#2}{#3}}}
 \newcommand{\Dictionary@labelbold}[1]{\textup{\textbf{#1}}}
 \ExplSyntaxOn
+\int_new:N \g__dictionary_senses_int
 \int_new:N \g__dictionary_uses_int
 \int_new:N \g__dictionary_subuses_int
 \int_new:N \g__dictionary_depth_int
@@ -384,20 +388,27 @@
     \int_gzero:N #3
     \tl_map_inline:nn {#2} { \tl_if_eq:nnT {##1} {#1} { \int_gincr:N #3 } }
   }
-\cs_new_protected:Npn \Dictionary@countuses #1
+% Before a headword's body: its senses counted, each sense counts its uses.
+\cs_new_protected:Npn \Dictionary@countsenses #1
   {
     \setcounter{DictionarySense}{0}
-    \setcounter{DictionaryUse}{0}
     \global\Dictionary@afterpartfalse
-    \__dictionary_count:NnN \Use {#1} \g__dictionary_uses_int
+    \__dictionary_count:NnN \Sense {#1} \g__dictionary_senses_int
   }
+% A part's body; after it, a list of the whole word starts a new line.
 \cs_new_protected:Npn \__dictionary_body:n #1
+  {
+    \__dictionary_lone_body:n {#1}
+    \global\Dictionary@afterparttrue
+  }
+% A lone sense's body: a list after it starts a new line only if a part in
+% it asked for one, as when the sense was unwritten.
+\cs_new_protected:Npn \__dictionary_lone_body:n #1
   {
     \global\Dictionary@inheadfalse
     \int_gincr:N \g__dictionary_depth_int
     \ignorespaces #1 \unskip
     \int_gdecr:N \g__dictionary_depth_int
-    \global\Dictionary@afterparttrue
   }
 % (a. label): the number set in \l__dictionary_number_tl, the label #1.
 \cs_new_protected:Npn \__dictionary_label:n #1
@@ -452,12 +463,16 @@
         \tl_gclear:N \g__dictionary_form_affixes_tl
       }
     \stepcounter{DictionarySense}
-    \int_compare:nNnT { \value{DictionarySense} } > { 1 } { \unskip \\ }
-    \textsc{\roman{DictionarySense}}.\space
     \setcounter{DictionaryUse}{0}
     \__dictionary_count:NnN \Use {#1} \g__dictionary_uses_int
     \global\Dictionary@afterlabelfalse
-    \__dictionary_body:n {#1}
+    \int_compare:nNnTF { \g__dictionary_senses_int } > { 1 }
+      {
+        \int_compare:nNnT { \value{DictionarySense} } > { 1 } { \unskip \\ }
+        \textsc{\roman{DictionarySense}}.\space
+        \__dictionary_body:n {#1}
+      }
+      { \__dictionary_lone_body:n {#1} }
   }
 \NewDocumentCommand{\Use}{O{} m}
   {
@@ -491,11 +506,11 @@
 % headword the form is built with (ma + 'itan: maitan under ma); that word
 % then lists the form under its Derivatives, as for an Etymology. A form
 % starts a new line: ▹ the word in bold, a link target of its own, then its
-% body, a small head (pronunciation, word type,
-% gloss, examples, sub-uses), with the affixes in brackets before the word
+% body, a small head (pronunciation, word type) and a \Sense (gloss,
+% examples, uses), with the affixes in brackets before the word
 % type: ▹ pamtsyìp [ˈpam.tsjɪp̚] (-tsyìp) n. small or light sound. A form
-% whose word type changes holds \Sense{\Grammar{..} ..}s, numbered i., ii.
-% of its own, with \Use in them as in a headword.
+% whose word type changes holds two or more \Sense{\Grammar{..} ..}s,
+% numbered i., ii. of its own, with \Use in them as in a headword.
 % Every form has a \Redirect of its own spelling naming the headword, then
 % the form: \Redirect{..}{fì\cp{trr}}{\Ref{trr}{trr}\FormMark\Ref{fItrr}{fìtrr}}
 % prints "fìtrr : trr ▹ fìtrr."; \FormMark is the ▹, with no comma.
@@ -509,9 +524,7 @@
     \tl_gset:Nn \g__dictionary_form_affixes_tl {#3}
     \global\Dictionary@afterlabelfalse
     \setcounter{DictionarySense}{0}
-    \setcounter{DictionarySubUse}{0}
-    \int_gzero:N \g__dictionary_uses_int
-    \__dictionary_count:NnN \SubUse {#4} \g__dictionary_subuses_int
+    \__dictionary_count:NnN \Sense {#4} \g__dictionary_senses_int
     % the form's head, up to its \Grammar, brackets its labelled variants
     \__dictionary_body:n { \global\Dictionary@inheadtrue #4 }
     \global\Dictionary@inheadfalse
@@ -704,16 +717,23 @@
 %   word: \Redirect[short pl.]{fil2}{..}{\Ref{pil}{pil}}), a line of its own in alphabetical place; no
 %   IPA, no final period; labels coll., short, abbr., dual, trial, pl., short pl., agent., gen., dat., pat., top.,
 %   perf, imperf, the same on the variant and its redirect
-% \Form{pamtsyIp}{\cp{pam}tsyìp}{\Ref{-tsyIp}{\mbox{-tsyìp}}}{\Pronunciation{..} \Grammar{n.} gloss.}
+% \Form{pamtsyIp}{\cp{pam}tsyìp}{\Ref{-tsyIp}{\mbox{-tsyìp}}}{\Pronunciation{..} \Grammar{n.} \Sense{gloss.}}
 %   for a word built from the headword with productive affixes (or with another
 %   headword: ma + 'itan) and of predictable meaning, in its entry after the uses and
 %   before the lists, in alphabetical order; its own link target, with a \Redirect of
 %   its spelling through the headword; body a small head with \Pronunciation and \Grammar,
-%   examples, \SubUse and relation lists, no \Etymology or \Derivatives
+%   a \Sense with gloss, examples and \Use, then relation lists, no \Etymology or
+%   \Derivatives
 % \Grammar{n., adv.} for the word types after the pronunciation, \Category{fauna, nfp.}
 %   right after it for every other label, \InfixPositions{2,3} for a verb's infix
 %   positions; labels from the closed lists in scripts/validate_dictionary.py, in
 %   their order; free text such as \emph{prod.} or \emph{to mark ..} stays \emph
+% \Sense{gloss. \Example{..} \Use[idiom]{..}} in every headword and form, at least
+%   one: the head (\Pronunciation, \Variant, \DialectForm, \Grammar, \Category,
+%   \InfixPositions) before it, forms and lists after it; examples and uses only
+%   in a sense; \Grammar in the head, or in each of two or more senses when the
+%   word type differs; a lone sense prints no numeral; \SubUse only in a use; the
+%   gloss written in the sense, not in an unlabelled first \Use
 
 % Footnote presentation
 \renewcommand{\thefootnote}{\fnsymbol{footnote}}

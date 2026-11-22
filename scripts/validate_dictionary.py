@@ -104,10 +104,11 @@ LIST_SYMBOLS = {
 PARTS = ("Sense", "Use", "SubUse")
 LABELLED = ("Use", "SubUse")
 # Where each part may stand: directly in an entry's body or in another part.
+# Every headword and form has at least one \Sense; its uses stand in it.
 PART_PARENTS = {
     "Sense": ("Headword", "Form"),
-    "Use": ("Headword", "Sense"),
-    "SubUse": ("Use", "Form"),
+    "Use": ("Sense",),
+    "SubUse": ("Use",),
 }
 # The cases in case order, each with its variant label (the subjective has
 # none). Uses that set out a word's case forms are labelled with the case's
@@ -129,6 +130,12 @@ CASE_LABEL_CORRECTIONS = {"topic": "topical"}
 FORM_MACRO = "Form"
 # Macros that belong to the headword and never to one of its parts.
 WHOLE_WORD = ("Derivatives", "Etymology")
+# Macros of an entry's head, before its first \Sense: pronunciations, variants,
+# dialect forms and labels.
+HEAD_MACROS = (
+    "Pronunciation", "Variant", "Variant*", "DialectForm", "Dialect",
+    "Grammar", "Category", "InfixPositions",
+)
 
 UNSORTED = "unsorted"
 FORM = "form"
@@ -1093,11 +1100,9 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         ]
         for name in PARTS:
             same = [part for part in parts if part.name == name]
-            if len(same) != 1:
+            if len(same) != 1 or name == "Sense":
                 continue
-            if name == "Sense":
-                yield same[0], "lone \\Sense: an entry has two senses or none"
-            elif not same[0].option:
+            if not same[0].option:
                 yield same[0], (
                     f"lone \\{name} without a label: give it a label, add a second "
                     "one or drop the part"
@@ -1108,11 +1113,49 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             continue
         senses = [part for part in parts if part.name == "Sense"]
         if not senses:
+            yield scope, (
+                f"\\{scope.name} {anchor_of(scope)!r} has no \\Sense; write its gloss, "
+                "examples and uses in one"
+            )
             continue
-        for part in parts:
-            if part.name in ("Use", "SubUse"):
-                yield part, (
-                    f"\\{part.name} beside a \\Sense in the body; put it in the \\Sense it belongs to"
+        top = [child for child in children[scope] if child.container is body]
+        for child in top:
+            if child.name in ("Example", "Example*"):
+                yield child, (
+                    f"\\{child.name} outside every \\Sense; put it in the \\Sense it belongs to"
+                )
+        # the gloss stands in a sense: no text between the head and the first
+        # sense, nor between the senses and what follows them
+        head = [child for child in top if child.start < senses[0].start and child.name in HEAD_MACROS]
+        gaps = [(head[-1].end if head else body.start, senses[0].start)]
+        for sense in senses:
+            later = [child for child in top if child.start >= sense.end]
+            gaps.append((sense.end, later[0].start if later else body.end))
+        for child in top:
+            if child.name in HEAD_MACROS and child.start > senses[0].start:
+                yield child, f"\\{child.name} after the first \\Sense; it belongs in the head"
+        if len(senses) == 1:
+            for child in children[senses[0]]:
+                if child.name in ("Category", "InfixPositions"):
+                    yield child, f"\\{child.name} in a lone \\Sense; it belongs in the head"
+                elif child.name in LISTS:
+                    yield child, f"\\{child.name} in a lone \\Sense; put it after the \\Sense"
+        for sense in senses:
+            sense_body = sense.arguments[0]
+            uses = [
+                child for child in children[sense]
+                if child.name == "Use" and child.container is sense_body
+            ]
+            if uses and not uses[0].option and not scope.source[sense_body.start:uses[0].start].strip():
+                yield uses[0], (
+                    "gloss in an unlabelled first \\Use: write it in the \\Sense, "
+                    "or label the use"
+                )
+        for start, end in gaps:
+            if scope.source[start:end].strip():
+                yield scope, (
+                    f"text outside every \\Sense in {anchor_of(scope)!r}: "
+                    f"{scope.source[start:end].strip()[:40]!r}; put the gloss in a \\Sense"
                 )
         head_types = [
             child for child in children[scope]
@@ -1134,13 +1177,16 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             continue
         for sense in senses:
             if not types[sense]:
-                yield sense, "\\Sense has no \\Grammar and the head has none"
+                yield sense, (
+                    f"\\Sense has no \\Grammar and the head of {anchor_of(scope)!r} has none"
+                )
         written = [
             types[sense][0].arguments[0].text.strip() for sense in senses if types[sense]
         ]
-        if len(senses) > 1 and len(written) == len(senses) and len(set(written)) == 1:
+        if len(written) == len(senses) and len(set(written)) == 1:
+            which = "every \\Sense has" if len(senses) > 1 else "the lone \\Sense has"
             yield types[senses[0]][0], (
-                f"every \\Sense has \\Grammar{{{written[0]}}}; it belongs in the head"
+                f"{which} \\Grammar{{{written[0]}}}; it belongs in the head"
             )
 
 

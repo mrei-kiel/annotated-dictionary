@@ -328,7 +328,7 @@ class ListTests(unittest.TestCase):
     def test_brackets_of_different_parts_pass(self) -> None:
         self.assertEqual(
             list_errors(
-                r"\Use[a]{x. \SeeAlso{\Ref{win}{win}}} \Use[b]{y. \SeeAlso{\Ref{win}{win}}}"
+                r"\Sense{\Use[a]{x. \SeeAlso{\Ref{win}{win}}} \Use[b]{y. \SeeAlso{\Ref{win}{win}}}}"
                 r" \SeeAlso{\Ref{us}{us}}"
             ),
             [],
@@ -413,7 +413,7 @@ class RelationTests(unittest.TestCase):
                 kxu=rf"\Etymology{{{ref('win')}}} \Synonym{{{ref('tseng')}}}"
                 rf" \SeeAlso{{{ref('us')}}}",
                 win=derivative("kxu"),
-                tseng=rf"\Use[a]{{x. \Synonym{{{ref('kxu')}}}}} \Use[b]{{y.}}",
+                tseng=rf"\Sense{{\Use[a]{{x. \Synonym{{{ref('kxu')}}}}} \Use[b]{{y.}}}}",
                 us=rf"\SeeAlso{{{ref('kxu')}}}",
             ),
             ([], []),
@@ -430,8 +430,8 @@ class RelationTests(unittest.TestCase):
                 "kxu": rf"\Etymology{{{ref('win')}}}",
             },
             {
-                "kxu": rf"\Synonym{{{ref('us')}}} \Use[a]{{x. \SeeAlso{{{ref('us')}}}}}"
-                r" \Use[b]{y.}",
+                "kxu": rf"\Sense{{\Use[a]{{x. \SeeAlso{{{ref('us')}}}}}"
+                r" \Use[b]{y.}}" rf" \Synonym{{{ref('us')}}}",
                 "us": rf"\Synonym{{{ref('kxu')}}}",
             },
             {
@@ -481,7 +481,7 @@ class RelationTests(unittest.TestCase):
         self.assertEqual(errors, [])
 
     def test_form_listing_its_headword_is_an_error(self) -> None:
-        body = r"""\Pronunciation{"pam.\t{ts}jIp} \Grammar{n.} small. \SeeAlso{\Ref{pam}{pam}}"""
+        body = r"""\Pronunciation{"pam.\t{ts}jIp} \Grammar{n.} \Sense{small.} \SeeAlso{\Ref{pam}{pam}}"""
         messages = form_errors(pam(form(body=body)))
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("own entry", messages[0])
@@ -598,8 +598,8 @@ class HeadTests(unittest.TestCase):
 
     def test_word_type_in_a_use_label_does_not_supply_the_word_type(self) -> None:
         messages = head_errors(
-            r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} \Use[\Grammar{n.}]{harm.}"
-            r" \Use[\Grammar{vtr.}]{harm.}}"
+            r"\Headword{kxu}{\B{kxu}}{\Pronunciation{k'u} \Sense{\Use[\Grammar{n.}]{harm.}"
+            r" \Use[\Grammar{vtr.}]{harm.}}}"
         )
         self.assertEqual(len(messages), 1)
         self.assertIn("\\Grammar", messages[0])
@@ -1039,8 +1039,8 @@ class PartTests(unittest.TestCase):
     def test_senses_uses_and_sub_uses_pass(self) -> None:
         self.assertEqual(
             part_errors(
-                kxu(r"\Grammar{n.} harm. \Use[of people]{x.} \Use{y.}"),
-                kxu(r"\Grammar{n.} harm. \Use[idiom]{\B{kxu si}, harm.}"),
+                kxu(r"\Grammar{n.} \Sense{harm. \Use[of people]{x.} \Use{y.}}"),
+                kxu(r"\Grammar{n.} \Sense{harm. \Use[idiom]{\B{kxu si}, harm.}}"),
                 kxu(
                     r"\Sense{\Grammar{n.} harm. \Use[a]{x.} \Use[b]{y."
                     r" \SubUse[c]{z.} \SubUse{w.}}} \Sense{\Grammar{vtr.} harm."
@@ -1050,23 +1050,110 @@ class PartTests(unittest.TestCase):
                 ),
                 kxu(r"\Grammar{n.} \Sense{harm.} \Sense{damage.}"),
                 kxu(
-                    r"\Grammar{vin.} \Use{x. \Variant*[agent.]{kxul}{\Pronunciation{k'ul}}}"
-                    r" \Use{y.}"
+                    r"\Grammar{vin.} \Sense{harm. \Use{x. \Variant*[agent.]{kxul}{\Pronunciation{k'ul}}}"
+                    r" \Use{y.}}"
                 ),
             ),
             [],
         )
 
-    def test_a_lone_sense_is_an_error(self) -> None:
+    def test_a_lone_sense_passes(self) -> None:
+        self.assertEqual(
+            part_errors(
+                kxu(r"\Grammar{n.} \Sense{harm.}"),
+                kxu(r"\Grammar{n.} \Sense{harm. \Use[idiom]{x.}} \SeeAlso{\Ref{kxu}{kxu}}"),
+            ),
+            [],
+        )
+
+    def test_headword_or_form_without_a_sense_is_an_error(self) -> None:
+        messages = part_errors(
+            kxu(r"\Grammar{n.} harm."),
+            kxu(
+                r"\Grammar{n.} \Sense{harm.}"
+                r" \Form{a}{a}{\Ref{kxu}{kxu}}{\Pronunciation{a} \Grammar{n.} we.}"
+            ),
+        )
+        self.assertEqual(len(messages), 2, messages)
+        self.assertTrue(all("no \\Sense" in message for message in messages), messages)
+
+    def test_text_between_the_head_and_a_sense_is_an_error(self) -> None:
+        self.assertEqual(
+            part_errors(kxu(r"\emph{prod.} \Grammar{n.} \Sense{harm.} \SeeAlso{\Ref{kxu}{kxu}}")),
+            [],
+        )
+        messages = part_errors(
+            kxu(r"\Grammar{n.} harm. \Sense{x.}"),
+            kxu(r"\Grammar{n.} \Sense{x.} harm. \SeeAlso{\Ref{kxu}{kxu}}"),
+            kxu(r"\Grammar{n.} \Sense{x.} harm."),
+        )
+        self.assertEqual(len(messages), 3, messages)
+        self.assertTrue(all("outside every \\Sense" in m for m in messages), messages)
+
+    def test_head_macro_after_the_first_sense_is_an_error(self) -> None:
+        messages = part_errors(
+            kxu(r"\Sense{harm.} \Grammar{n.}"),
+            kxu(r"\Grammar{n.} \Sense{harm.} \Category{fauna}"),
+        )
+        self.assertEqual(len(messages), 2, messages)
+        self.assertTrue(all("after the first \\Sense" in m for m in messages), messages)
+
+    def test_label_or_list_in_a_lone_sense_is_an_error(self) -> None:
+        messages = part_errors(
+            kxu(r"\Grammar{n.} \Sense{\Category{fauna} harm.}"),
+            kxu(r"\Grammar{vtr.} \Sense{\InfixPositions{1,2} harm.}"),
+            kxu(r"\Grammar{n.} \Sense{harm. \SeeAlso{\Ref{kxu}{kxu}}}"),
+        )
+        self.assertEqual(len(messages), 3, messages)
+        self.assertTrue(all("lone \\Sense" in m for m in messages), messages)
+        # a list of one use, or of one of several senses, stays where it is
+        self.assertEqual(
+            part_errors(
+                kxu(r"\Grammar{n.} \Sense{harm. \Use[idiom]{x. \SeeAlso{\Ref{kxu}{kxu}}}}"),
+                kxu(r"\Grammar{n.} \Sense{harm. \SeeAlso{\Ref{kxu}{kxu}}} \Sense{damage.}"),
+            ),
+            [],
+        )
+
+    def test_gloss_in_an_unlabelled_first_use_is_an_error(self) -> None:
+        messages = part_errors(kxu(r"\Grammar{n.} \Sense{\Use{harm.} \Use[idiom]{x.}}"))
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("unlabelled first \\Use", messages[0])
+        self.assertEqual(
+            part_errors(kxu(r"\Grammar{n.} \Sense{harm. \Use{x.} \Use{y.}}")),
+            [],
+        )
+
+    def test_word_type_in_a_lone_sense_is_an_error(self) -> None:
         messages = part_errors(kxu(r"\Sense{\Grammar{n.} harm.}"))
-        self.assertEqual(len(messages), 1)
-        self.assertIn("lone \\Sense", messages[0])
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("belongs in the head", messages[0])
+
+    def test_example_or_use_outside_every_sense_is_an_error(self) -> None:
+        messages = part_errors(
+            kxu(r"\Grammar{n.} \Sense{harm.} \Example*{x}{y}"),
+            kxu(r"\Grammar{n.} \Sense{harm.} \Example{x}{y}{s}"),
+            kxu(r"\Grammar{n.} \Sense{harm.} \Use[idiom]{x.}"),
+        )
+        self.assertEqual(len(messages), 3, messages)
+
+    def test_sub_use_in_a_sense_is_an_error(self) -> None:
+        messages = part_errors(
+            kxu(
+                r"\Grammar{n.} \Sense{harm.}"
+                r" \Form{a}{a}{\Ref{kxu}{kxu}}{\Pronunciation{a} \Grammar{n.}"
+                r" \Sense{we. \SubUse[x]{y.} \SubUse[z]{w.}}}"
+            ),
+            kxu(r"\Grammar{n.} \Sense{harm. \SubUse[x]{y.} \SubUse[z]{w.}}"),
+        )
+        self.assertEqual(len(messages), 4, messages)
+        self.assertTrue(all("must stand in \\Use" in m for m in messages), messages)
 
     def test_a_lone_use_or_sub_use_without_a_label_is_an_error(self) -> None:
         messages = part_errors(
-            kxu(r"\Grammar{n.} harm. \Use{x.}"),
+            kxu(r"\Grammar{n.} \Sense{harm. \Use{x.}}"),
             kxu(r"\Grammar{n.} \Sense{harm. \Use{x.}} \Sense{damage.}"),
-            kxu(r"\Grammar{n.} \Use[a]{harm. \SubUse{x.}} \Use{y.}"),
+            kxu(r"\Grammar{n.} \Sense{\Use[a]{harm. \SubUse{x.}} \Use{y.}}"),
         )
         self.assertEqual(len(messages), 3)
         self.assertTrue(all("lone" in message for message in messages))
@@ -1088,16 +1175,16 @@ class PartTests(unittest.TestCase):
 
     def test_pronunciation_or_dialect_form_in_a_part_is_an_error(self) -> None:
         messages = part_errors(
-            kxu(r"\Grammar{n.} \Use[a]{\Pronunciation{k'u} x.} \Use[b]{y.}"),
-            kxu(r"\Grammar{n.} \Use[a]{\DialectForm{rn}{kxù}{k'U} x.} \Use[b]{y.}"),
+            kxu(r"\Grammar{n.} \Sense{\Use[a]{\Pronunciation{k'u} x.} \Use[b]{y.}}"),
+            kxu(r"\Grammar{n.} \Sense{\Use[a]{\DialectForm{rn}{kxù}{k'U} x.} \Use[b]{y.}}"),
         )
         self.assertEqual(len(messages), 2)
 
     def test_derivatives_in_a_part_is_an_error(self) -> None:
         messages = part_errors(
             kxu(
-                r"\Grammar{n.} \Use[a]{x. \Derivatives{\Derivative{kxu}{kxu}{harm}}}"
-                r" \Use[b]{y.}"
+                r"\Grammar{n.} \Sense{\Use[a]{x. \Derivatives{\Derivative{kxu}{kxu}{harm}}}"
+                r" \Use[b]{y.}}"
             )
         )
         self.assertEqual(len(messages), 1)
@@ -1105,32 +1192,32 @@ class PartTests(unittest.TestCase):
 
     def test_etymology_in_a_part_is_an_error(self) -> None:
         messages = part_errors(
-            kxu(r"\Grammar{n.} \Use[a]{x. \Etymology{\Ref{kxu}{kxu}}} \Use[b]{y.}")
+            kxu(r"\Grammar{n.} \Sense{\Use[a]{x. \Etymology{\Ref{kxu}{kxu}}} \Use[b]{y.}}")
         )
         self.assertEqual(len(messages), 1)
         self.assertIn("whole headword", messages[0])
 
     def test_part_in_the_wrong_place_is_an_error(self) -> None:
         messages = part_errors(
-            kxu(r"\Grammar{n.} \Use[a]{\Sense{x.} \Sense{y.}} \Use[b]{y.}"),
-            kxu(r"\Grammar{n.} \SubUse[a]{x.} \SubUse[b]{y.}"),
+            kxu(r"\Grammar{n.} \Sense{\Use[a]{\Sense{x.} \Sense{y.}} \Use[b]{y.}}"),
+            kxu(r"\Grammar{n.} \Sense{x.} \SubUse[a]{x.} \SubUse[b]{y.}"),
             r"\SubUse[a]{x.}",
         )
-        self.assertEqual(len(messages), 5)
+        self.assertEqual(len(messages), 5, messages)
 
     def test_case_uses_in_case_order_pass(self) -> None:
         self.assertEqual(
             part_errors(
                 kxu(
-                    r"\Grammar{pn.} I. \Use[subjective]{x.} \Use[agentive]{x.}"
+                    r"\Grammar{pn.} \Sense{I. \Use[subjective]{x.} \Use[agentive]{x.}"
                     r" \Use[genitive]{x.} \Use[dative]{x.} \Use[patientive]{x.}"
-                    r" \Use[topical]{x.}"
+                    r" \Use[topical]{x.}}"
                 ),
-                kxu(r"\Grammar{pn.} I. \Use[genitive]{x.} \Use[idiom]{x.} \Use[dative]{x.}"),
+                kxu(r"\Grammar{pn.} \Sense{I. \Use[genitive]{x.} \Use[idiom]{x.} \Use[dative]{x.}}"),
                 kxu(
-                    r"\Grammar{pn.} I. \Use[genitive]{x.} \Use[dative]{x.}"
-                    r" \Form{a}{a}{\Ref{kxu}{kxu}}{\Pronunciation{a} \Grammar{pn.} we."
-                    r" \SubUse[subjective]{x.} \SubUse[topical]{x.}}"
+                    r"\Grammar{pn.} \Sense{I. \Use[genitive]{x.} \Use[dative]{x.}}"
+                    r" \Form{a}{a}{\Ref{kxu}{kxu}}{\Pronunciation{a} \Grammar{pn.} \Sense{we."
+                    r" \Use[subjective]{x.} \Use[topical]{x.}}}"
                 ),
             ),
             [],
@@ -1139,24 +1226,24 @@ class PartTests(unittest.TestCase):
     def test_case_uses_out_of_case_order_are_an_error(self) -> None:
         messages = part_errors(
             kxu(
-                r"\Grammar{pn.} I. \Use[subjective]{x.} \Use[patientive]{x.}"
-                r" \Use[genitive]{x.}"
+                r"\Grammar{pn.} \Sense{I. \Use[subjective]{x.} \Use[patientive]{x.}"
+                r" \Use[genitive]{x.}}"
             ),
-            kxu(r"\Grammar{pn.} I. \Use[a]{x. \SubUse[dative]{y.} \SubUse[agentive]{z.}}"
-                r" \Use[b]{y.}"),
+            kxu(r"\Grammar{pn.} \Sense{I. \Use[a]{x. \SubUse[dative]{y.} \SubUse[agentive]{z.}}"
+                r" \Use[b]{y.}}"),
             kxu(r"\Grammar{pn.} \Sense{I. \Use[topical]{x.} \Use[dative]{y.}} \Sense{me.}"),
         )
         self.assertEqual(len(messages), 3)
         self.assertTrue(all("case order" in message for message in messages))
 
     def test_topic_as_a_case_label_is_an_error(self) -> None:
-        messages = part_errors(kxu(r"\Grammar{pn.} I. \Use[dative]{x.} \Use[topic]{y.}"))
+        messages = part_errors(kxu(r"\Grammar{pn.} \Sense{I. \Use[dative]{x.} \Use[topic]{y.}}"))
         self.assertEqual(len(messages), 1)
         self.assertIn("topical", messages[0])
 
     def test_a_capitalised_case_label_is_an_error_and_still_ordered(self) -> None:
         messages = part_errors(
-            kxu(r"\Grammar{pn.} I. \Use[Topic]{x.} \Use[Genitive]{y.}")
+            kxu(r"\Grammar{pn.} \Sense{I. \Use[Topic]{x.} \Use[Genitive]{y.}}")
         )
         self.assertEqual(len(messages), 3)
         self.assertIn("'topical' instead", messages[0])
@@ -1168,10 +1255,10 @@ class PartTests(unittest.TestCase):
             kxu(r"\Grammar{n.} \Sense{harm.} \Sense{damage.} \Use[idiom]{x.}")
         )
         self.assertEqual(len(messages), 1)
-        self.assertIn("beside a \\Sense", messages[0])
+        self.assertIn("\\Use must stand in \\Sense", messages[0])
 
     def test_reference_in_a_use_label_is_walked(self) -> None:
-        source = kxu(r"\Grammar{n.} \Use[with \Ref{kxu}{kxu}]{x.} \Use[b]{y.}")
+        source = kxu(r"\Grammar{n.} \Sense{\Use[with \Ref{kxu}{kxu}]{x.} \Use[b]{y.}}")
         macros = list(walk(source, Path("t.tex"), 0, len(source)))
         reference = next(macro for macro in macros if macro.name == "Ref")
         self.assertEqual(reference.parent.name, "Use")
@@ -1817,7 +1904,7 @@ class VariantTests(unittest.TestCase):
         self.assertTrue(any(r"\Etymology" in message for message in messages))
 
 
-TSYIP = r"""\Headword{-tsyIp}{\B{\mbox{-tsyìp}}}{\Pronunciation{\t{ts}jIp} \Grammar{suf.} diminutive.}
+TSYIP = r"""\Headword{-tsyIp}{\B{\mbox{-tsyìp}}}{\Pronunciation{\t{ts}jIp} \Grammar{suf.} \Sense{diminutive.}}
 """
 
 
@@ -1836,20 +1923,20 @@ def form_errors(*entries: str) -> list[str]:
     return found
 
 
-def pam(body: str = "", head: str = r"\Pronunciation{pam} \Grammar{n.} sound.") -> str:
+def pam(body: str = "", head: str = r"\Pronunciation{pam} \Grammar{n.} \Sense{sound.}") -> str:
     return r"\Headword{pam}{\B{pam}}{" + head + " " + body + "}"
 
 
-def form(anchor: str = "pamtsyIp", body: str = r"""\Pronunciation{"pam.\t{ts}jIp} \Grammar{n.} small sound.""",
+def form(anchor: str = "pamtsyIp", body: str = r"""\Pronunciation{"pam.\t{ts}jIp} \Grammar{n.} \Sense{small sound.}""",
          affixes: str = r"\Ref{-tsyIp}{\mbox{-tsyìp}}") -> str:
     return rf"\Form{{{anchor}}}{{{anchor}}}{{{affixes}}}{{{body}}}"
 
 
 class FormTests(unittest.TestCase):
-    def test_form_with_pronunciation_word_type_examples_and_sub_use_passes(self) -> None:
+    def test_form_with_pronunciation_word_type_examples_and_use_passes(self) -> None:
         body = (
-            r"""\Pronunciation{"pam.\t{ts}jIp} \Grammar{n.} \Category{fauna} small sound."""
-            r" \Example*{Pamtsyìp.}{A little sound.} \SubUse[proverb]{\Example*{x}{y}}"
+            r"""\Pronunciation{"pam.\t{ts}jIp} \Grammar{n.} \Category{fauna} \Sense{small sound."""
+            r" \Example*{Pamtsyìp.}{A little sound.} \Use[proverb]{\Example*{x}{y}}}"
             r" \SeeAlso{\Ref{-tsyIp}{\mbox{-tsyìp}}}"
         )
         self.assertEqual(form_errors(pam(form(body=body))), [])
@@ -1860,8 +1947,8 @@ class FormTests(unittest.TestCase):
 
     def test_form_without_pronunciation_or_word_type_is_an_error(self) -> None:
         for body, missing in (
-            (r"\Grammar{n.} small sound.", "\\Pronunciation"),
-            (r"""\Pronunciation{"pam.\t{ts}jIp} small sound.""", "\\Grammar"),
+            (r"\Grammar{n.} \Sense{small sound.}", "\\Pronunciation"),
+            (r"""\Pronunciation{"pam.\t{ts}jIp} \Sense{small sound.}""", "\\Grammar"),
         ):
             with self.subTest(missing=missing):
                 messages = form_errors(pam(form(body=body)))
@@ -1891,12 +1978,12 @@ class FormTests(unittest.TestCase):
                 self.assertIn("affix", messages[0])
 
     # ma + 'itan: a form built with a word, not an affix
-    ITAN = r"""\Headword{'itan}{\B{'itan}}{\Pronunciation{"Pi.tan} \Grammar{n.} son. %s}"""
+    ITAN = r"""\Headword{'itan}{\B{'itan}}{\Pronunciation{"Pi.tan} \Grammar{n.} \Sense{son.} %s}"""
 
     def ma(self, affixes: str = r"\Ref{'itan}{'itan}") -> str:
         return (
-            r"\Headword{ma}{\B{ma}}{\Pronunciation{ma} \Grammar{part.} vocative. "
-            + form("maitan", body=r"""\Pronunciation{ma."i.tan} \Grammar{ph.} my son.""", affixes=affixes)
+            r"\Headword{ma}{\B{ma}}{\Pronunciation{ma} \Grammar{part.} \Sense{vocative.} "
+            + form("maitan", body=r"""\Pronunciation{ma."i.tan} \Grammar{ph.} \Sense{my son.}""", affixes=affixes)
             + "}"
         )
 
@@ -1929,9 +2016,9 @@ class FormTests(unittest.TestCase):
         self.assertEqual(
             form_errors(
                 pam(form() + r" \Derivatives{\Derivative{fpamtsyIp}{fpamtsyìp}{x}}"),
-                r"\Headword{fpamtsyIp}{\B{fpamtsyìp}}{\Pronunciation{fpam} \Grammar{n.} x."
+                r"\Headword{fpamtsyIp}{\B{fpamtsyìp}}{\Pronunciation{fpam} \Grammar{n.} \Sense{x.}"
                 r" \Etymology{\Ref{f-}{f-} \Ref{pamtsyIp}{pamtsyìp}}}",
-                r"\Headword{f-}{\B{\mbox{f-}}}{\Pronunciation{f} \Grammar{pref.} x.}",
+                r"\Headword{f-}{\B{\mbox{f-}}}{\Pronunciation{f} \Grammar{pref.} \Sense{x.}}",
             ),
             [],
         )
@@ -1953,11 +2040,11 @@ class FormTests(unittest.TestCase):
         self.assertTrue(any("'pamtsyIp'" in m and "order" in m for m in messages), messages)
 
     def test_form_spelled_like_a_headword_is_an_error(self) -> None:
-        spelled = rf"\Form{{pamtsyIp}}{{\cp{{pam}}tsyìp}}{{\Ref{{-tsyIp}}{{x}}}}{{\Pronunciation{{pam}} \Grammar{{n.}} x.}}"
+        spelled = rf"\Form{{pamtsyIp}}{{\cp{{pam}}tsyìp}}{{\Ref{{-tsyIp}}{{x}}}}{{\Pronunciation{{pam}} \Grammar{{n.}} \Sense{{x.}}}}"
         self.assertEqual(form_errors(pam(spelled)), [])
         messages = form_errors(
             pam(spelled),
-            r"\Headword{pamtsyIp1}{\B{pamtsyìp}}{\Pronunciation{pam} \Grammar{n.} x.}",
+            r"\Headword{pamtsyIp1}{\B{pamtsyìp}}{\Pronunciation{pam} \Grammar{n.} \Sense{x.}}",
         )
         self.assertTrue(any("'pamtsyIp'" in m and "headword" in m for m in messages), messages)
 
@@ -2000,7 +2087,7 @@ class FormTests(unittest.TestCase):
             r" \SeeAlso{\Ref{pam}{pam}} \Derivatives{\Derivative{fpam}{fpam}{x}}}"
         )
         fpam = (
-            r"\Headword{fpam}{\B{fpam}}{\Pronunciation{fpam} \Grammar{n.} x."
+            r"\Headword{fpam}{\B{fpam}}{\Pronunciation{fpam} \Grammar{n.} \Sense{x.}"
             r" \Etymology{\Ref{tsyey}{x} \Ref{pam}{pam}} \SeeAlso{\Ref{pamtsyIp}{x}}}"
         )
         messages = form_errors(
@@ -2020,7 +2107,7 @@ class FormTests(unittest.TestCase):
         self.assertEqual([message for _, message in check_variants(macros)], [])
 
     def test_infix_positions_in_a_form_count_its_own_pronunciation(self) -> None:
-        body = r"""\Pronunciation{"z$\cdot$Ej.k$\cdot$o} \Grammar{vtr.} \InfixPositions{1,2} heal."""
+        body = r"""\Pronunciation{"z$\cdot$Ej.k$\cdot$o} \Grammar{vtr.} \InfixPositions{1,2} \Sense{heal.}"""
         self.assertEqual(form_errors(pam(form(body=body))), [])
 
 
