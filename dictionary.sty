@@ -46,8 +46,21 @@
 \newcommand{\LINK}[2]{{\color{blue}\href{#1}{\textsc{#2}}}}
 \newcommand{\cp}[1]{{\color{Plum}{#1}}}
 \newcommand{\cb}[1]{{\color{blue}{#1}}}
-\newcommand{\HT}[2]{\hypertarget{#1}{#2}}
-\newcommand{\HL}[2]{\hyperlink{#1}{#2}}
+% A link target and a link to it, named by an anchor: the spelling of a
+% headword or form (tìn). The PDF name is ASCII, each byte above 127 written
+% as @ and two hex digits (t@c3@acn): MuPDF reads a link's name as Latin-1
+% and looks it up as UTF-8, so a name with UTF-8 bytes would not resolve.
+\ExplSyntaxOn
+\cs_new:Npn \Dictionary@linkname #1 { \str_map_function:nN {#1} \__dictionary_linkchar:N }
+\cs_new:Npn \__dictionary_linkchar:N #1
+  {
+    \int_compare:nNnTF { `#1 } > { 127 }
+      { @ \str_lowercase:f { \int_to_Hex:n { `#1 } } }
+      { #1 }
+  }
+\ExplSyntaxOff
+\newcommand{\HT}[2]{\hypertarget{\Dictionary@linkname{#1}}{#2}}
+\newcommand{\HL}[2]{\hyperlink{\Dictionary@linkname{#1}}{#2}}
 \newcommand{\DictionaryEntry}[1]{%
   \begingroup
   \hi
@@ -55,9 +68,14 @@
   \endgroup
   \global\Dictionary@afterpartfalse
 }
-% \Headword{anchor}{display}{body}; the display's homograph number is
-% generated (see \Dictionary@word).
-\newcommand{\Headword}[3]{%
+% \Headword[anchor]{display}{body}: the anchor is derived from the display
+% (see \Dictionary@anchor) and written only where another head has taken
+% it; the display's homograph number is generated (see \Dictionary@word).
+\NewDocumentCommand{\Headword}{o m +m}{%
+  \Dictionary@anchor{#1}{#2}%
+  \Dictionary@withanchor\Dictionary@headword{#2}{#3}%
+}
+\newcommand{\Dictionary@headword}[3]{%
   \global\Dictionary@afterlabelfalse
   \global\Dictionary@inheadtrue
   \Dictionary@countsenses{#3}%
@@ -117,22 +135,47 @@
 % and the groups counted on this pass, to compare with it at the end.
 \bool_new:N \g__dictionary_aux_changed_bool
 \seq_new:N \g__dictionary_groups_seq
-% The group a display #1 belongs to, into \l__dictionary_key_str.
-% The display is read as a string, one character at a time: a command (a \
-% and its letters with the space after them, or a \ and one other character)
-% and every brace are dropped, runs of spaces kept as one.
+% The group a display #1 belongs to, into \l__dictionary_key_str: its
+% spelling with the ASCII letters lowercased.
+\cs_new_protected:Npn \__dictionary_homograph_key:n #1
+  {
+    \__dictionary_spelling:n {#1}
+    \str_set:Nx \l__dictionary_key_str { \str_lowercase:f { \l__dictionary_key_str } }
+  }
+% The spelling of a display #1, into \l__dictionary_key_str. The display is
+% read as a string, one character at a time: a command (a \ and its letters
+% with the space after them, or a \ and one other character) and every brace
+% are dropped, runs of spaces kept as one.
 \int_new:N \l__dictionary_key_state_int % 0 text, 1 after a \, 2 in a command name
 \int_new:N \l__dictionary_key_code_int
 \bool_new:N \l__dictionary_key_space_bool
-\cs_new_protected:Npn \__dictionary_homograph_key:n #1
+\cs_new_protected:Npn \__dictionary_spelling:n #1
   {
     \str_clear:N \l__dictionary_key_str
     \int_zero:N \l__dictionary_key_state_int
     \bool_set_false:N \l__dictionary_key_space_bool
     \str_map_inline:nn {#1} { \__dictionary_key_character:n {##1} }
-    \str_set:Nx \l__dictionary_key_str { \str_lowercase:f { \l__dictionary_key_str } }
     \str_set:Nx \l__dictionary_key_str { \tl_trim_spaces:V \l__dictionary_key_str }
   }
+% A head's anchor, into \l__dictionary_anchor_tl: #1, written in brackets,
+% or else derived from the display #2: its spelling, letters as written (ì,
+% ä, capitals), affix marks kept as printed (-pe, pe+) and an infix's ‹› as
+% <> (<eyk>). scripts/validate_dictionary.py derives it the same way, in
+% derived_anchor.
+\tl_new:N \l__dictionary_anchor_tl
+\cs_new_protected:Npn \Dictionary@anchor #1#2
+  {
+    \IfNoValueTF {#1}
+      {
+        \__dictionary_spelling:n {#2}
+        \str_replace_all:Nnn \l__dictionary_key_str { ‹ } { < }
+        \str_replace_all:Nnn \l__dictionary_key_str { › } { > }
+        \tl_set_eq:NN \l__dictionary_anchor_tl \l__dictionary_key_str
+      }
+      { \tl_set:Nx \l__dictionary_anchor_tl { \tl_to_str:n {#1} } }
+  }
+% #1 called with the anchor just set as its first argument.
+\cs_new:Npn \Dictionary@withanchor #1 { \exp_args:NV #1 \l__dictionary_anchor_tl }
 % One character #1 of the display: inside a command it is dropped (the space
 % that ends a command name with it); otherwise it goes to the text.
 \cs_new_protected:Npn \__dictionary_key_character:n #1
@@ -193,9 +236,10 @@
         \bool_set_false:N \l__dictionary_key_space_bool
       }
   }
-% A headword or redirect, anchor #1, display #2: its number counted and
-% written to the .aux with its display, and \l__dictionary_homograph_tl set
-% to the superscript it prints, empty for a word read like no other.
+% A headword or redirect, anchor #1 (a redirect's name for the .aux, =1,
+% =2, ...), display #2: its number counted and written to the .aux with its
+% display, and \l__dictionary_homograph_tl set to the superscript it prints,
+% empty for a word read like no other.
 \cs_new_protected:Npn \Dictionary@word #1#2
   {
     \__dictionary_homograph_key:n {#2}
@@ -503,11 +547,11 @@
 % Below the head a labelled variant prints its labels, word and body without
 % a bracket. \Variant* is a regular form: printed the same, with no redirect;
 % regular number forms (dual, trial, pl., short pl.) are not given at all.
-% \Redirect[labels]{anchor}{display}{target}
-% is a line of its own: the display in bold, the labels, " : ", the \Ref
-% targets with commas between them, and the period. Labels come from the
-% closed list in scripts/validate_dictionary.py; perf and imperf are set in
-% small capitals, the others in italics.
+% \Redirect[labels]{display}{target} is a line of its own, no link target:
+% the display in bold, the labels, " : ", the \Ref targets with commas
+% between them, and the period. Labels come from the closed list in
+% scripts/validate_dictionary.py; perf and imperf are set in small capitals,
+% the others in italics.
 \newif\ifDictionary@inhead
 \newif\ifDictionary@invariants
 \ExplSyntaxOn
@@ -575,16 +619,21 @@
 \newcommand{\Dictionary@variantsclose}{%
   \ifDictionary@invariants)\global\Dictionary@invariantsfalse\fi
 }
-\NewDocumentCommand{\Redirect}{O{} m m m}{%
+% A redirect is no link target: the reader follows its targets. It still
+% counts in its homograph group (fil², beside the headword fil¹), under a
+% name of its own for the .aux, =1, =2, ... in the order the redirects stand.
+\newcounter{DictionaryRedirect}
+\NewDocumentCommand{\Redirect}{O{} m m}{%
   \hi
-  \Dictionary@word{#2}{#3}%
-  \HT{#2}{\B{\Dictionary@text{#3}\Dictionary@homographnumber}}%
+  \stepcounter{DictionaryRedirect}%
+  \expandafter\Dictionary@word\expandafter{\expandafter=\the\value{DictionaryRedirect}}{#2}%
+  \B{\Dictionary@text{#2}\Dictionary@homographnumber}%
   \if\relax\detokenize{#1}\relax\else\space\Dictionary@labels{#1}\fi
   ~:~%
   \begingroup
     \let\Ref\Dictionary@listitem
     \Dictionary@firstitemtrue
-    \ignorespaces#4\unskip
+    \ignorespaces#3\unskip
   \endgroup
   .%
 }
@@ -790,7 +839,8 @@
     \__dictionary_body:n {#2}
   }
 % A word formed from the headword with productive affixes, of predictable
-% meaning: \Form{anchor}{display}{affix references}{body}, after the entry's
+% meaning: \Form[anchor]{display}{affix references}{body}, the anchor
+% derived from the display as a headword's, after the entry's
 % uses and before its lists. The affix references may also name another
 % headword the form is built with (ma + 'itan: maitan under ma); that word
 % then lists the form under its Derivatives, as for an Etymology. A form
@@ -801,10 +851,15 @@
 % whose word type changes holds two or more \Sense{\Grammar{..} ..}s,
 % numbered i., ii. of its own, with \Use in them as in a headword.
 % Every form has a \Redirect of its own spelling naming the headword, then
-% the form: \Redirect{..}{fì\cp{trr}}{\Ref{trr}{trr}\FormMark\Ref{fItrr}{fìtrr}}
+% the form: \Redirect{fì\cp{trr}}{\Ref{trr}\FormMark\Ref{fìtrr}}
 % prints "fìtrr : trr ▹ fìtrr."; \FormMark is the ▹, with no comma.
 % It replaces hyperref's \Form, which opens a PDF form and is not used here.
-\DeclareDocumentCommand{\Form}{m m m m}
+\DeclareDocumentCommand{\Form}{o m m m}
+  {
+    \Dictionary@anchor {#1} {#2}
+    \Dictionary@withanchor \__dictionary_form:nnnn {#2} {#3} {#4}
+  }
+\cs_new_protected:Npn \__dictionary_form:nnnn #1#2#3#4
   {
     \unskip \\
     \Dictionary@formsymbol \kern 0.33em
@@ -972,15 +1027,18 @@
 %   for an example citing a source key from 05_sources.tex; | between renderings,
 %   {|} for a verse break; \Example*{..}{..} when deliberately unsourced;
 %   \Source{key} for a source of the word or a note; \Literally{..} for [lit. ..]
-% \Ref{anchor}{dis\-play} links to an entry; \Ref[form]{tseng}{tse\-nge} when the
-%   display is a form of the headword; homograph numbers are generated, never typed:
-%   \Headword{tute1}{\B{\cp{tu}te}} prints tute¹, and \Ref{tute1}, without a display,
-%   the target's display with its number, as does a written display that reads like
-%   the target (\Ref{tute1}{tu\-te}); a form or inflected mention prints as it stands;
-%   the anchor's digit is only an ID; \HL{}{} only outside entries
-% Hyperlink targets use ASCII substitutions such as ì = I and ä = A, and mark an
-%   affix as it is printed: a prefix's ends in - (nI-), a suffix's starts with -
-%   (-tsyIp), an infix's is in angle brackets (<eyk> for ‹eyk›, beside eyk)
+% \Headword{\B{t\cp{ì}n}}{..} has the anchor tìn, the spelling of its display: soft
+%   hyphens, commands and braces dropped, letters as written (ì, ä, capitals: Eywa),
+%   affix marks as printed (-tsyìp, nì-, pe+, <eyk> for ‹eyk›, beside eyk); a second
+%   head spelled alike writes its own, \Headword[kelutral2]{\B{kelutral}}{..}, and
+%   only then: the word there first keeps the bare anchor for good
+% \Ref{tìn} links to an entry and prints the target's display; \Ref{anchor}{dis\-play}
+%   only where the display differs (a soft hyphen the target lacks, a mention);
+%   \Ref[form]{tseng}{tse\-nge} when the display is a form of the headword; homograph
+%   numbers are generated, never typed: tute prints tute¹, and \Ref{tute2} tute²,
+%   as does a written display that reads like the target (\Ref{tute2}{tu\-te}); a form
+%   or inflected mention prints as it stands; an anchor's digit is only an ID;
+%   \HL{}{} only outside entries
 % \ding{96}  botany, flora
 % \ding{214} opposite of
 % \ding{43}  see or compare with entry
@@ -990,7 +1048,7 @@
 %   only on the headword, its targets those listing the entry under \Derivatives;
 %   a repeated \SeeAlso adds a ;-group; \ding{43}~ by hand only in free text
 % \Derivatives{\Derivative{anchor}{dis\-play}{gloss, no final period}}, last in the entry;
-%   \Derivative[form]{...} as on \Ref; \Derivative{tute1}{}{..}, the display empty,
+%   \Derivative[form]{...} as on \Ref; \Derivative{tute}{}{..}, the display empty,
 %   prints the target's with its homograph number
 %   items in grapheme order of their targets; \Derivatives[unsorted]{...} keeps a paradigm's order
 % \Use[subjective]{..} through \Use[topical]{..} for a pronoun's case forms, in case order:
@@ -1008,12 +1066,13 @@
 %   pronounced like the headword; \Variant{\cp{tse}nge}{\Pronunciation{..}} prints or;
 %   \Variant*[dat.]{oer}{} for a regular form, which gets no redirect; a regular
 %   number form is not given
-% \Redirect[pl.]{ay'llngo}{ay\-'ll\-ngo}{\Ref{'llngo}{'llngo}} for every irregular variant not spelled
+% \Redirect[pl.]{ay\-'ll\-ngo}{\Ref{'llngo}} for every irregular variant not spelled
 %   like a headword, and for homographs (also a regular number form spelled like another
-%   word: \Redirect[short pl.]{fil2}{fil}{\Ref{pil}{pil}}), a line of its own in alphabetical place; no
-%   IPA, no final period; labels coll., short, abbr., dual, trial, pl., short pl., agent., gen., dat., pat., top.,
-%   perf, imperf, the same on the variant and its redirect
-% \Form{pamtsyIp}{\cp{pam}tsyìp}{\Ref{-tsyIp}{\mbox{-tsyìp}}}{\Pronunciation{..} \Grammar{n.} \Sense{gloss.}}
+%   word: \Redirect[short pl.]{fil}{\Ref{pil}}), a line of its own in alphabetical place; no
+%   anchor and no link to it, no IPA, no final period; labels coll., short, abbr., dual, trial,
+%   pl., short pl., agent., gen., dat., pat., top., perf, imperf, the same on the variant and
+%   its redirect
+% \Form{\cp{pam}tsyìp}{\Ref{-tsyìp}}{\Pronunciation{..} \Grammar{n.} \Sense{gloss.}}
 %   for a word built from the headword with productive affixes (or with another
 %   headword: ma + 'itan) and of predictable meaning, in its entry after the uses and
 %   before the lists, in alphabetical order; its own link target, with a \Redirect of

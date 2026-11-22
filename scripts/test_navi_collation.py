@@ -43,23 +43,25 @@ class CollationTests(unittest.TestCase):
         self.assertEqual(collation_key("-a+2"), collation_key("a"))
         self.assertEqual(collation_key("<a>"), collation_key("a"))
 
-    def test_meta_construction_collates_with_its_prefix(self) -> None:
-        self.assertEqual(collation_key("tì-us"), collation_key("tì"))
-        self.assertEqual(collation_key("tì-us", "tI."), collation_key("tì", "tI."))
+    def test_capitals_collate_as_small_letters(self) -> None:
+        self.assertEqual(collation_key("Atan"), collation_key("atan"))
 
 
 class HeadwordTests(unittest.TestCase):
-    def test_target_substitutions_are_decoded_from_the_display(self) -> None:
-        self.assertEqual(headword_word("sAfpIl", r"\B{säf\-pìl}"), "säfpìl")
+    def test_the_word_is_the_spelling_of_the_display(self) -> None:
+        self.assertEqual(headword_word(r"\B{säf\-pìl}"), "säfpìl")
 
-    def test_real_capitals_are_kept_as_letters(self) -> None:
-        self.assertEqual(headword_word("Aonung", r"\B{A\-o\-nung}"), "aonung")
+    def test_capitals_are_kept(self) -> None:
+        self.assertEqual(headword_word(r"\B{A\-o\-nung}"), "Aonung")
 
     def test_a_reference_in_the_display_counts_by_its_text(self) -> None:
-        self.assertEqual(headword_word("tI-us", r"\Ref{tI-}{\mbox{tì-}}"), "tì-us")
+        # tì- + ‹us› collates with its prefix tì-
+        self.assertEqual(headword_word(r"\Ref{tì-}{\mbox{tì-}}"), "tì-")
 
-    def test_affix_markers_outside_the_bold_text_are_ignored(self) -> None:
-        self.assertEqual(headword_word("ay+", r"\B{ay}\texttt{+}"), "ay+")
+    def test_affix_marks_are_kept(self) -> None:
+        self.assertEqual(headword_word(r"\B{ay}\texttt{+}"), "ay+")
+        self.assertEqual(headword_word(r"‹\B{eyk}›"), "<eyk>")
+        self.assertEqual(collation_key(headword_word(r"‹\B{eyk}›")), collation_key("eyk"))
 
     def test_main_ipa_is_the_first_ipa_argument(self) -> None:
         self.assertEqual(

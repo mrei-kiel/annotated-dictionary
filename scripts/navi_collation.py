@@ -51,14 +51,6 @@ def braced_argument(source: str, position: int) -> tuple[str, int] | None:
     return None
 
 
-def first_command_argument(source: str, command: str) -> str | None:
-    match = re.search(rf"\\{re.escape(command)}(?![A-Za-z])\s*", source)
-    if match is None:
-        return None
-    argument = braced_argument(source, match.end())
-    return argument[0] if argument is not None else None
-
-
 def latex_text(source: str) -> str:
     """Extract the plain text of a small display argument."""
     source = re.sub(r"\\I\s*\{.*", "", source, count=1, flags=re.DOTALL)
@@ -74,36 +66,11 @@ def latex_text(source: str) -> str:
     return re.sub(r"[{}]", "", source).strip()
 
 
-def target_text(source: str, display: str = "") -> str:
-    """Decode hyperlink target substitutions, keeping real capitals.
-
-    Targets write ä and ì as ``A`` and ``I``, but proper names also hold real
-    capital A and I. The typeset headword tells them apart.
-    """
-    display_letters = [character.casefold() for character in display if character.isalpha()]
-    letter_index = 0
-    decoded: list[str] = []
-    for character in source.strip():
-        displayed = (
-            display_letters[letter_index]
-            if letter_index < len(display_letters) and character.isalpha()
-            else None
-        )
-        if character == "A":
-            decoded.append("ä" if displayed == "ä" else "a")
-        elif character == "I":
-            decoded.append("ì" if displayed == "ì" else "i")
-        else:
-            decoded.append(character.lower())
-        if character.isalpha():
-            letter_index += 1
-    return "".join(decoded)
-
-
-def headword_word(anchor: str, display: str) -> str:
-    """The word a headword stands for, from its anchor and display text."""
-    bold = first_command_argument(display, "B")
-    return target_text(anchor, latex_text(bold if bold is not None else display))
+def headword_word(display: str) -> str:
+    """The word a headword, form or redirect stands for: the spelling of its
+    display, a reference in it read as its text (tì- + ‹us› as tì-), an
+    infix's ‹› as <>."""
+    return latex_text(display).replace("‹", "<").replace("›", ">")
 
 
 def main_ipa(body: str) -> str | None:
@@ -146,12 +113,9 @@ def diphthong_flags(word: str, ipa: str | None) -> list[bool]:
 
 
 def graphemes(word: str, ipa: str | None = None) -> tuple[str, ...]:
-    # Affix marks (-x, x-, x+, an infix's <x> anchor), productive-form and
-    # homograph marks are not part of the order.
+    # Affix marks (-x, x-, x+, an infix's <x>), productive-form and homograph
+    # marks are not part of the order.
     word = word.casefold()
-    # ``tì-us`` is the construction tì- + ‹us› and collates right after tì-.
-    if word == "tì-us":
-        word = "tì"
     word = re.sub(r"[-+.<>\d]", "", word)
     flags = iter(diphthong_flags(word, ipa))
     result: list[str] = []

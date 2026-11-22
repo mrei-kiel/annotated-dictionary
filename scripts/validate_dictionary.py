@@ -46,7 +46,7 @@ SIGNATURES = {
     "HL": (TARGET, TEXT),
     "Ref": (TARGET, TEXT),
     "Headword": (ANCHOR, TEXT, TEXT),
-    "Redirect": (ANCHOR, TEXT, TEXT),
+    "Redirect": (TEXT, TEXT),
     "Variant": (TEXT, TEXT),
     "Variant*": (TEXT, TEXT),
     "Form": (ANCHOR, TEXT, TEXT, TEXT),
@@ -72,6 +72,11 @@ SIGNATURES = {
 # its target's display. It is taken only straight after the target, as
 # \Dictionary@withdisplay in dictionary.sty takes it: \Ref{a} {b} has none.
 OPTIONAL_DISPLAY = ("Ref",)
+# Heads whose anchor is derived from their display, the spelling (see
+# derived_anchor), and written in brackets only where another head has taken
+# it: \Headword[kelutral2]{\B{kelutral}}{..}. Either way it stands as the
+# head's first argument. A \Redirect has no anchor.
+DERIVED_ANCHOR = ("Headword", "Form")
 
 # The relation lists, in the fixed order they share a bracket in. Each owner,
 # a headword or one of its parts, has one bracket; \Etymology and \Synonym
@@ -129,7 +134,7 @@ CASES = (
 CASE_LABELS = tuple(case for case, _ in CASES)
 CASE_LABEL_CORRECTIONS = {"topic": "topical"}
 # A word formed predictably from the headword with productive affixes, of
-# predictable meaning: \Form{anchor}{display}{affix references}{body}, in the
+# predictable meaning: \Form[anchor]{display}{affix references}{body}, in the
 # entry's body after its uses and before its lists. Its body is a small head:
 # a \Pronunciation and a \Grammar of its own.
 FORM_MACRO = "Form"
@@ -157,6 +162,8 @@ OPTIONS = {
     "Derivative": FORM,
     "Pronunciation": (COLLOQUIAL, STRESS_UNKNOWN),
     "DefineSource": None,  # the origin code, checked by check_sources
+    "Headword": None,  # a written anchor, checked by check_anchors
+    "Form": None,  # a written anchor, checked by check_anchors
     "Redirect": None,  # variant labels, checked by check_variants
     "Variant": None,
     "Variant*": None,
@@ -422,6 +429,8 @@ def walk(
 
         arguments: list[Argument] = []
         for index, role in enumerate(roles):
+            if name in DERIVED_ANCHOR and role == ANCHOR:
+                continue  # written in brackets or derived, below
             if (
                 name in OPTIONAL_DISPLAY
                 and index == len(roles) - 1
@@ -435,6 +444,10 @@ def walk(
             arguments.append(
                 Argument(role, text, position - 1 - len(text), position - 1)
             )
+        if name in DERIVED_ANCHOR and arguments:
+            display = arguments[0]
+            anchor = option if option is not None else derived_anchor(display.text)
+            arguments.insert(0, Argument(ANCHOR, anchor, display.start, display.start))
 
         macro = Macro(
             name=name,
@@ -576,7 +589,7 @@ def headword_keys(macros: Iterable[Macro]) -> dict[str, CollationKey]:
     (maitan, ma + 'itan, under 'itan)."""
     return {
         macro.arguments[0].text.strip(): collation_key(
-            headword_word(macro.arguments[0].text, macro.arguments[1].text),
+            headword_word(display_of(macro)),
             main_ipa(macro.arguments[-1].text),
         )
         for macro in macros
@@ -1335,7 +1348,7 @@ def check_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             last_form = child
             anchor = child.arguments[0].text.strip()
             key = collation_key(
-                headword_word(child.arguments[0].text, child.arguments[1].text),
+                headword_word(child.arguments[1].text),
                 main_ipa(child.arguments[3].text),
             )
             if previous is not None and key < previous[0]:
@@ -1346,65 +1359,137 @@ def check_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
 
 
 HOMOGRAPH_NUMBER_PATTERN = re.compile(r"\\textsuperscript\s*\{\s*\\on\s*\{\d+\}\s*\}")
-TRAILING_NUMBER_PATTERN = re.compile(r"\d+$")
 # Macros whose display the build gives a homograph number: the heads, and the
 # references, which print their target's.
 NUMBERED_DISPLAYS = ("Headword", "Redirect", "Ref", "Derivative")
 
 
-def affix_shape(anchor: str, display: str) -> tuple[bool, bool, bool]:
-    """The affix marks a word is printed with: -x, x- or x+, ‹x›. A word and
-    an affix of the same letters are told apart by them, not by a number."""
-    anchor = anchor.strip()
-    return anchor.startswith("-"), anchor.endswith(("-", "+")), "‹" in display
+def affix_shape(name: str, display: str) -> tuple[bool, bool, bool]:
+    """The affix marks a word is printed with, read from its name (see
+    name_of): -x, x- or x+, ‹x›. A word and an affix of the same letters are
+    told apart by them, not by a number."""
+    return name.startswith("-"), name.endswith(("-", "+")), "‹" in display
+
+
+def spelling(display: str) -> str:
+    """A display as dictionary.sty's \\__dictionary_spelling:n reads it:
+    commands (\\- among them) and braces dropped, runs of spaces as one. A
+    typed superscript, reported on its own, is left out."""
+    text = SUPERSCRIPT_PATTERN.sub("", display)
+    text = re.sub(r"\\(?:[A-Za-z]+\s*|.)", "", text)
+    text = re.sub(r"[{}]", "", text)
+    return " ".join(text.split())
 
 
 def homograph_key(display: str) -> str:
     """The text by which dictionary.sty groups homographs, as its
-    \\__dictionary_homograph_key:n makes it: commands (\\- among them) and
-    braces dropped, ASCII letters lowercased, runs of spaces as one; affix marks
-    and ‹› kept, so an affix and a word of the same letters stay apart. A typed
-    superscript, reported on its own, is left out."""
-    text = SUPERSCRIPT_PATTERN.sub("", display)
-    text = re.sub(r"\\(?:[A-Za-z]+\s*|.)", "", text)
-    text = re.sub(r"[{}]", "", text)
-    text = "".join(character.lower() if character.isascii() else character for character in text)
-    return " ".join(text.split())
+    \\__dictionary_homograph_key:n makes it: the spelling with its ASCII
+    letters lowercased; affix marks and ‹› kept, so an affix and a word of the
+    same letters stay apart."""
+    return "".join(
+        character.lower() if character.isascii() else character for character in spelling(display)
+    )
+
+
+def derived_anchor(display: str) -> str:
+    """The anchor of a head, as dictionary.sty's \\Dictionary@anchor derives it
+    from the display: the spelling, letters as written (ì, ä, capitals), affix
+    marks as printed (-pe, pe+) and an infix's ‹› as <> (<eyk>)."""
+    return spelling(display).replace("‹", "<").replace("›", ">")
+
+
+def display_of(macro: Macro) -> str:
+    """The display of a head or redirect: a redirect has no anchor before it."""
+    return macro.arguments[0 if macro.name == "Redirect" else 1].text
+
+
+def name_of(macro: Macro) -> str:
+    """How a head or redirect is named in a message: its anchor, a redirect's
+    spelling."""
+    return derived_anchor(display_of(macro)) if macro.name == "Redirect" else anchor_of(macro)
+
+
+def check_anchors(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """Every link target defined once, and every link naming one. A head's
+    anchor is the spelling of its display; two heads spelled alike are told
+    apart by the newer one's written anchor, \\Headword[kelutral2]{..}, which
+    is written only where the derived one is taken: the build never renames
+    an anchor, so a reference stays right when a homograph comes in. A head
+    spelled by a reference (tì- + ‹us›) may write its anchor, its spelling
+    being no name. A redirect is no target: a link goes to what it names."""
+    targets: dict[str, list[Macro]] = defaultdict(list)
+    for macro in macros:
+        if macro.name in DERIVED_ANCHOR + ("HT",):
+            targets[anchor_of(macro)].append(macro)
+    for anchor, definitions in targets.items():
+        if len(definitions) < 2:
+            continue
+        places = ", ".join(f"{macro.path.as_posix()}:{macro.line}" for macro in definitions)
+        for macro in definitions:
+            advice = (
+                "give the newer of them a written anchor, the spelling and a number: "
+                f"\\{macro.name}[{derived_anchor(macro.arguments[1].text)}2]{{..}}"
+                if macro.name in DERIVED_ANCHOR else "rename one"
+            )
+            yield macro, f"duplicate target {anchor!r}; definitions: {places}; {advice}"
+
+    for macro in macros:
+        if macro.name not in DERIVED_ANCHOR or macro.option is None:
+            continue
+        derived = derived_anchor(macro.arguments[1].text)
+        if "\\Ref" in macro.arguments[1].text or (
+            derived != macro.option
+            and any(head.name in DERIVED_ANCHOR for head in targets.get(derived, ()))
+        ):
+            continue
+        yield macro, (
+            f"\\{macro.name} [{macro.option}]: its anchor is written only where the one "
+            f"derived from its spelling, {derived!r}, is taken; drop [{macro.option}]"
+        )
+
+    redirects = {derived_anchor(display_of(macro)) for macro in macros if macro.name == "Redirect"}
+    for macro in macros:
+        if macro.name not in ("Ref", "Derivative", "HL"):
+            continue
+        target = anchor_of(macro)
+        if not target:
+            yield macro, f"\\{macro.name} has an empty target"
+        elif target in targets:
+            continue
+        elif target in redirects:
+            yield macro, (
+                f"\\{macro.name} target {target!r} is a redirect, no link target; link to "
+                "the word it names"
+            )
+        else:
+            yield macro, f"\\{macro.name} target {target!r} has no headword or form of that anchor"
 
 
 def check_homographs(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Headwords and redirects spelled alike are homographs; the build numbers
     them 1, 2, … in order, so no number is typed, in a head or in a reference.
     The build groups them by homograph_key, so words spelled alike have to read
-    alike there too. Anchors are plain IDs: a homograph's digit need not match
-    its number, but a word spelled like no other ends in a digit only where the
-    bare anchor is taken. An infix's anchor is in angle brackets, as a prefix's
-    ends in - and a suffix's starts with one: ‹eyk› is <eyk>, beside eyk."""
+    alike there too."""
     for macro in macros:
         if macro.name in NUMBERED_DISPLAYS and len(macro.arguments) > 1:
-            if HOMOGRAPH_NUMBER_PATTERN.search(macro.arguments[1].text):
+            if HOMOGRAPH_NUMBER_PATTERN.search(display_of(macro)):
                 yield macro, (
-                    f"\\{macro.name} {macro.arguments[0].text.strip()!r}: homograph numbers "
-                    "are generated; drop the \\textsuperscript"
+                    f"\\{macro.name} {name_of(macro)!r}: "
+                    "homograph numbers are generated; drop the \\textsuperscript"
                 )
 
     words = [macro for macro in macros if macro.name in ("Headword", "Redirect")]
-    anchors = {
-        macro.arguments[0].text.strip()
-        for macro in macros
-        if macro.name in ("Headword", "Redirect", FORM_MACRO, "HT")
-    }
     groups: dict[tuple[str, tuple[bool, bool, bool]], list[Macro]] = defaultdict(list)
     keys: dict[str, list[Macro]] = defaultdict(list)
     for macro in words:
-        anchor, display = macro.arguments[0].text, macro.arguments[1].text
-        for spelling in word_forms(display):
-            groups[spelling, affix_shape(anchor, display)].append(macro)
+        display = display_of(macro)
+        for form in word_forms(display):
+            groups[form, affix_shape(name_of(macro), display)].append(macro)
         keys[homograph_key(display)].append(macro)
 
     homographs: set[Macro] = set()
     reported: set[tuple[Macro, Macro]] = set()  # words sharing several spellings
-    for (spelling, _), group in groups.items():
+    for (form, _), group in groups.items():
         if len(group) < 2:
             continue
         homographs.update(group)
@@ -1412,33 +1497,18 @@ def check_homographs(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         for macro in group[1:]:
             if (first, macro) in reported:
                 continue
-            if homograph_key(macro.arguments[1].text) != homograph_key(first.arguments[1].text):
+            if homograph_key(display_of(macro)) != homograph_key(display_of(first)):
                 reported.add((first, macro))
                 yield macro, (
-                    f"{macro.arguments[0].text.strip()!r} is spelled like "
-                    f"{first.arguments[0].text.strip()!r} ({spelling!r}), but the build "
-                    "numbers only displays that read alike; write the two alike"
+                    f"{name_of(macro)!r} is spelled like {name_of(first)!r} ({form!r}), but "
+                    "the build numbers only displays that read alike; write the two alike"
                 )
     for key, group in keys.items():
         if len(group) > 1 and not homographs.issuperset(group):
             yield group[1], (
-                f"{group[1].arguments[0].text.strip()!r} reads like "
-                f"{group[0].arguments[0].text.strip()!r} ({key!r}), and the build would "
-                "number them, but they are not spelled alike"
+                f"{name_of(group[1])!r} reads like {name_of(group[0])!r} ({key!r}), and the "
+                "build would number them, but they are not spelled alike"
             )
-
-    for macro in words:
-        anchor = macro.arguments[0].text.strip()
-        infix = "‹" in macro.arguments[1].text
-        if infix != (anchor.startswith("<") and anchor.endswith(">")):
-            yield macro, (
-                f"anchor {anchor!r}: an infix (‹x›) and only an infix has the anchor <x>"
-            )
-        if macro in homographs:
-            continue
-        bare = TRAILING_NUMBER_PATTERN.sub("", anchor)
-        if bare != anchor and bare not in anchors:
-            yield macro, f"anchor {anchor!r} of a word spelled like no other must be {bare!r}"
 
 
 def check_ipa(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
@@ -1989,7 +2059,7 @@ def redirect_targets(
     is a valid target (a \\Ref to a headword, or to a form through its
     headword: \\Ref{headword}{..}\\FormMark\\Ref{form}{..}), else a message."""
     misplaced_mark = (
-        f"\\Redirect {anchor_of(redirect)!r}: \\FormMark must stand between a \\Ref "
+        f"\\Redirect {name_of(redirect)!r}: \\FormMark must stand between a \\Ref "
         "to a headword and a \\Ref to one of its forms"
     )
     index = 0
@@ -2059,18 +2129,16 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     for macro in macros:
         if macro.name != "Redirect":
             continue
-        anchor, display = (argument.text for argument in macro.arguments[:2])
+        display, targets = macro.arguments
         if macro.option is not None:
             yield from check_label_list(macro, VARIANT_LABELS, macro.option)
-        if not anchor.strip():
-            yield macro, "\\Redirect has an empty anchor"
-        if not display.strip():
+        if not display.text.strip():
             yield macro, "\\Redirect has an empty display"
         items = [
             child for child in children[macro]
-            if child.container is macro.arguments[2] and child.name in ("Ref", "FormMark")
+            if child.container is targets and child.name in ("Ref", "FormMark")
         ]
-        rest = remainder(macro, macro.arguments[2], children[macro], ("Ref", "FormMark"))
+        rest = remainder(macro, targets, children[macro], ("Ref", "FormMark"))
         if FINAL_PERIOD_PATTERN.search(rest.strip()) or HAND_PERIOD_PATTERN.match(macro.source, macro.end):
             yield macro, "\\Redirect must not end in a hand-written period; the macro sets it"
             rest = rest.strip().rstrip(".")
@@ -2080,15 +2148,15 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             if message is not None:
                 yield reference, message
                 continue
-            for spelling in word_forms(display):
-                redirected[(spelling, reference.arguments[0].text.strip())].append(variant_labels(macro))
+            for form in word_forms(display.text):
+                redirected[(form, reference.arguments[0].text.strip())].append(variant_labels(macro))
 
     for anchor, form in forms.items():
         for spelling in sorted(word_forms(form.arguments[1].text) - spelled_headwords):
             if (spelling, anchor) not in redirected:
                 yield form, (
                     f"form {anchor!r} has no \\Redirect of its spelling {spelling!r}: "
-                    f"\\Redirect{{..}}{{..}}{{\\Ref{{headword}}{{..}}\\FormMark\\Ref{{{anchor}}}{{..}}}}"
+                    f"\\Redirect{{..}}{{\\Ref{{headword}}\\FormMark\\Ref{{{anchor}}}}}"
                 )
 
     inherited = inherited_labels(macros)
@@ -2177,11 +2245,11 @@ def entry_keys(macros: list[Macro]) -> dict[Macro, tuple[CollationKey, str | Non
     for macro in macros:
         if macro.parent is not None or macro.name not in ("Headword", "Redirect"):
             continue
-        word = headword_word(macro.arguments[0].text, macro.arguments[1].text)
+        word = headword_word(display_of(macro))
         if macro.name == "Headword":
             ipa = main_ipa(macro.arguments[2].text)
         else:
-            spelling = word_forms(macro.arguments[1].text)
+            spelled = word_forms(display_of(macro))
             targets = [
                 anchored[anchor_of(child)]
                 for child in reversed(children[macro])
@@ -2192,7 +2260,7 @@ def entry_keys(macros: list[Macro]) -> dict[Macro, tuple[CollationKey, str | Non
                     candidate_ipa
                     for target in targets
                     for display, candidate_ipa in spellings_with_ipa(target, children)
-                    if candidate_ipa is not None and word_forms(display) & spelling
+                    if candidate_ipa is not None and word_forms(display) & spelled
                 ),
                 None,
             )
@@ -2206,8 +2274,8 @@ def check_entry_order(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     for macro, (key, _) in entry_keys(macros).items():
         if previous is not None and previous[0] == macro.path and key < previous[1]:
             yield macro, (
-                f"\\{macro.name} {anchor_of(macro)!r} is out of order; it belongs "
-                f"before \\{previous[2].name} {anchor_of(previous[2])!r}"
+                f"\\{macro.name} {name_of(macro)!r} is out of order; it belongs "
+                f"before \\{previous[2].name} {name_of(previous[2])!r}"
             )
         previous = (macro.path, key, macro)
 
@@ -2407,8 +2475,9 @@ def main(arguments: list[str]) -> int:
     ]
     macros = [macro for macro in found if macro.complete]
 
-    targets: dict[str, list[Reference]] = defaultdict(list)
-    links: list[Reference] = []
+    references = list(find_references(macros))
+    targets = {reference.target for reference in references if reference.defines}
+    links = [reference for reference in references if not reference.defines]
     errors = 0
 
     for macro in found:
@@ -2416,36 +2485,14 @@ def main(arguments: list[str]) -> int:
             report_error(macro, f"\\{macro.name} is missing an argument")
             errors += 1
 
-    for reference in find_references(macros):
-        if not reference.target:
-            report_error(reference, f"\\{reference.command} has an empty target")
-            errors += 1
-        elif reference.defines:
-            targets[reference.target].append(reference)
-        else:
-            links.append(reference)
-
-    for target, definitions in sorted(targets.items()):
-        if len(definitions) <= 1:
-            continue
-        locations = ", ".join(
-            f"{definition.path.as_posix()}:{definition.line}"
-            for definition in definitions
-        )
-        for definition in definitions:
-            report_error(
-                definition,
-                f"duplicate \\HT target {target!r}; definitions: {locations}",
-            )
+    for reference in references:
+        if reference.defines and not reference.target:
+            report_error(reference, f"\\{reference.command} has an empty anchor")
             errors += 1
 
-    for link in links:
-        if link.target not in targets:
-            report_error(
-                link,
-                f"\\{link.command} target {link.target!r} has no matching \\HT",
-            )
-            errors += 1
+    for macro, message in check_anchors(macros):
+        report_error(macro, message)
+        errors += 1
 
     for macro, message in check_derivatives(macros, headword_keys(macros)):
         report_error(macro, message)
