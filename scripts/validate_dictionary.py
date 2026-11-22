@@ -703,6 +703,12 @@ def check_agreement(
     display = macro.arguments[1].text.strip()
     if not display or target not in words:
         return  # reported as an empty display or a missing target
+    written, spelled = spelling(display), spelling(words[target])
+    if written != spelled and written.casefold() == spelled.casefold():
+        yield macro, (
+            f"\\{macro.name} {target!r} display '{display}' differs from its target "
+            f"{spelled!r} only in capitals; write them as the target does"
+        )
     if agrees(display, words[target]):
         if macro.option == FORM:
             yield macro, (

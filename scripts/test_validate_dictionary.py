@@ -196,6 +196,14 @@ class ReferenceTests(unittest.TestCase):
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("display", messages[0])
 
+    def test_display_differing_from_its_target_only_in_capitals_is_an_error(self) -> None:
+        for body in (r"\Ref{tute}{Tu\-te}", r"\Derivatives{\Derivative{tute}{TUTE}{person}}"):
+            with self.subTest(body=body):
+                messages = reference_errors(body)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("capitals", messages[0])
+        self.assertEqual(reference_errors(r"\Ref{tute}{tu\-te}"), [])
+
     def test_form_reference_without_a_display_is_an_error(self) -> None:
         messages = reference_errors(r"\Ref[form]{tseng}")
         self.assertEqual(len(messages), 1, messages)
@@ -2318,7 +2326,7 @@ class AnchorTests(unittest.TestCase):
         self.assertEqual(
             anchor_errors(
                 r"\Headword{\B{\mbox{tì-}}}{x}",
-                r"\Headword[tì-us]{\Ref{tì-}{\mbox{tì-}}}{x}",
+                r"\Headword[tì-<us>]{\Ref{tì-}{\mbox{tì-}}}{x}",
             ),
             [],
         )
