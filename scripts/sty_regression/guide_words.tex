@@ -1,0 +1,35 @@
+% Guide words: every page of the letters has in its head the first and last
+% headword or redirect starting on it, linked (scripts/check_build.py,
+% check_guide_words); a page before or after the letters has none. One-line
+% entries, so every column and page break falls between two entries; a
+% redirect every fifth word, two forms (no guide word), a homograph pair.
+% A mark set before its paragraph takes the break before the paragraph
+% away: the columns, finding none, run over the page. Built twice, so the
+% displays are known.
+\documentclass[a4paper,11pt]{report}
+\usepackage{dictionary}
+\ExplSyntaxOn
+\cs_new_protected:Npn \TestEntry #1
+  {
+    \Headword { \B { kawa #1 } }
+      {
+        \Pronunciation { ka.wa } \Grammar { n. } \Sense { thing. }
+        \bool_lazy_or:nnT { \int_compare_p:nNn {#1} = { 7 } } { \int_compare_p:nNn {#1} = { 250 } }
+          { \Form { kawa #1 tu } { } { \Grammar { n. } \Sense { one. } } }
+      }
+    \int_compare:nNnT { \int_mod:nn {#1} { 5 } } = { 0 }
+      { \Redirect [ pl. ] { aykawa #1 } { \Ref { kawa #1 } } }
+  }
+\cs_new_protected:Npn \TestEntries { \int_step_function:nN { 330 } \TestEntry }
+\ExplSyntaxOff
+\begin{document}
+Before the letters: no guide words.
+\newpage
+\begin{Chapter}{T}{T}
+\Headword{\B{tute}}{\Pronunciation{tu.tE} \Grammar{n.} \Sense{person.}}
+\Headword[tute2]{\B{tute}}{\Pronunciation{tu.tE} \Grammar{n.} \Sense{female person.}}
+\TestEntries
+\end{Chapter}
+\clearpage
+After the letters: no guide words.
+\end{document}

@@ -90,6 +90,23 @@ class DictionaryStyTest(unittest.TestCase):
         self.assertEqual(len(check_build.TARGET_DISPLAY.findall(result.aux)), 300)
         self.assertEqual(check_build.check_link_targets(result), [])
 
+    def test_guide_words(self) -> None:
+        import check_build
+
+        built = build(self.directory, "guide_words", passes=2)
+        self.assertEqual(built.returncode, 0)
+        # the columns break between entries: no page runs over
+        self.assertNotIn("Overfull \\vbox", built.log)
+        result = check_build.Build(built.base)
+        self.assertEqual(check_build.check_guide_words(result), [])
+        heads = [check_build.head_links(result, page) for page in range(len(result.reader.pages))]
+        # none before or after the letters; a homograph and redirects among them
+        self.assertEqual(heads[0], [])
+        self.assertEqual(heads[-1], [])
+        self.assertGreater(len(heads), 4)
+        self.assertEqual(heads[1][0], "tute")
+        self.assertTrue(any(name.startswith("=") for head in heads for name in head))
+
     def test_letter_heading_never_ends_a_page(self) -> None:
         import check_build
 
@@ -183,11 +200,12 @@ class DictionaryStyTest(unittest.TestCase):
         numbers = re.findall(r"\\TS1/\w+/(\w+)/\w+/([\d.]+) \d", shipped)
         brackets = re.findall(r"\\T1/\w+/(\w+)/\w+/[\d.]+ \^\^[NO]", shipped)
         superscripts = [series for series, size in numbers if float(size) < 10]
-        # ddd¹ and ddd² as heads, ddd³ the redirect, \Ref{ddd2} and the redirect's \Ref{ddd}
-        self.assertEqual(len(superscripts), 5)
+        # ddd¹ and ddd² as heads, ddd³ the redirect, \Ref{ddd2} and the redirect's
+        # \Ref{ddd}, and ddd¹ as the page's first guide word
+        self.assertEqual(len(superscripts), 6)
         self.assertEqual(set(superscripts), {"bx"})
-        # ‹eyk› as head and as \Ref{<eyk>}
-        self.assertEqual(len(brackets), 4)
+        # ‹eyk› as head, as \Ref{<eyk>} and as the page's last guide word
+        self.assertEqual(len(brackets), 6)
         self.assertEqual(set(brackets), {"bx"})
 
     def test_structure_errors(self) -> None:

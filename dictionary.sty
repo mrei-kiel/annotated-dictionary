@@ -2,8 +2,9 @@
 \ProvidesPackage{dictionary}[2026/08/05 Annotated Dictionary formatting and commands]
 
 % Page layout and language support
-% Margins of 1in, the page number in them below the text, no head.
-\RequirePackage[a4paper, margin=1in, includefoot, headheight=0pt, headsep=0pt]{geometry}
+% Margins of 1in, the page number in them below the text and the guide words
+% in them above it, so the text keeps its height.
+\RequirePackage[a4paper, margin=1in, includefoot, headheight=14pt, headsep=14pt]{geometry}
 \RequirePackage[T1]{fontenc}
 % Latin Modern: scalable fonts on every machine.
 \RequirePackage{lmodern}
@@ -34,16 +35,25 @@
 % entry, not at the letter's end. The heading is multicols' preface, set
 % after its room check, so it never stands alone at a page's foot: a letter
 % starts a page unless the heading and a few lines of entries fit.
+% Marks of the class dictionary-letters say where the letters begin and end,
+% for the guide words (\ps@dictionary). Each is set between the vertical
+% space before it and a copy of that space after it, as hyperref sets an
+% anchor, so the next \addvspace still finds it: the heading keeps its place.
+\NewMarkClass{dictionary-letters}
+\newcommand{\Dictionary@lettersmark}[1]{%
+  \Hy@SaveLastskip\InsertMark{dictionary-letters}{#1}\Hy@RestoreLastskip
+}
 \NewDocumentEnvironment{Chapter}{m m}
   {%
     \begin{multicols}{2}[{%
+      \Dictionary@lettersmark{in}%
       \pdfbookmark[0]{#1}{#1}%
       \begin{center}%
         \section*{#2}%
       \end{center}%
     }][8\baselineskip]%
   }
-  {\end{multicols}}
+  {\end{multicols}\Dictionary@lettersmark{out}}
 
 % Na'vi hyphenation. Na'vi text is hyphenated by the build: \Dictionary@navi
 % reads its argument token by token, finds each word's spelling (through
@@ -701,6 +711,15 @@
   \leavevmode
   \Hy@raisedlink{\hyper@anchorstart{\Dictionary@linkname{#1}}\hyper@anchorend}%
 }
+% A headword's or redirect's place in alphabetical order, anchor #1 (a
+% redirect's =1, =2, ...): its link target and a mark for the guide words,
+% both inside its paragraph. A mark before the paragraph would stay behind
+% at a column or page break, and inside multicols stops it breaking columns.
+\NewMarkClass{dictionary-guide}
+\newcommand{\Dictionary@wordplace}[1]{%
+  \Dictionary@linktarget{#1}%
+  \InsertMark{dictionary-guide}{#1}%
+}
 % \Headword[anchor]{display}{body}: the anchor is derived from the display
 % (see \Dictionary@anchor) and written only where another head has taken
 % it; the display's homograph number is generated (see \Dictionary@word).
@@ -722,7 +741,7 @@
     \Dictionary@word {#1} {#2}
     \group_begin:
       \hangindent = 0.3cm \scan_stop:
-      \Dictionary@linktarget {#1}
+      \Dictionary@wordplace {#1}
       #2 \Dictionary@homographnumber
       \unskip \space \ignorespaces #3
       \unskip \par
@@ -1301,9 +1320,10 @@
     \ifDictionary@invariants)\global\Dictionary@invariantsfalse\fi
     \ifDictionary@spaceafter\space\fi}%
 }
-% A redirect is no link target: the reader follows its targets. It still
-% counts in its homograph group (fil², beside the headword fil¹), under a
-% name of its own for the .aux, =1, =2, ... in the order the redirects stand.
+% A redirect is no reference's target: the reader follows its targets. It
+% still counts in its homograph group (fil², beside the headword fil¹), under
+% a name of its own, =1, =2, ... in the order the redirects stand, for the
+% .aux and for the guide words, which link to it.
 % A redirect is a paragraph of its own, as a headword is.
 \newcounter{DictionaryRedirect}
 \NewDocumentCommand{\Redirect}{O{} m m}{%
@@ -1312,6 +1332,7 @@
     \hangindent=0.3cm
     \stepcounter{DictionaryRedirect}%
     \expandafter\Dictionary@word\expandafter{\expandafter=\the\value{DictionaryRedirect}}{#2}%
+    \expandafter\Dictionary@wordplace\expandafter{\expandafter=\the\value{DictionaryRedirect}}%
     \textbf{\Dictionary@navitext{#2}\Dictionary@homographnumber}%
     \if\relax\detokenize{#1}\relax\else\space\Dictionary@labels{#1}\fi
     ~:~%
@@ -1861,6 +1882,47 @@
 \providecommand{\DictionaryBuildIdentifier}{annotated-dictionary-dev-local}
 \providecommand{\DictionaryBuildUrl}{}
 \definecolor{DictionaryBuildMetadata}{gray}{0.45}
+
+% The page style: the page number at the foot, and on a page of the letters
+% the guide words in the head: the first and last headword or redirect whose
+% line starts on the page (the marks of \Dictionary@wordplace hold their
+% anchors), printed as a reference with an empty display prints them and
+% linked to them; a word alone on its page, or continuing over it, once. A
+% page of the letters starts inside a letter or has one begin on it.
+\ExplSyntaxOn
+% One link each: a reference inside the display (tì- in tì- + ‹us›) is text.
+\cs_new_protected:Npn \__dictionary_guide_word:n #1
+  {
+    \HL {#1}
+      {
+        \group_begin:
+          \cs_set_eq:NN \HL \use_ii:nn
+          \Dictionary@reference {#1} { }
+        \group_end:
+      }
+  }
+\cs_generate_variant:Nn \__dictionary_guide_word:n { e }
+\cs_new_protected:Npn \Dictionary@guidewords
+  {
+    \bool_lazy_or:nnT
+      { \str_if_eq_p:ee { \mark_use_top:nn { page } { dictionary-letters } } { in } }
+      { \str_if_eq_p:ee { \mark_use_first:nn { page } { dictionary-letters } } { in } }
+      {
+        \__dictionary_guide_word:e { \mark_use_first:nn { page } { dictionary-guide } }
+        \hfil
+        \mark_if_eq:nnnnF { page } { dictionary-guide } { first } { last }
+          { \__dictionary_guide_word:e { \mark_use_last:nn { page } { dictionary-guide } } }
+      }
+  }
+\ExplSyntaxOff
+\def\ps@dictionary{%
+  \let\@mkboth\@gobbletwo
+  \def\@oddhead{\Dictionary@guidewords}%
+  \let\@evenhead\@oddhead
+  \def\@oddfoot{\hfil\thepage\hfil}%
+  \let\@evenfoot\@oddfoot
+}
+\pagestyle{dictionary}
 
 % The PDF's title, author, language and subject, the build; links without a
 % border or colour of their own.

@@ -23,6 +23,8 @@ from pypdf import PdfReader
 # start, at most this far to its left.
 TARGET_RISE_MAX = 16.0
 TARGET_SHIFT_MAX = 14.0
+# The top margin, in bp: the text area starts this far below the paper's top.
+TEXT_TOP_MARGIN = 72.0
 # Letter headings are set larger than any other text of the entries.
 HEADING_SIZE_MIN = 13.0
 # \count registers dictionary.sty may allocate; one per word would pass it.
@@ -93,8 +95,8 @@ class Build:
 
 
 def check_link_targets(build: Build) -> list[str]:
-    """Every headword's and form's target just above the start of its own line."""
-    anchors = [a for a in TARGET_DISPLAY.findall(build.aux) if not a.startswith("=")]
+    """Every headword's, redirect's and form's target just above the start of its own line."""
+    anchors = TARGET_DISPLAY.findall(build.aux)
     destinations = build.reader.named_destinations
     cases = []
     for anchor in anchors:
@@ -112,6 +114,61 @@ def check_link_targets(build: Build) -> list[str]:
         if not below:
             cases.append(f"{anchor}: p. {page + 1}, no line starts below it")
     return cases
+
+
+def check_guide_words(build: Build) -> list[str]:
+    """On every page of the letters, the head links to the first and last
+    headword or redirect whose line starts on the page (once if they are one,
+    the word continuing from the page before if none starts); elsewhere the
+    head is empty. A word's page is its link target's; a form's target,
+    indented by its hang, is no word's. The words stand in the .aux in the
+    order of the text, which is their order on a page too, also where one
+    letter's columns end on it and the next letter's begin."""
+    destinations = build.reader.named_destinations
+    places = []
+    for anchor in TARGET_DISPLAY.findall(build.aux):
+        destination = destinations.get(link_name(anchor))
+        if destination is not None:
+            page = build.reader.get_destination_page_number(destination)
+            places.append((page, float(destination.left), anchor))
+    if not places:
+        return []
+    middle = float(build.reader.pages[0].mediabox.width) / 2
+    edges = [min(x for _, x, _ in places if (x >= middle) == right) for right in (False, True)]
+    words = defaultdict(list)
+    for page, x, anchor in places:
+        if abs(x - edges[int(x >= middle)]) < 1:  # at the column's edge: not a form
+            words[page].append(anchor)
+    first_page, last_page = min(words), max(words)
+    cases = []
+    previous = None
+    for page in range(len(build.reader.pages)):
+        on_page = words.get(page, [])
+        if first_page <= page <= last_page:
+            first = on_page[0] if on_page else previous
+            last = on_page[-1] if on_page else previous
+            expected = [first] if first == last else [first, last]
+            previous = last
+        else:
+            expected = []
+        head = head_links(build, page)
+        if head != [link_name(a) for a in expected]:
+            cases.append(f"p. {page + 1}: {' '.join(head) or 'no guide word'}, not {' '.join(expected) or 'none'}")
+    return cases
+
+
+def head_links(build: Build, page_number: int) -> list[str]:
+    """The names the links above the text area of a page lead to, left to right."""
+    page = build.reader.pages[page_number]
+    top = float(page.mediabox.top) - TEXT_TOP_MARGIN
+    links = []
+    for annotation in page.get("/Annots", []):
+        annotation = annotation.get_object()
+        x0, y0, _, _ = (float(n) for n in annotation["/Rect"])
+        action = annotation.get("/A", {})
+        if y0 > top + 2 and "/D" in action:
+            links.append((x0, str(action["/D"])))
+    return [name for _, name in sorted(links)]
 
 
 def check_headings(build: Build) -> list[str]:
@@ -184,6 +241,7 @@ def check_registers(build: Build) -> list[str]:
 CHECKS: dict[str, Callable[[Build], list[str]]] = {
     "link target not on its line": check_link_targets,
     "letter heading at the foot of a page": check_headings,
+    "guide words": check_guide_words,
     "overfull line": check_overfull,
     "Type 3 font": check_fonts,
     "PDF metadata missing": check_metadata,
