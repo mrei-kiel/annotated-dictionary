@@ -71,6 +71,16 @@ SIGNATURES = {
     "Sense": (TEXT,),
     "Use": (TEXT,),
     "SubUse": (TEXT,),
+    # marks a macro sets, one shape each
+    "InfixSlot": (TEXT,),
+    "Control": (TEXT,),
+    "Note": (TEXT,),
+    "Scientific": (TEXT,),
+    "Ordinal": (TEXT,),
+    "Fraction": (TEXT, TEXT),
+    "Numeral": (TEXT,),
+    "Spoken": (TEXT, TEXT),
+    "Phrase": (TEXT, TEXT),
 }
 # Macros whose last argument, a display, may be left out: \Ref{anchor} prints
 # its target's display. It is taken only straight after the target, as
@@ -157,7 +167,7 @@ WHOLE_WORD = ("Derivatives", "Etymology")
 # Reef forms and labels.
 HEAD_MACROS = (
     "Pronunciation", "Variant", "Variant*", "Reef",
-    "Grammar", "Category", "InfixPositions",
+    "Grammar", "Category", "InfixPositions", "InfixSlot",
 )
 # What follows an entry's senses: its forms, lists and derivatives.
 ENTRY_TAIL = (FORM_MACRO,) + LISTS + ("Derivatives",)
@@ -211,6 +221,7 @@ GRAMMAR = (
     "pref.", "suf.", "inf.", "circumfix", "ph.", "idiom",
 )
 CATEGORIES = (
+    "prod.", "unprod.", "dual", "trial", "pl.",
     "flora", "fauna", "funga", "astr.", "text.", "military",
     "name", "male name", "female name", "family name", "clan name", "loan",
     "coll.", "vulg.", "slang", "proverbial", "nfp.", "ofp.", "rn",
@@ -1221,8 +1232,42 @@ def in_head(macro: Macro) -> bool:
 
 
 def sense_grammar(macro: Macro) -> bool:
-    """A \\Grammar written in the body of a \\Sense, not in a use below it."""
-    return macro.parent is not None and macro.parent.name == "Sense" and not in_label(macro)
+    """A \\Grammar opening the body of a \\Sense, not in a use below it nor
+    inside its gloss (evening; \\Grammar{adv.} in the evening)."""
+    return (
+        macro.parent is not None
+        and macro.parent.name == "Sense"
+        and not in_label(macro)
+        and opens_container(macro)
+    )
+
+
+def in_gloss(macro: Macro) -> bool:
+    """Whether a macro stands in a derivative's gloss or an example."""
+    parent = macro.parent
+    while parent is not None:
+        if parent.name in ("Derivative", "Example", "Example*"):
+            return True
+        parent = parent.parent
+    return False
+
+
+# What may stand before a part's own labels: its head's word, pronunciation
+# and variants (tsa'u's second sense: \B{tsa'u} \Variant{tsaw}{..} \Grammar{pn.}).
+OPENING_LABEL_PATTERN = re.compile(
+    r"\\(?:Grammar|Category|B|Pronunciation|Reef|Variant\*?)\s*(?:\[[^\]]*\])?"
+    r"(?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})+"
+)
+
+
+def opens_container(macro: Macro) -> bool:
+    """Whether a label stands at the start of its argument, nothing but
+    other labels before it: a part's word type or category, not a label
+    inside a gloss or translation."""
+    if macro.container is None:
+        return False
+    before = macro.source[macro.container.start : macro.start]
+    return not OPENING_LABEL_PATTERN.sub("", before).strip()
 
 
 def gloss_text(scope: Macro, top: list[Macro], start: int, end: int) -> str:
@@ -1317,7 +1362,7 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 yield child, f"\\{child.name} after the first \\Sense; it belongs in the head"
         if len(senses) == 1:
             for child in children[senses[0]]:
-                if child.name in ("Category", "InfixPositions"):
+                if child.name in ("Category", "InfixPositions") and opens_container(child):
                     yield child, f"\\{child.name} in a lone \\Sense; it belongs in the head"
                 elif child.name in LISTS:
                     yield child, f"\\{child.name} in a lone \\Sense; put it after the \\Sense"
@@ -2180,7 +2225,10 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             opens_part = opens and (
                 macro.parent.name == "Sense" or in_label(macro)
             )
-            if (macro.path, len(before)) not in grammar_ends and not opens_part:
+            # in the head after the word type; in a part, a gloss, a
+            # translation or a label anywhere
+            in_text = enclosing_part(macro) is not None or in_gloss(macro)
+            if (macro.path, len(before)) not in grammar_ends and not opens_part and not in_text:
                 yield macro, "\\Category must come directly after \\Grammar"
         elif macro.name == "InfixPositions":
             entry = enclosing_form(macro) or enclosing_headword(macro)
@@ -2619,6 +2667,8 @@ NAVI_ARGUMENTS = {
     "Headword": 1,
     FORM_MACRO: 1,
     "Reef": 0,
+    "Spoken": 0,
+    "Phrase": 0,
 }
 NAVI_TEXT_PATTERN = re.compile(r"\\[BN](?![A-Za-z])\s*(?=\{)")
 # Hand markup Na'vi takes none of: the build breaks Na'vi between syllables
@@ -2684,8 +2734,105 @@ CHAPTER_MARKUP = (
         re.compile(r"‹\s*\\Ref(?![A-Za-z])|\\Ref\s*\{<[^{}]*>\}(?:\{[^{}]*\})?\s*›"),
         "‹› by hand round a reference: \\Ref{<x>} prints the infix's brackets",
     ),
+    # marks a macro sets, one shape each
+    (re.compile(r"\\ding(?![A-Za-z])"), "\\ding in an entry: a sign is set by \\Category or a list"),
+    (re.compile(r"\\\\(?![A-Za-z])"), "\\\\ in an entry: a part starts its own line"),
+    (re.compile(r"\\textup(?![A-Za-z])"), "\\textup in an entry"),
+    (
+        re.compile(r"\\textsuperscript(?![A-Za-z])"),
+        "\\textsuperscript in an entry: an ordinal is \\Ordinal{3}; homograph numbers are generated",
+    ),
+    (re.compile(r"\\frac(?![A-Za-z])"), "\\frac in an entry: write \\Fraction{1}{7}"),
+    (re.compile(r"\(decimal\)"), "a numeral's value by hand: write \\Numeral{56}"),
+    (re.compile(r"\\emph\s*\{\s*control\s*\}"), "a control mark by hand: write \\Control{+} or \\Control{-}"),
+    (re.compile(r"\bin (?:pre-)?‹(?:pre-)?\d›"), "an infix's slot by hand: write \\InfixSlot{1} after its \\Grammar"),
+    (re.compile(r"\\Use\s*\[\s*\\Category"), "a use label takes its labels plain: \\Use[flora]"),
+    (
+        re.compile(r"\}\s*(?:\\emph\s*\{\s*or\s*\}|/)\s*\\Example(?![A-Za-z])"),
+        "two examples joined by hand: two \\Example, or one with its renderings separated by |",
+    ),
+    (
+        re.compile(
+            r"\\emph\s*\{\s*(?:"
+            + "|".join(re.escape(label) for label in sorted(set(GRAMMAR + CATEGORIES) - {"name"}, key=len, reverse=True))
+            + r")\s*\}|\(\s*\\emph\s*\{\s*name\s*\}\s*\)"
+        ),
+        "a listed label in \\emph: write \\Grammar{..} or \\Category{..}, in a gloss too",
+    ),
 )
+CONTROL_MARKS = ("+", "-")
+INFIX_SLOT_PATTERN = re.compile(r"(?:pre-)?[1-9]")
+
+
+def check_marks(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """The arguments of the macros that set a mark, a use label's attention
+    marks and a derivative gloss holding a reference."""
+    for macro in macros:
+        argument = macro.arguments[0].text.strip() if macro.arguments else ""
+        if macro.name == "Control" and argument not in CONTROL_MARKS:
+            yield macro, f"\\Control {argument!r} must be + or -"
+        elif macro.name == "InfixSlot":
+            if not INFIX_SLOT_PATTERN.fullmatch(argument):
+                yield macro, f"\\InfixSlot {argument!r} must be a slot, 1 or pre-1"
+            entry = enclosing_form(macro) or enclosing_headword(macro)
+            types = [m for m in macros if m.name == "Grammar" and m.parent is entry]
+            if not any("inf." in m.arguments[0].text for m in types):
+                yield macro, "\\InfixSlot in an entry whose word type is not inf."
+        elif macro.name in ("Ordinal", "Numeral") and not argument.isdigit():
+            yield macro, f"\\{macro.name} {argument!r} must be a number"
+        elif macro.name == "Fraction" and not all(a.text.strip().isdigit() for a in macro.arguments):
+            yield macro, "\\Fraction takes two numbers"
+        elif macro.name == "Spoken":
+            yield from check_ipa(macro, macro.arguments[1].text)
+            yield from check_ipa_sounds(macro, macro.arguments[1].text, "Na'vi", REEF_SOUNDS)
+            yield from check_swallowed_space(macro, macro.arguments[1].text)
+            yield from check_infix_dots(macro, macro.arguments[1].text)
+        elif macro.name in LABELLED and macro.option and "!" in macro.option:
+            yield macro, f"\\{macro.name} label {macro.option!r}: no ! in a label; say it in words"
+        elif macro.name == "Derivative" and re.search(r"\\Ref(?![A-Za-z])", macro.arguments[2].text):
+            yield macro, (
+                f"\\Derivative {anchor_of(macro)!r} gloss holds a reference: a gloss is the "
+                "word's meaning; what its target needs stands in its entry"
+            )
 CHAPTER_PATTERN = re.compile(r"\\begin\{Chapter\}(.*?)\\end\{Chapter\}", re.DOTALL)
+
+
+BOLD_PATTERN = re.compile(r"\\B(?![A-Za-z])\s*(?=\{)")
+GLOSS_AFTER_PATTERN = re.compile(r",\s+[a-z(`]")
+
+
+def bold_notices(
+    path: Path, source: str, spellings: dict[str, str]
+) -> Iterator[tuple[Location, str, str]]:
+    """\\B in an entry's text, outside heads, examples and labels: a phrase
+    with its gloss is a \\Phrase, a word spelled like a headword or form in
+    another entry a \\Ref. spellings maps a head's spelling to its anchor."""
+    macros = list(walk(source, path, 0, len(source)))
+    spans = []
+    for macro in macros:
+        if macro.name in ("Example", "Example*", "Ref", "HL", "Phrase", "Spoken", "Derivative"):
+            spans.append((macro.start, macro.end))
+        elif macro.name in DISPLAYS:
+            argument = macro.arguments[DISPLAYS[macro.name]] if len(macro.arguments) > DISPLAYS[macro.name] else None
+            if argument is not None:
+                spans.append((argument.start, argument.end))
+        if macro.label is not None:
+            spans.append((macro.label.start, macro.label.end))
+    heads = [macro for macro in macros if macro.name == "Headword"]
+    for match in BOLD_PATTERN.finditer(source):
+        if any(start <= match.start() < end for start, end in spans):
+            continue
+        parsed = braced_argument(source, match.end())
+        if parsed is None:
+            continue
+        text, end = parsed
+        line = Location(path, source.count("\n", 0, match.start()) + 1)
+        entry = next((head for head in reversed(heads) if head.start < match.start()), None)
+        anchor = spellings.get(spelling(text))
+        if anchor is not None and (entry is None or anchor_of(entry) != anchor):
+            yield line, "bold mention", f"\\B{{{text}}} is spelled like {anchor!r}: write \\Ref{{{anchor}}}"
+        elif GLOSS_AFTER_PATTERN.match(source, end):
+            yield line, "bold phrase", f"\\B{{{text}}} with a gloss: write \\Phrase{{..}}{{..}}"
 
 
 def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]:
@@ -2828,9 +2975,23 @@ def main(arguments: list[str]) -> int:
         errors += 1
 
     notices: Counter[str] = Counter()
+    # a head's spelling, for a bold word that names it; homographs name none
+    head_spellings: dict[str, list[str]] = defaultdict(list)
+    for macro in macros:
+        if macro.name in DERIVED_ANCHOR:
+            head_spellings[spelling(macro.arguments[1].text)].append(anchor_of(macro))
+    spellings = {text: anchors[0] for text, anchors in head_spellings.items() if len(anchors) == 1}
+    letters = [path for path in source_files if CHAPTER_PATTERN.search(path.read_text(encoding="utf-8"))]
     found_notices = chain(
         ((macro, "one-way \\SeeAlso links", message) for macro, message in relation_notices(macros)),
         ((macro, f"IPA {kind}", message) for macro, kind, message in ipa_notices(macros)),
+        (
+            (location, kind, message)
+            for path in letters
+            for location, kind, message in bold_notices(
+                path.relative_to(repository), strip_comments(path.read_text(encoding="utf-8")), spellings
+            )
+        ),
     )
     for macro, kind, message in found_notices:
         if show_notices:
@@ -2854,6 +3015,10 @@ def main(arguments: list[str]) -> int:
         errors += 1
 
     for macro, message in check_displays(macros):
+        report_error(macro, message)
+        errors += 1
+
+    for macro, message in check_marks(macros):
         report_error(macro, message)
         errors += 1
 

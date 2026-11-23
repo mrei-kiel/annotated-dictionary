@@ -845,7 +845,7 @@
   \unskip\stepcounter{DictionaryDerivative}%
   \space\on{\arabic{DictionaryDerivative}}.~%
   \IfNoValueTF{#3}{\Dictionary@reference{#2}{}}{\Dictionary@reference{#2}{#3}}, %
-  \Dictionary@text{#4}%
+  {\Dictionary@inlinelabels\Dictionary@text{#4}}%
   \Dictionary@sentenceend{#4}%
   \ifDictionary@sentenceend\else.\fi
 }
@@ -1569,6 +1569,7 @@
   \global\Dictionary@inheadfalse
 }
 \tl_new:N \l__dictionary_separator_tl
+\tl_new:N \l__dictionary_label_separator_tl
 \NewDocumentCommand{\Category}{m}{
   \legacy_if:nTF { Dictionary@afterlabel }
     { \unskip \tl_set:Nn \l__dictionary_separator_tl {,\space} }
@@ -1603,7 +1604,106 @@
   \exp_args:Ne \on { \clist_item:Nn \l__dictionary_positions_clist { 2 } }
   \global\Dictionary@afterlabelfalse
 }
+% \InfixSlot{1}: where an infix goes, in the head after its word type: in
+% ‹1›, in ‹2›, in ‹pre-1›; the slot light, being no infix's name.
+\NewDocumentCommand{\InfixSlot}{m}{
+  in \c_space_tl ‹#1›
+  \global\Dictionary@afterlabelfalse
+}
+% Labels inside a gloss or a translation: word types and categories as the
+% head prints them, without the head's commas and closing period: after
+% (conj.), compassionate (ofp.), my colleague (coll.).
+\cs_new_protected:Npn \__dictionary_inline_types:n #1
+  { \emph { \__dictionary_word_types:n {#1} } }
+\cs_new_protected:Npn \__dictionary_inline_categories:n #1
+  {
+    \tl_clear:N \l__dictionary_separator_tl
+    \clist_map_inline:nn {#1}
+      {
+        \prop_get:NnNTF \c__dictionary_category_signs_prop {##1} \l__dictionary_sign_tl
+          { \l__dictionary_separator_tl \l__dictionary_sign_tl }
+          { \emph { \l__dictionary_separator_tl ##1 } }
+        \tl_set:Nn \l__dictionary_separator_tl { , \c_space_tl }
+      }
+  }
+\cs_new_protected:Npn \Dictionary@inlinelabels
+  {
+    \cs_set_eq:NN \Grammar \__dictionary_inline_types:n
+    \cs_set_eq:NN \Category \__dictionary_inline_categories:n
+  }
 \ExplSyntaxOff
+
+% Marks the entries print through a macro, one shape each.
+% \Control{+} or \Control{-}: a perception verb's control, before its gloss:
+% (+control).
+\NewDocumentCommand{\Control}{m}{(\texttt{#1}\emph{control})}
+% \Note{used with \Ref{tsnì}}: a usage note, in italics and brackets; a
+% reference, \B and \Spoken in it upright, as in a use label.
+\NewDocumentCommand{\Note}{m}{%
+  (\begingroup
+    \let\Ref\Dictionary@labelref
+    \let\B\Dictionary@labelbold
+    \let\Spoken\Dictionary@labelspoken
+    \emph{#1}%
+  \endgroup)%
+}
+% \Scientific{equidirus hoplites}: a scientific name, in italics, its genus
+% capitalised: Equidirus hoplites.
+\ExplSyntaxOn
+\NewDocumentCommand{\Scientific}{m}{ \emph { \text_titlecase_first:n {#1} } }
+% \Ordinal{3}: 3rd, the suffix raised.
+\NewDocumentCommand{\Ordinal}{m}
+  {
+    #1 \textsuperscript
+      {
+        \int_compare:nNnTF { \int_div_truncate:nn { \int_mod:nn {#1} { 100 } } { 10 } } = { 1 }
+          { th }
+          {
+            \int_case:nnF { \int_mod:nn {#1} { 10 } }
+              { { 1 } { st } { 2 } { nd } { 3 } { rd } }
+              { th }
+          }
+      }
+  }
+% \Fraction{1}{7}: the fraction 1/7, set as a fraction.
+\NewDocumentCommand{\Fraction}{m m}{ \ensuremath { \frac {#1} {#2} } }
+% \Numeral{56}: a number's value in both bases, decimal first, the octal
+% computed: 56 (decimal), 70 (octal); a figure of five digits or more takes
+% commas between thousands.
+\NewDocumentCommand{\Numeral}{m}
+  {
+    \on { \__dictionary_digits:e { \int_eval:n {#1} } } ~ (decimal), ~
+    \on { \__dictionary_digits:e { \int_to_oct:n {#1} } } ~ (octal)
+  }
+\cs_new:Npn \__dictionary_digits:n #1
+  {
+    \int_compare:nNnTF { \str_count:n {#1} } > { 4 }
+      { \__dictionary_thousands:e { \str_range:nnn {#1} { 1 } { -4 } } , \str_range:nnn {#1} { -3 } { -1 } }
+      {#1}
+  }
+\cs_new:Npn \__dictionary_thousands:n #1
+  {
+    \int_compare:nNnTF { \str_count:n {#1} } > { 3 }
+      { \__dictionary_thousands:e { \str_range:nnn {#1} { 1 } { -4 } } , \str_range:nnn {#1} { -3 } { -1 } }
+      {#1}
+  }
+\cs_generate_variant:Nn \__dictionary_digits:n { e }
+\cs_generate_variant:Nn \__dictionary_thousands:n { e }
+\ExplSyntaxOff
+% \Spoken{\cp{ki}vol}{"ki.vol}: a word and how it is said, in free text: the
+% word bold, its IPA in brackets, read by the IPA checks.
+\newcommand{\Dictionary@spoken}[2]{\Dictionary@bold{#1} \Dictionary@ipa{#2}}
+\NewDocumentCommand{\Spoken}{m m}{\Dictionary@spoken{#1}{#2}}
+\newcommand{\Dictionary@labelspoken}[2]{\textup{\Dictionary@spoken{#1}{#2}}}
+% \Phrase{lu fkoru yayayr}{to be confused}: a set phrase and its gloss, the
+% phrase bold, a comma after it unless it ends a sentence; renderings of it
+% separated by |, as in an example: \Phrase{fya'o a | a fya'o}{how}.
+\NewDocumentCommand{\Phrase}{m m}{%
+  \Dictionary@renderings{#1}%
+  \Dictionary@sentenceend{#1}%
+  \ifDictionary@sentenceend\else,\fi
+  \space\Dictionary@text{#2}%
+}
 
 % Parts of an entry. \Sense{body} is a meaning that stands apart from the
 % word's others; every headword and form with a gloss, examples or uses
@@ -1706,6 +1806,8 @@
           \cs_set_eq:NN \Ref \Dictionary@labelref
           \cs_set_eq:NN \B \Dictionary@labelbold
           \cs_set_eq:NN \Grammar \__dictionary_word_types:n
+          % a control mark as a label, in the label's own bracket
+          \cs_set_protected:Npn \Control ##1 { \textup { \texttt {##1} } control }
           \cs_set_protected:Npn \Category ##1
             {
               \tl_clear:N \l__dictionary_separator_tl
@@ -1719,7 +1821,17 @@
                 }
             }
           \int_gincr:N \g__dictionary_depth_int
-          \tl_if_blank:nF {#1} { \Dictionary@text {#1} }
+          % each item of the label, an item that is a category with a sign
+          % printing it (flora, military, loan, rn)
+          \tl_clear:N \l__dictionary_label_separator_tl
+          \clist_map_inline:nn {#1}
+            {
+              \l__dictionary_label_separator_tl
+              \prop_get:NnNTF \c__dictionary_category_signs_prop {##1} \l__dictionary_sign_tl
+                { \textup { \l__dictionary_sign_tl } }
+                { \Dictionary@text {##1} }
+              \tl_set:Nn \l__dictionary_label_separator_tl { , \c_space_tl }
+            }
           \int_gdecr:N \g__dictionary_depth_int
         \group_end:
       }
@@ -1943,26 +2055,45 @@
       { \PackageError { dictionary } { Unknown~source~#1 } { } }
   }
 % \Example{na'vi}{english}{key}: renderings of the Na'vi separated by | are
-% set in bold with "or" between them; a | inside braces is left alone. A
-% comma follows the Na'vi unless it ends in . ? or !, then the English and,
-% after a tie, the code. \Example*{na'vi}{english} has no source.
+% set in bold with "or" between them; a | inside braces is left alone; a
+% rendering opening with a label, | [coll.] mrrve sì mawl, prints it after
+% the "or": or coll. mrrve sì mawl. A comma follows the Na'vi unless it ends
+% in . ? or !, then the English and, after a tie, the code.
+% \Example*{na'vi}{english} has no source.
 \seq_new:N \l__dictionary_renderings_seq
 \bool_new:N \l__dictionary_later_rendering_bool
-\cs_new_protected:Npn \__dictionary_example:nn #1#2
+% The renderings #1 in bold, "or" (or "or label") between them.
+\cs_new_protected:Npn \Dictionary@renderings #1
   {
     \seq_set_split:Nnn \l__dictionary_renderings_seq { | } {#1}
     \bool_set_false:N \l__dictionary_later_rendering_bool
     \seq_map_inline:Nn \l__dictionary_renderings_seq
       {
-        \bool_if:NT \l__dictionary_later_rendering_bool
-          { \c_space_tl \emph { or } \c_space_tl }
+        \bool_if:NTF \l__dictionary_later_rendering_bool
+          {
+            \tl_if_head_eq_charcode:nNTF {##1} [
+              { \__dictionary_labelled_rendering:w ##1 \q_stop }
+              { \c_space_tl \emph { or } \c_space_tl \B {##1} }
+          }
+          { \B {##1} }
         \bool_set_true:N \l__dictionary_later_rendering_bool
-        \Dictionary@bold {##1}
       }
+  }
+\cs_new_protected:Npn \__dictionary_labelled_rendering:w [ #1 ] #2 \q_stop
+  {
+    \c_space_tl \emph { or ~ #1 } \c_space_tl
+    \exp_args:Ne \B { \tl_trim_spaces:n {#2} }
+  }
+\cs_new_protected:Npn \__dictionary_example:nn #1#2
+  {
+    \Dictionary@renderings {#1}
     \Dictionary@sentenceend {#1}
     \ifDictionary@sentenceend \else , \fi
     \c_space_tl
-    \Dictionary@text {#2}
+    \group_begin:
+      \Dictionary@inlinelabels
+      \Dictionary@text {#2}
+    \group_end:
   }
 \NewDocumentCommand { \Example } { s m m }
   {
@@ -2094,9 +2225,23 @@
 %   a \Sense with gloss, examples and \Use, then relation lists, no \Etymology or
 %   \Derivatives
 % \Grammar{n., adv.} for the word types after the pronunciation, \Category{fauna, nfp.}
-%   right after it for every other label, \InfixPositions{2,3} for a verb's infix
-%   positions; labels from the closed lists in scripts/validate_dictionary.py, in
-%   their order; free text such as \emph{prod.} or \emph{to mark ..} stays \emph
+%   right after it for every other label (an affix's prod. or unprod., a number
+%   prefix's dual, trial, pl.), \InfixPositions{2,3} for a verb's infix positions,
+%   \InfixSlot{1} or \InfixSlot{pre-1} for an infix's slot; labels from the closed
+%   lists in scripts/validate_dictionary.py, in their order; in a gloss, a
+%   translation or a use label a listed label is \Grammar{conj.} or \Category{coll.}
+%   too, never \emph{conj.}; a use label writes its labels plain, \Use[flora],
+%   \Use[idiom, conv.], the macro setting a category's sign
+% Marks a macro sets, one shape each: \Control{+} or \Control{-} before a perception
+%   verb's gloss (in a use label \Use[\Control{+}]); \Note{used with \Ref{tsnì}} for a
+%   usage note, (\emph{..}) by hand no more; \Scientific{equidirus hoplites}, the genus
+%   capitalised by the macro; \Ordinal{3}; \Fraction{1}{7}; \Numeral{56}, both bases;
+%   \Spoken{\cp{ki}vol}{"ki.vol} for a word and its IPA in free text;
+%   \Phrase{lu fkoru yayayr}{to be confused} for a set phrase and its gloss, its
+%   renderings with |: \Phrase{fya'o a | a fya'o}{how}; in an \Example a rendering
+%   may open with a label: \Example{trrpxì amrrve | [coll.] mrrve}{..}{key};
+%   \textsc{see} for the spiritual See; no \ding, \\, \textup, \textsuperscript,
+%   \frac or (decimal) by hand, no ! in a label
 % \Sense{gloss. \Example{..} \Use[idiom]{..}} in every headword and form with a
 %   gloss, examples or uses, at least one (none after a name's label alone); a head
 %   no gloss follows closes itself with a period (male name. dh), none typed after a

@@ -1,0 +1,32 @@
+% The macros for markup once typed by hand: \Control, \Note, \Scientific,
+% \Ordinal, \Fraction, \Numeral, \Spoken, \Phrase, \InfixSlot; labels in a
+% gloss and a translation; a use label's signs. Built twice.
+\documentclass[a4paper,11pt]{report}
+\usepackage{dictionary}
+\DefineSite{b}{b}{blog}
+\DefineSource{b-x}{b}{https://example.org/}
+\begin{document}
+\begin{Chapter}{T}{T}
+
+\Headword{tìng}{\Pronunciation{tIN} \Grammar{vtr.} \Sense{\Control{+} touch \Note{used with \Ref{tìng}}.}}
+
+\Headword{pa'li}{\Pronunciation{"pa.Pli} \Grammar{n.} \Category{fauna}
+  \Sense{direhorse, \Scientific{equidirus hoplites}.
+    \Example{Oel tsole'a.}{I saw it (\Category{coll.}).}{b-x}
+    \Use[flora]{\Example*{Pa'li.}{A plant.}}
+    \Use[idiom, conv.]{\Phrase{lu fkoru}{to be confused.} \Phrase{Yeio'.}{Perfect.}}
+    \Use[\Control{+}]{\Phrase{fya'o a | a fya'o}{how} \Example{trrpxì amrrve | [coll.] mrrve}{five.}{b-x}}
+  }
+  \Derivatives{\Derivative{tìng}{after (\Grammar{conj.}), kind (\Category{nfp., flora})}}
+}
+
+\Headword{aw}{\Pronunciation{aw} \Grammar{num.}
+  \Sense{one, \Ordinal{1}, \Ordinal{2}, \Ordinal{3}, \Ordinal{4}, \Ordinal{11}, \Ordinal{12}, \Ordinal{23},
+    \Fraction{1}{7}; \Numeral{56}; \Numeral{512}; \Numeral{4096}; \Spoken{\cp{ki}vol}{"ki.vol}.}}
+
+\Headword{<alm>}{\Pronunciation{al.m} \Grammar{inf.} \InfixSlot{1} \Sense{\emph{to form the perfective past}.}}
+
+\Headword{<eyk>}{\Pronunciation{Ej.k} \Grammar{inf.} \InfixSlot{pre-1} \Sense{\emph{causative}.}}
+
+\end{Chapter}
+\end{document}

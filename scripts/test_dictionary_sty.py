@@ -276,6 +276,35 @@ class DictionaryStyTest(unittest.TestCase):
         with self.subTest("a letter's bookmark as printed"):
             self.assertEqual([item.title for item in reader.outline], ["Ä"])
 
+    def test_hand_markup_macros(self) -> None:
+        built = build(self.directory, "hand_markup", passes=2)
+        self.assertEqual(built.returncode, 0)
+        self.assertNotIn("Warning", built.log)
+        # a word broken at a line's end read whole
+        solid = re.sub(r"\s+", "", re.sub(r"-\n", "", built.text()))
+        for case, printed in (
+            ("a control mark", "vtr.(+control)touch"),
+            ("a note, its reference upright", "(usedwithtìng)."),
+            ("a scientific name, its genus capitalised", "Equidirushoplites."),
+            ("a label in a translation", "Isawit(coll.)."),
+            ("a use label's sign", "(a.❀)"),
+            ("a phrase, a comma after it", "lufkoru,tobeconfused."),
+            ("a phrase ending a sentence, no comma", "Yeio’.Perfect."),
+            ("a control mark as a use label", "(c.+control)"),
+            ("a phrase's renderings", "fya’oaorafya’o,how"),
+            ("a labelled rendering", "trrpxìamrrveorcoll.mrrve,five."),
+            ("labels in a derivative gloss", "after(conj.),kind(nfp.,❀)."),
+            ("ordinals", "1st,2nd,3rd,4th,11th,12th,23rd"),
+            ("a numeral in both bases", "56(decimal),70(octal)"),
+            ("an octal of four digits unseparated", "512(decimal),1000(octal)"),
+            ("thousands of five digits", "4096(decimal),10,000(octal)"),
+            ("a word with its IPA", "kivol[\"ki.vol]"),
+            ("an infix's slot", "inf.in‹1›tofo"),
+            ("a slot before the first position", "inf.in‹pre-1›causative."),
+        ):
+            with self.subTest(case):
+                self.assertIn(printed.replace(" ", ""), solid)
+
     def test_title_page(self) -> None:
         built = build(self.directory, "title_page")
         self.assertEqual(built.returncode, 0)

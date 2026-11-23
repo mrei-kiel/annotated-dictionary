@@ -20,8 +20,10 @@ from validate_dictionary import (
     check_abbreviations,
     check_derivatives,
     check_heads,
+    bold_notices,
     check_displays,
     check_hand_markup,
+    check_marks,
     check_anchors,
     check_homographs,
     derived_anchor,
@@ -1403,8 +1405,17 @@ class LabelTests(unittest.TestCase):
             [],
         )
 
-    def test_category_inside_a_sense_after_its_start_is_an_error(self) -> None:
-        messages = label_errors(entry(r"\Grammar{n.} \Sense{x. \Category{flora}} \Sense{y.}"))
+    def test_labels_inside_a_gloss_or_translation_pass(self) -> None:
+        self.assertEqual(
+            label_errors(
+                entry(r"\Grammar{n.} \Sense{x (\Category{coll.}). \Example{X.}{Y (\Category{coll.}).}{k}} \Sense{y.}"),
+                entry(r"\Grammar{n.} \Derivatives{\Derivative{a}{after (\Grammar{conj.}), sad (\Category{nfp.})}}"),
+            ),
+            [],
+        )
+
+    def test_category_in_the_head_away_from_the_word_type_is_an_error(self) -> None:
+        messages = label_errors(entry(r"\Grammar{n.} \Variant{x}{} \Category{flora} \Sense{y.}"))
         self.assertEqual(len(messages), 1)
         self.assertIn("directly after", messages[0])
 
@@ -1486,6 +1497,8 @@ class LabelTests(unittest.TestCase):
             r"\emph{inf. in}",
             r"~\emph{prod. vtr.}",
             r"\Reef{kxù}{k'U} \emph{n.}",
+            r"\emph{prod.} \Grammar{vtr.}",
+            r"\emph{dual} \Grammar{pref.}",
         ):
             with self.subTest(head=head):
                 messages = label_errors(entry(head))
@@ -1516,7 +1529,6 @@ class LabelTests(unittest.TestCase):
 
     def test_free_text_after_the_pronunciation_passes(self) -> None:
         for head in (
-            r"\emph{prod.} \Grammar{vtr.}",
             r"\emph{or} \B{kxù} \Pronunciation{k'u} \Grammar{n.}",
             r"(\emph{gen.} \B{kxuyä}) \Grammar{n.}",
             r"\emph{n.s}",
@@ -2742,6 +2754,88 @@ class SignatureTests(unittest.TestCase):
         messages = label_errors(r"\Headword{Neytiri}{\Pronunciation{nEj.ti.Ri} \Grammar{n.} \Category{female name}.}")
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("closes itself", messages[0])
+
+
+def mark_errors(source: str) -> list[str]:
+    macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+    return [message for _, message in check_marks(macros)]
+
+
+def chapter_markup(markup: str) -> list[str]:
+    source = r"\begin{Chapter}{T}{T}" + markup + r"\end{Chapter}"
+    return [message for _, message in check_hand_markup(Path("t.tex"), source)]
+
+
+class HandMarkupTests(unittest.TestCase):
+    """Marks a macro sets (ticket 36): typed by hand they are errors; the
+    macros' arguments are checked."""
+
+    def test_marks_typed_by_hand_are_errors(self) -> None:
+        for markup, expected in (
+            (r"\Sense{(\texttt{+}\emph{control}) touch.}", "\\Control"),
+            (r"\Sense{they (3\textsuperscript{rd} person plural).}", "\\Ordinal"),
+            (r"\Sense{one-seventh, $\frac{1}{7}$.}", "\\Fraction"),
+            (r"\Sense{\on{56} (decimal), \on{70} (octal).}", "\\Numeral"),
+            (r"\Sense{in ‹1› \emph{to form the past}.}", "\\InfixSlot"),
+            (r"\Sense{in pre-‹1›}", "\\InfixSlot"),
+            (r"\Use[\Category{flora}]{x}", "\\Use[flora]"),
+            (r"\Sense{turner; \ding{96} twisted lily.}", "\\ding"),
+            (r"\Sense{x.} \\", "\\\\"),
+            (r"\Example{A.}{B.}{k} \emph{or} \Example{C.}{D.}{k}", "two examples"),
+            (r"\Example*{A.}{B.}/\Example{C.}{D.}{k}", "two examples"),
+            (r"\Derivative{mawkrra}{after (\emph{conj.})}", "listed label"),
+            (r"\Sense{Grace (\emph{name}).}", "listed label"),
+            (r"\Pronunciation{kE.} \emph{prod.} \Grammar{pref.}", "listed label"),
+        ):
+            with self.subTest(markup=markup):
+                messages = chapter_markup(markup)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(expected, messages[0])
+
+    def test_marks_set_by_macros_pass(self) -> None:
+        self.assertEqual(
+            chapter_markup(
+                r"\Sense{\Control{+} touch \Note{used with \Ref{x}}. 'O, \emph{name}' \Ordinal{3},"
+                r" \Fraction{1}{7}, \Numeral{56}, \Scientific{equidirus hoplites}"
+                r" \Phrase{lu fkoru}{to be confused} \Spoken{kivol}{\"ki.vol}"
+                r" \Example{A | [coll.] B}{C.}{k} \Example{D.}{E (\Category{coll.}).}{k}}"
+            ),
+            [],
+        )
+
+    def test_macro_arguments_are_checked(self) -> None:
+        for source, expected in (
+            (r"\Control{x}", "+ or -"),
+            (r"\Ordinal{third}", "a number"),
+            (r"\Numeral{5x}", "a number"),
+            (r"\Fraction{one}{7}", "two numbers"),
+            (r"\Headword{<alm>}{\Pronunciation{al.m} \Grammar{inf.} \InfixSlot{one}}", "a slot"),
+            (r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \InfixSlot{1}}", "not inf."),
+            (r"\Sense{x \Spoken{kivol}{[ki.vol]}}", "brackets"),
+            (r"\Sense{x \Spoken{kivol}{ki.vol*}}", "nucleus"),
+            (r"\Sense{x \Use[idiom, !stress change!]{y}}", "no ! in a label"),
+            (r"\Derivatives{\Derivative{fteke}{\Note{requires \Ref{<iv>}} so that not}}", "holds a reference"),
+        ):
+            with self.subTest(source=source):
+                messages = mark_errors(source)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(expected, messages[0])
+        self.assertEqual(
+            mark_errors(
+                r"\Headword{<alm>}{\Pronunciation{al.m} \Grammar{inf.} \InfixSlot{pre-1}"
+                r" \Sense{\Control{-} x \Ordinal{12}, \Numeral{4096}, \Fraction{1}{7}.}}"
+            ),
+            [],
+        )
+
+    def test_bold_phrase_and_mention_are_noticed(self) -> None:
+        source = (
+            r"\Headword{ta}{\Pronunciation{ta} \Grammar{adp.} \Sense{from."
+            r" \B{lu fkoru yayayr}, to be confused. \B{trram} \B{ta}}}"
+        )
+        notices = [(kind, message) for _, kind, message in bold_notices(Path("t.tex"), source, {"trram": "trram", "ta": "ta"})]
+        self.assertEqual([kind for kind, _ in notices], ["bold phrase", "bold mention"])
+        self.assertIn("\\Ref{trram}", notices[1][1])
 
 
 if __name__ == "__main__":
