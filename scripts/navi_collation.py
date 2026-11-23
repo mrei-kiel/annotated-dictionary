@@ -68,8 +68,8 @@ def latex_text(source: str) -> str:
 
 def headword_word(display: str) -> str:
     """The word a headword, form or redirect stands for: the spelling of its
-    display, a reference in it read as its text (tì- + ‹us› as tì-), an
-    infix's ‹› as <>."""
+    display, a reference in it read as its text, an infix's ‹› as <> (the
+    marks as the anchor spells them: <eyk>)."""
     return latex_text(display).replace("‹", "<").replace("›", ">")
 
 

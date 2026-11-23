@@ -39,6 +39,10 @@
 % for the guide words (\ps@dictionary). Each is set between the vertical
 % space before it and a copy of that space after it, as hyperref sets an
 % anchor, so the next \addvspace still finds it: the heading keeps its place.
+% The bookmark is the letter's name as printed (Ä, Ì); its destination is
+% named as a link is (see \Dictionary@linkname).
+% Inside, / is active: a plain / anywhere in an entry is set as \slash, a
+% line allowed to break after it, with the spaces around it removed.
 \NewMarkClass{dictionary-letters}
 \newcommand{\Dictionary@lettersmark}[1]{%
   \Hy@SaveLastskip\InsertMark{dictionary-letters}{#1}\Hy@RestoreLastskip
@@ -47,13 +51,19 @@
   {%
     \begin{multicols}{2}[{%
       \Dictionary@lettersmark{in}%
-      \pdfbookmark[0]{#1}{#1}%
+      \pdfbookmark[0]{#1}{\Dictionary@linkname{#1}}%
       \begin{center}%
         \section*{#2}%
       \end{center}%
     }][8\baselineskip]%
+    \catcode`\/=\active
   }
   {\end{multicols}\Dictionary@lettersmark{out}}
+\newcommand{\Dictionary@slash}{\unskip\slash\ignorespaces}
+\begingroup
+  \catcode`\/=\active
+  \gdef/{\Dictionary@slash}
+\endgroup
 
 % Na'vi hyphenation. Na'vi text is hyphenated by the build: \Dictionary@navi
 % reads its argument token by token, finds each word's spelling (through
@@ -72,7 +82,7 @@
 % every word breaks by these rules. The text is set in a
 % language without patterns, so English hyphenation never breaks Na'vi.
 % Na'vi is read in \B, \N (Na'vi in English text, not bold), example
-% renderings and the displays of heads, forms, variants, redirects, dialect
+% renderings and the displays of heads, forms, variants, redirects, Reef
 % forms and references. scripts/navi_hyphenation.py breaks words the same
 % way, for the validator.
 \newlanguage\Dictionary@navilanguage
@@ -690,6 +700,27 @@
 \def\Dictionary@scshape{sc}
 \newcommand{\LINK}[2]{{\color{blue}\href{#1}{\textsc{#2}}}}
 \newcommand{\cp}[1]{{\color{Plum}{#1}}}
+% The display of a head, variant, redirect, form or reference, #1, as it
+% prints: bold, its Na'vi hyphenated, its affix marks typed as the anchor
+% spells them: a + after a word (ay+, pe+) is the lenition mark, set in
+% typewriter, an infix's <> are set as ‹› (<eyk>), a hyphen stays (-pe,
+% tì-). A + between spaces (tì- + <us>) stays a plus. The marks are read
+% outside braces only: \cp{pe}+, not \cp{pe+}.
+\ExplSyntaxOn
+\tl_new:N \l__dictionary_display_tl
+\cs_new_protected:Npn \Dictionary@displaytext #1
+  {
+    \tl_set:Nn \l__dictionary_display_tl {#1}
+    \tl_replace_all:Nnn \l__dictionary_display_tl { ~ + } { ~ \Dictionary@plus }
+    \tl_replace_all:Nnn \l__dictionary_display_tl { + } { \Dictionary@lenition }
+    \tl_replace_all:Nnn \l__dictionary_display_tl { < } { ‹ }
+    \tl_replace_all:Nnn \l__dictionary_display_tl { > } { › }
+    \exp_args:NV \Dictionary@navitext \l__dictionary_display_tl
+  }
+\cs_new_protected:Npn \Dictionary@display #1 { \textbf { \Dictionary@displaytext {#1} } }
+\cs_new:Npn \Dictionary@plus { + }
+\cs_new_protected:Npn \Dictionary@lenition { \texttt { + } }
+\ExplSyntaxOff
 % A link target and a link to it, named by an anchor: the spelling of a
 % headword or form (tìn). The PDF name is ASCII, each byte above 127 written
 % as @ and two hex digits (t@c3@acn): MuPDF reads a link's name as Latin-1
@@ -720,7 +751,8 @@
   \Dictionary@linktarget{#1}%
   \InsertMark{dictionary-guide}{#1}%
 }
-% \Headword[anchor]{display}{body}: the anchor is derived from the display
+% \Headword[anchor]{display}{body}: the display set bold by the macro (see
+% \Dictionary@display); the anchor is derived from the display
 % (see \Dictionary@anchor) and written only where another head has taken
 % it; the display's homograph number is generated (see \Dictionary@word).
 % Before the body its senses are counted, each sense counting its uses. The
@@ -730,6 +762,8 @@
   \Dictionary@withanchor\Dictionary@headword{#2}{#3}%
 }
 \ExplSyntaxOn
+% The anchor of the headword being set, for its forms.
+\tl_new:N \g__dictionary_headword_tl
 \cs_new_protected:Npn \Dictionary@headword #1#2#3
   {
     \global\Dictionary@afterlabelfalse
@@ -737,14 +771,17 @@
     \bool_gset_false:N \g__dictionary_after_form_bool
     \setcounter{DictionarySense}{0}
     \global\Dictionary@afterpartfalse
+    \tl_gset:Nn \g__dictionary_headword_tl {#1}
     \__dictionary_count:NnN \Sense {#3} \g__dictionary_senses_int
     \Dictionary@word {#1} {#2}
     \group_begin:
       \hangindent = 0.3cm \scan_stop:
       \Dictionary@wordplace {#1}
-      #2 \Dictionary@homographnumber
+      \Dictionary@display {#2} \Dictionary@homographnumber
       \unskip \space \ignorespaces #3
-      \unskip \par
+      \unskip
+      \int_compare:nNnT { \g__dictionary_senses_int } = { 0 } { \Dictionary@closehead }
+      \par
     \group_end:
     \global\Dictionary@afterpartfalse
   }
@@ -767,15 +804,17 @@
   \setcounter{DictionaryDerivative}{0}%
   #2\unskip
 }
-% [form] marks a display that is a form of the target's headword, not the
-% headword itself; it does not change the output. An empty display prints the
-% target's, with its homograph number, as \Ref{anchor} does. The gloss ends
-% in a period unless it already ends in . ? or ! (etc., s.t.), the test an
-% example's Na'vi takes.
-\newcommand{\Derivative}[4][]{%
+% \Derivative[form]{anchor}[display]{gloss}: the display, in brackets, only
+% where it differs from the target's; without one the target's prints, with
+% its homograph number, as \Ref{anchor} does. [form] marks a display that is
+% a form of the target's headword, not the headword itself; it does not
+% change the output. The gloss ends in a period unless it already ends in .
+% ? or ! (etc., s.t.), the test an example's Na'vi takes.
+\NewDocumentCommand{\Derivative}{O{} m o m}{%
   \unskip\stepcounter{DictionaryDerivative}%
   \space\on{\arabic{DictionaryDerivative}}.~%
-  \Dictionary@reference{#2}{#3}, \Dictionary@text{#4}%
+  \IfNoValueTF{#3}{\Dictionary@reference{#2}{}}{\Dictionary@reference{#2}{#3}}, %
+  \Dictionary@text{#4}%
   \Dictionary@sentenceend{#4}%
   \ifDictionary@sentenceend\else.\fi
 }
@@ -1051,8 +1090,7 @@
                   {
                     \group_begin:
                       \cs_set_eq:NN \cp \use:n
-                      \cs_set_eq:NN \B \use:n
-                      \exp_args:Nv \Dictionary@navitext
+                      \exp_args:Nv \Dictionary@displaytext
                         { g__dictionary_display_ \tl_to_str:n {#1} _tl }
                     \group_end:
                   }
@@ -1060,7 +1098,7 @@
                 \__dictionary_target_number:n {#1}
               }
               {
-                \Dictionary@navitext {#2}
+                \Dictionary@displaytext {#2}
                 \tl_if_exist:cT { g__dictionary_key_ \tl_to_str:n {#1} _tl }
                   {
                     \__dictionary_homograph_key:n {#2}
@@ -1109,10 +1147,12 @@
 \DeclareHookRule{begindocument}{nameref}{before}{dictionary}
 
 % Relation lists: \Etymology (<, derived from), \Synonym (=, same meaning),
-% \SeeAlso (☞, see or compare) and \Opposite (⇔). Each holds only \Ref items
-% and prints them with commas between. Adjacent lists, with nothing but
-% spaces between them, share one bracket: ; between lists, the symbol only
-% where it changes. A space after the last list is kept.
+% \SeeAlso (☞, see or compare) and \Opposite (⇔). Each holds a comma list of
+% anchors, \Etymology{tìng, nari}, an item with a display written as \Ref
+% (\Ref[form]{tsenge}{tseng}), and prints them with commas between. Adjacent
+% lists, with nothing but spaces between them, share one bracket: ; between
+% lists, the symbol only where it changes. A space after the last list is
+% kept.
 \newif\ifDictionary@inlist
 \newif\ifDictionary@firstitem
 \newif\ifDictionary@spaceafter
@@ -1140,11 +1180,25 @@
     \token_if_eq_meaning:NNF \Dictionary@symbol \Dictionary@listsymbol { #1 \nobreakspace }
     \global \let \Dictionary@listsymbol \Dictionary@symbol
     \group_begin:
-      \let \Ref \Dictionary@listitem
       \Dictionary@firstitemtrue
-      \ignorespaces #2 \unskip
+      \Dictionary@items {#2}
+      \unskip
     \group_end:
     \futurelet \Dictionary@next \Dictionary@listnext
+  }
+% The items of a comma list #1, each an anchor or a \Ref, as list items.
+\cs_new_protected:Npn \Dictionary@items #1
+  {
+    \group_begin:
+      \cs_set_eq:NN \Ref \Dictionary@listitem
+      \clist_map_function:nN {#1} \__dictionary_item:n
+    \group_end:
+  }
+\cs_new_protected:Npn \__dictionary_item:n #1
+  {
+    \tl_if_head_eq_meaning:nNTF {#1} \Ref
+      { #1 }
+      { \Dictionary@listitem {#1} }
   }
 \ExplSyntaxOff
 \NewDocumentCommand{\Dictionary@listitem}{O{} m}{%
@@ -1154,8 +1208,8 @@
 % A list item's reference, anchor and display, and the spaces after it skipped.
 \newcommand{\Dictionary@listreference}[2]{\Dictionary@reference{#1}{#2}\ignorespaces}
 % The outline triangle before a \Form, and \FormMark, which sets it between
-% a headword and its form in a \Redirect: trr ▹ fìtrr. The next \Ref then
-% takes no comma.
+% a headword and its form in a \Redirect's target: trr ▹ fìtrr. The next
+% item then takes no comma.
 \newcommand{\Dictionary@formsymbol}{\ensuremath{\triangleright}}
 \newcommand{\FormMark}{%
   \unskip\space\Dictionary@formsymbol\space\Dictionary@firstitemtrue\ignorespaces
@@ -1177,7 +1231,7 @@
 }
 
 % Forest's u in a closed syllable, spoken u or U, set as (u~U). Write it in a
-% \Pronunciation for every such u; Reef keeps its U apart, in \DialectForm.
+% \Pronunciation for every such u; Reef keeps its U apart, in \Reef.
 \newcommand{\uU}{\textipa{(u$\sim$U)}}
 
 % Pronunciations in the entry head. \Pronunciation{IPA} sets the IPA in
@@ -1188,17 +1242,20 @@
 % The IPA is Forest's: a closed u is written \uU. Its sounds: vowels a E I i o
 % u \uU \ae; consonants p t k ' P f s h v z m n N l R w j \t{ts}; syllabic
 % \s{r} \s{l}; \textcorner; length : (tipa prints the IPA length mark); marks
-% . " "" - {} $\cdot$; \- is only noticed. A word of two syllables or more has
+% . " "" - {}; \- is only noticed. A word of two syllables or more has
 % one stress " (none under [stress unknown]; not needed in an affix or a
 % fragment starting or ending in . or -) and one secondary "" at most;
-% eanean and txankeltrrtrr have two ". A colloquial one may
-% nasalise o: \~{o} (vonvä'). A \DialectForm (Reef, rn) may also hold U b d g S
+% eanean and txankeltrrtrr have two ". A * marks where an infix goes, set as
+% a centred dot: before the nucleus of its syllable ("P*aw.nIm), in a verb
+% of one word in the syllables its \InfixPositions name. A colloquial one may
+% nasalise o: \~{o} (vonvä'). A \Reef form may also hold U b d g S
 % \t{tS}; it needs a stress only where the \Pronunciation before it has one,
 % and may have as many " as it has. TeX drops the space after a control word, so a command other than
 % \uU before a space takes {}: jak\textcorner{} si.
 % IPA #1 in brackets, a line allowed to break after a syllable dot inside it
 % (not after a leading or before a closing one), at a high cost: a long
-% pronunciation breaks there only where its line would run over or gape.
+% pronunciation breaks there only where its line would run over or gape. A *
+% is set as the centred dot that marks an infix's place.
 \ExplSyntaxOn
 \tl_new:N \l__dictionary_ipa_tl
 \cs_new_protected:Npn \Dictionary@ipa #1
@@ -1207,6 +1264,7 @@
       { \tl_set:Ne \l__dictionary_ipa_tl { \tl_tail:n {#1} } }
       { \tl_set:Nn \l__dictionary_ipa_tl {#1} }
     \tl_replace_all:Nnn \l__dictionary_ipa_tl { . } { \__dictionary_ipa_dot: }
+    \tl_replace_all:Nnn \l__dictionary_ipa_tl { * } { $ \cdot $ }
     \tl_if_head_eq_charcode:nNT {#1} .
       { \tl_put_left:Nn \l__dictionary_ipa_tl { . } }
     \exp_args:NV \__dictionary_ipa:n \l__dictionary_ipa_tl
@@ -1236,26 +1294,30 @@
     \global\Dictionary@inpronunciationfalse
     \ifDictionary@spaceafter\space\fi}%
 }
-% A word's form in Reef (rn), the only dialect form so far: tag, word and its IPA, set as
-% (RN: word [IPA]). A word used only in Reef has the label \Category{rn}.
-\newcommand{\DialectForm}[3]{%
-  (\textsc{#1}: \textbf{\Dictionary@navitext{#2}} \Dictionary@ipa{#3})%
+% \Reef{word}{IPA}: a word's form in Reef, set as (RN: word [IPA]). A word
+% used only in Reef has the label \Category{rn}.
+\NewDocumentCommand{\Reef}{m m}{%
+  (\textsc{rn}: \Dictionary@display{#1} \Dictionary@ipa{#2})%
 }
 
 % Variants and redirects. \Variant[labels]{word}{body} declares another form
 % of the headword inside its entry; the body holds only \Pronunciation and
-% \DialectForm and is empty when the form is pronounced like the headword.
+% \Reef and is empty when the form is pronounced like the headword.
 % Without a label, or with coll., it prints "or" ("or coll.") before the word.
 % In the head, before the first \Grammar, any other label gathers with the
 % variants right after it into one bracket: (dual mestampe, trial pxestampe).
 % An unlabelled variant after a labelled one stays in the bracket as "or":
 % (dual mestampe or pemstan, trial ...). A \Form's head works the same.
 % Below the head a labelled variant prints its labels, word and body without
-% a bracket. \Variant* is a regular form: printed the same, with no redirect;
+% a bracket. A variant right after one of the same labels prints "or"
+% without them: dat. oer [wɛɾ] or oeru [ˈwɛ.ɾu].
+% \Variant* is a regular form: printed the same, with no redirect;
 % regular number forms (dual, trial, pl., short pl.) are not given at all.
-% \Redirect[labels]{display}{target} is a line of its own, no link target:
-% the display in bold, the labels, " : ", the \Ref targets with commas
-% between them, and the period. Labels come from the closed list in
+% \Redirect[labels]{display}[targets] is a line of its own, no link target:
+% the display in bold, the labels, " : ", the targets with commas between
+% them, and the period. The targets are anchors; one left out is the anchor
+% the display spells, a form's (fìtrr). A form prints after its headword:
+% trr ▹ fìtrr. Labels come from the closed list in
 % scripts/validate_dictionary.py; perf and imperf are set in small capitals,
 % the others in italics.
 \newif\ifDictionary@inhead
@@ -1277,10 +1339,13 @@
     \let\Dictionary@labelsep\@empty
   }
 \let\Dictionary@labelsep\@empty
+% The labels of a labelled variant a \Variant follows straight away.
+\tl_new:N \g__dictionary_variant_labels_tl
 \NewDocumentCommand{\Variant}{s O{} m m}
   {
     \bool_lazy_or:nnTF { \tl_if_blank_p:n {#2} } { \str_if_eq_p:nn {#2} {coll.} }
       {
+        \tl_gclear:N \g__dictionary_variant_labels_tl
         \legacy_if:nTF { Dictionary@invariants }
           {
             \space \emph{or\tl_if_blank:nF {#2} {\space#2}}\space
@@ -1293,57 +1358,88 @@
           }
       }
       {
-        \legacy_if:nTF { Dictionary@inhead }
+        \tl_if_eq:NnTF \g__dictionary_variant_labels_tl {#2}
           {
-            \legacy_if:nTF { Dictionary@invariants } { ,\space } { ( }
-            \Dictionary@labels {#2} \space
+            \space \emph{or} \space
             \Dictionary@variantword {#3} {#4}
-            \global\Dictionary@invariantstrue
-            \futurelet\Dictionary@next\Dictionary@variantnext
           }
-          { \Dictionary@labels {#2} \space \Dictionary@variantword {#3} {#4} }
+          {
+            \legacy_if:nTF { Dictionary@inhead }
+              {
+                \legacy_if:nTF { Dictionary@invariants } { ,\space } { ( }
+                \Dictionary@labels {#2} \space
+                \Dictionary@variantword {#3} {#4}
+                \global\Dictionary@invariantstrue
+              }
+              { \Dictionary@labels {#2} \space \Dictionary@variantword {#3} {#4} }
+          }
+        \tl_gset:Nn \g__dictionary_variant_labels_tl {#2}
+        \futurelet\Dictionary@next\Dictionary@variantnext
       }
   }
 \cs_new:Npn \Dictionary@variantword #1#2
   {
-    \textbf{\Dictionary@navitext{#1}}
+    \Dictionary@display {#1}
     \tl_if_blank:nF {#2} { \space\ignorespaces#2\unskip }
   }
-\ExplSyntaxOff
-\newcommand{\Dictionary@variantnext}{%
-  \ifx\Dictionary@next\@sptoken
-    \Dictionary@spaceaftertrue
-  \else
-    \Dictionary@spaceafterfalse
-  \fi
-  \@ifnextchar\Variant{}{%
-    \ifDictionary@invariants)\global\Dictionary@invariantsfalse\fi
-    \ifDictionary@spaceafter\space\fi}%
-}
+\cs_new_protected:Npn \Dictionary@variantnext
+  {
+    \token_if_eq_meaning:NNTF \Dictionary@next \c_space_token
+      { \Dictionary@spaceaftertrue }
+      { \Dictionary@spaceafterfalse }
+    \@ifnextchar \Variant { }
+      {
+        \legacy_if:nT { Dictionary@invariants }
+          { ) \global\Dictionary@invariantsfalse }
+        \tl_gclear:N \g__dictionary_variant_labels_tl
+        \legacy_if:nT { Dictionary@spaceafter } { \space }
+      }
+  }
 % A redirect is no reference's target: the reader follows its targets. It
 % still counts in its homograph group (fil², beside the headword fil¹), under
 % a name of its own, =1, =2, ... in the order the redirects stand, for the
 % .aux and for the guide words, which link to it.
 % A redirect is a paragraph of its own, as a headword is.
 \newcounter{DictionaryRedirect}
-\NewDocumentCommand{\Redirect}{O{} m m}{%
-  \par
-  \begingroup
-    \hangindent=0.3cm
-    \stepcounter{DictionaryRedirect}%
-    \expandafter\Dictionary@word\expandafter{\expandafter=\the\value{DictionaryRedirect}}{#2}%
-    \expandafter\Dictionary@wordplace\expandafter{\expandafter=\the\value{DictionaryRedirect}}%
-    \textbf{\Dictionary@navitext{#2}\Dictionary@homographnumber}%
-    \if\relax\detokenize{#1}\relax\else\space\Dictionary@labels{#1}\fi
-    ~:~%
-    \begingroup
-      \let\Ref\Dictionary@listitem
-      \Dictionary@firstitemtrue
-      \ignorespaces#3\unskip
-    \endgroup
-    .\par
-  \endgroup
-}
+\tl_new:N \l__dictionary_redirect_tl
+\NewDocumentCommand{\Redirect}{O{} m o}
+  {
+    \par
+    \group_begin:
+      \hangindent = 0.3cm \scan_stop:
+      \stepcounter{DictionaryRedirect}
+      \tl_set:Nx \l__dictionary_redirect_tl { = \int_use:N \value{DictionaryRedirect} }
+      \exp_args:NV \Dictionary@word \l__dictionary_redirect_tl {#2}
+      \exp_args:NV \Dictionary@wordplace \l__dictionary_redirect_tl
+      \textbf { \Dictionary@displaytext {#2} \Dictionary@homographnumber }
+      \tl_if_blank:nF {#1} { \space \Dictionary@labels {#1} }
+      \nobreakspace : \nobreakspace
+      \Dictionary@anchor {#3} {#2}
+      \group_begin:
+        \Dictionary@firstitemtrue
+        \exp_args:NV \clist_map_function:nN \l__dictionary_anchor_tl
+          \__dictionary_redirect_target:n
+      \group_end:
+      . \par
+    \group_end:
+  }
+% A redirect's target #1: a headword, or a form after its headword.
+\cs_new_protected:Npn \__dictionary_redirect_target:n #1
+  {
+    \tl_if_exist:cT { g__dictionary_formhead_ \tl_to_str:n {#1} _tl }
+      {
+        \exp_args:Nv \Dictionary@listitem { g__dictionary_formhead_ \tl_to_str:n {#1} _tl }
+        \FormMark
+      }
+    \Dictionary@listitem {#1}
+  }
+% Read from the .aux: the form #1 stands in the entry of headword #2.
+\cs_new_protected:Npn \Dictionary@formhead #1#2
+  {
+    \tl_gclear_new:c { g__dictionary_formhead_ \tl_to_str:n {#1} _tl }
+    \tl_gset:cx { g__dictionary_formhead_ \tl_to_str:n {#1} _tl } { \tl_to_str:n {#2} }
+  }
+\ExplSyntaxOff
 
 % Word labels in the entry head, from closed lists the validator checks.
 % \Grammar{n., adv.} sets the word types in italics, adp.+ with an upright +.
@@ -1354,10 +1450,32 @@
 % comma lets a position pass 9 in a long word. Each takes back
 % the space before it when it prints the comma. \Pronunciation and \Headword
 % clear the flag that says a label came before.
+% A head no gloss follows closes with a period after its last label, unless
+% the label ends in one: male name. [example], male name. dh (a \Source),
+% male name. at the entry's end.
 \newif\ifDictionary@afterlabel
 \ExplSyntaxOn
 \tl_new:N \l__dictionary_labels_tl
 \tl_new:N \g__dictionary_form_affixes_tl
+% Whether the last label set ends in a period.
+\bool_new:N \g__dictionary_label_period_bool
+\tl_new:N \l__dictionary_last_label_tl
+\cs_new_protected:Npn \__dictionary_label_period:n #1
+  {
+    \tl_set:Ne \l__dictionary_last_label_tl { \clist_item:nn {#1} { -1 } }
+    \str_if_eq:eeTF { \str_item:Nn \l__dictionary_last_label_tl { -1 } } { . }
+      { \bool_gset_true:N \g__dictionary_label_period_bool }
+      { \bool_gset_false:N \g__dictionary_label_period_bool }
+  }
+% The head's closing period, where a label ends it.
+\cs_new_protected:Npn \Dictionary@closehead
+  {
+    \legacy_if:nT { Dictionary@afterlabel }
+      {
+        \bool_if:NF \g__dictionary_label_period_bool { \unskip . }
+        \global\Dictionary@afterlabelfalse
+      }
+  }
 \NewDocumentCommand{\Grammar}{m}{
   \tl_if_empty:NF \g__dictionary_form_affixes_tl
     {
@@ -1367,6 +1485,7 @@
   \tl_set:Nn \l__dictionary_labels_tl {#1}
   \tl_replace_all:Nnn \l__dictionary_labels_tl {adp.+} {adp.\textup{\texttt{+}}}
   \emph{\l__dictionary_labels_tl}
+  \__dictionary_label_period:n {#1}
   \global\Dictionary@afterlabeltrue
   \global\Dictionary@inheadfalse
 }
@@ -1384,6 +1503,7 @@
     } {\emph{\l__dictionary_separator_tl ##1}}
     \tl_set:Nn \l__dictionary_separator_tl {,\space}
   }
+  \__dictionary_label_period:n {#1}
   \global\Dictionary@afterlabeltrue
 }
 % The two positions are set in old-style figures with a plain comma between
@@ -1542,8 +1662,17 @@
 \NewDocumentCommand{\Sense}{m}
   {
     % the space after the head is the sense's own, whatever the source has;
-    % a body opening with a comma runs on without one
+    % a body opening with a comma runs on without one; a first sense opening
+    % without a gloss closes the head
     \unskip
+    \bool_lazy_and:nnT
+      { \int_compare_p:nNn { \value{DictionarySense} } = { 0 } }
+      {
+        \bool_lazy_or_p:nn
+          { \tl_if_head_eq_meaning_p:nN {#1} \Example }
+          { \tl_if_head_eq_meaning_p:nN {#1} \Source }
+      }
+      { \Dictionary@closehead }
     \tl_if_head_eq_charcode:nNF {#1} , { \c_space_tl }
     \__dictionary_if_part:nTF { }
       {
@@ -1604,9 +1733,9 @@
     \__dictionary_body:nn { SubUse } {#2}
   }
 % A word formed from the headword with productive affixes, of predictable
-% meaning: \Form[anchor]{display}{affix references}{body}, the anchor
+% meaning: \Form[anchor]{display}{affixes}{body}, the anchor
 % derived from the display as a headword's, after the entry's
-% uses and before its lists. The affix references may also name another
+% uses and before its lists. The affixes, a comma list of anchors, may also name another
 % headword the form is built with (ma + 'itan: maitan under ma); that word
 % then lists the form under its Derivatives, as for an Etymology. A form
 % starts a new line: ▹ the word in bold, a link target of its own, then its
@@ -1615,9 +1744,9 @@
 % type: ▹ pamtsyìp [ˈpam.tsjɪp̚] (-tsyìp) n. small or light sound. A form
 % whose word type changes holds two or more \Sense{\Grammar{..} ..}s,
 % numbered i., ii. of its own, with \Use in them as in a headword.
-% Every form has a \Redirect of its own spelling naming the headword, then
-% the form: \Redirect{fì\cp{trr}}{\Ref{trr}\FormMark\Ref{fìtrr}}
-% prints "fìtrr : trr ▹ fìtrr."; \FormMark is the ▹, with no comma.
+% Every form has a \Redirect of its own spelling: \Redirect{fì\cp{trr}}
+% prints "fìtrr : trr ▹ fìtrr.", the headword written to the .aux by the
+% form (\Dictionary@formhead).
 % It replaces hyperref's \Form, which opens a PDF form and is not used here.
 \DeclareDocumentCommand{\Form}{o m m m}
   {
@@ -1630,7 +1759,8 @@
     \Dictionary@linktarget {#1}
     \Dictionary@formsymbol \kern 0.33em
     \Dictionary@target {#1} {#2}
-    \textbf { \Dictionary@navitext {#2} }
+    \__dictionary_form_head:n {#1}
+    \Dictionary@display {#2}
     \space
     \tl_gset:Nn \g__dictionary_form_affixes_tl {#3}
     \global\Dictionary@afterlabelfalse
@@ -1642,14 +1772,34 @@
     \global\Dictionary@inheadfalse
     \tl_gclear:N \g__dictionary_form_affixes_tl
   }
-% The affix references of a \Form, in brackets, separated by commas.
+% The form #1's headword, written to the .aux for a \Redirect to the form;
+% a rerun is asked for when it differs from the last pass's.
+\cs_new_protected:Npn \__dictionary_form_head:n #1
+  {
+    \legacy_if:nT { @filesw }
+      {
+        \iow_now:Nx \@auxout
+          {
+            \token_to_str:N \Dictionary@formhead
+              { \tl_to_str:n {#1} } { \tl_to_str:V \g__dictionary_headword_tl }
+          }
+      }
+    \bool_lazy_and:nnF
+      { \tl_if_exist_p:c { g__dictionary_formhead_ \tl_to_str:n {#1} _tl } }
+      {
+        \str_if_eq_p:ee
+          { \tl_use:c { g__dictionary_formhead_ \tl_to_str:n {#1} _tl } }
+          { \tl_to_str:V \g__dictionary_headword_tl }
+      }
+      { \bool_gset_true:N \g__dictionary_aux_changed_bool }
+  }
+% The affixes of a \Form, in brackets, separated by commas.
 \cs_new_protected:Npn \Dictionary@formaffixes
   {
     (
     \group_begin:
-      \cs_set_eq:NN \Ref \Dictionary@listitem
       \Dictionary@firstitemtrue
-      \tl_use:N \g__dictionary_form_affixes_tl
+      \exp_args:NV \Dictionary@items \g__dictionary_form_affixes_tl
       \unskip
     \group_end:
     ) \space
@@ -1660,8 +1810,10 @@
 % \DefineOrigin{a3}{a\on{3}}{description} define a code: where a URL points,
 % or the work a line first appeared in. Each adds a row to \Codes, which the
 % Abbreviations chapter sets in a tabular. \DefineSource[origin]{key}{site}{url}
-% defines a source once; a source without a URL has an empty site. An unknown
-% code, key or a key defined twice stops the build.
+% defines a source once; a source without a URL has an empty site. The URL is
+% read as it stands, # % _ & ~ unescaped (it is no argument of another
+% command: 05_sources.tex is read in the preamble). An unknown code, key or a
+% key defined twice stops the build.
 \ExplSyntaxOn
 \tl_new:N \g__dictionary_code_rows_tl
 \cs_new_protected:Npn \__dictionary_define_code:nnnn #1#2#3#4
@@ -1692,7 +1844,7 @@
           { \PackageError { dictionary } { Unknown~code~#2 } { } }
       }
   }
-\NewDocumentCommand { \DefineSource } { O{} m m m }
+\NewDocumentCommand { \DefineSource } { O{} m m v }
   {
     \cs_if_exist:cTF { c__dictionary_url_#2_tl }
       { \PackageError { dictionary } { Source~#2~is~defined~twice } { } }
@@ -1775,8 +1927,13 @@
     \__dictionary_cite:n {#3}
   }
 % \Source{key}: a source that attests the word or a note, not an example.
+% Straight after the head's labels it closes the head (male name. dh).
 \NewDocumentCommand { \Source } { m }
-  { \unskip \nobreakspace \__dictionary_cite:n {#1} }
+  {
+    \unskip
+    \int_compare:nNnT { \value{DictionarySense} } = { 0 } { \Dictionary@closehead }
+    \nobreakspace \__dictionary_cite:n {#1}
+  }
 \ExplSyntaxOff
 % Whether the Na'vi ends a sentence: in . ? or !, also before a closing
 % quote. An ellipsis does not, so a comma follows it.
@@ -1795,7 +1952,8 @@
 % Entry authoring reference:
 % \begin{Chapter}{K}{K \I{[k]} (\emph{KeK})} .. \end{Chapter} round a letter's entries,
 %   the bookmark and the heading; an entry holds no blank line
-% \I{[]}, \cp{}, \B{}, \N{}, \emph{}, $\cdot$; \LINK{url}{text} only outside entries
+% \I{[]}, \cp{}, \B{}, \N{}, \emph{}; \LINK{url}{text} only outside entries; a plain /
+%   anywhere in an entry (set as \slash, a line may break after it), no \slash
 % Na'vi is hyphenated by the build (\Dictionary@navi): no \-, \mbox or \hyp in Na'vi,
 %   every word breaking by the syllable rules alone (ho-e-ta, swi-za-wit), an
 %   affix's hyphen kept to its letters (-ti, tì-), a plain - between pieces; Na'vi in
@@ -1805,15 +1963,18 @@
 %   for an example citing a source key from 05_sources.tex; | between renderings,
 %   {|} for a verse break; \Example*{..}{..} when deliberately unsourced;
 %   \Source{key} for a source of the word or a note; \Literally{..} for [lit. ..]
-% \Headword{\B{t\cp{ì}n}}{..} has the anchor tìn, the spelling of its display:
-%   commands and braces dropped, letters as written (ì, ä, capitals: Eywa),
-%   affix marks as printed (-tsyìp, nì-, pe+, <eyk> for \B{‹eyk›}, beside eyk; the ‹›
-%   inside \B, bold as the homograph number); a second
-%   head spelled alike writes its own, \Headword[kelutral2]{\B{kelutral}}{..}, and
-%   only then: the word there first keeps the bare anchor for good
+% \Headword{t\cp{ì}n}{..}: the macro sets the display bold; its anchor is tìn, the
+%   spelling of the display: commands and braces dropped, letters as written (ì, ä,
+%   capitals: Eywa); affix marks typed as the anchor spells them, in every display
+%   (heads, variants, redirects, references): -tsyìp, nì-, ay+ (the build sets the
+%   lenition +), <eyk> (set as ‹eyk›, beside eyk), never \texttt{+} or ‹› by hand;
+%   a circumfix's display holds both parts, \Headword[tì-<us>]{tì- + <us>}{..},
+%   with its anchor written; a second head spelled alike writes its own,
+%   \Headword[kelutral2]{kelutral}{..}, and only then: the word there first keeps
+%   the bare anchor for good
 % \Ref{tìn} links to an entry and prints the target's display; \Ref{anchor}{display}
 %   only where the display differs from the target's (a mention), never one equal to
-%   it; \Ref[form]{tseng}{tsenge} when the display is a form of the headword; homograph
+%   it; \Ref[form]{tsenge}{tseng} when the display is a form of the headword; homograph
 %   numbers are generated, never typed: tute prints tute¹, and \Ref{tute2} tute²; a form
 %   or inflected mention prints as it stands; an anchor's digit is only an ID;
 %   \HL{}{} only outside entries
@@ -1821,15 +1982,18 @@
 % \ding{214} opposite of
 % \ding{43}  see or compare with entry
 % \ding{246} military, combat, archery
-% \Etymology{\Ref{..}{..}} \Synonym{..} \SeeAlso{..} \Opposite{..} for a bracket holding
-%   only references, one bracket per headword or part, in this order; \Etymology
+% \Etymology{tìng, nari} \Synonym{..} \SeeAlso{..} \Opposite{..} for a bracket holding
+%   only references: a comma list of anchors, \Ref only for an item with a display
+%   (\Ref[form]{tsenge}{tseng}, the form the word holds); a display names a form only
+%   where the word holds one the headword is not (kawtseng < tseng, but srak <
+%   srane); one bracket per headword or part, in this order; \Etymology
 %   only on the headword, its targets those listing the entry under \Derivatives;
 %   a repeated \SeeAlso adds a ;-group; \See{\Ref{..}, \Ref{..}} for ☞ before
 %   references within a sentence, holding the whole list (glosses, and, or, ;
 %   with it), never \ding{43} by hand
-% \Derivatives{\Derivative{anchor}{display}{gloss, no final period}}, last in the entry;
-%   \Derivative[form]{...} as on \Ref; \Derivative{tute}{}{..}, the display empty,
-%   prints the target's with its homograph number
+% \Derivatives{\Derivative{anchor}{gloss, no final period}}, last in the entry; the
+%   target's display prints, with its homograph number; \Derivative{anchor}[display]{..}
+%   only where the display differs, \Derivative[form]{..}[..]{..} as on \Ref
 %   items in grapheme order of their targets; \Derivatives[unsorted]{...} keeps a paradigm's order
 % \Use[subjective]{..} through \Use[topical]{..} for a pronoun's case forms, in case order:
 %   subjective, agentive, genitive, dative, patientive, topical
@@ -1837,27 +2001,34 @@
 %   \Pronunciation[coll.]{..} for a colloquial one; \Pronunciation[stress
 %   unknown]{..} when no source gives the stress; \I{[]} only in free text;
 %   every u in a closed syllable written \uU, no U and no u/U fragment;
-%   only Forest sounds (see \Pronunciation), Reef's in \DialectForm{rn};
+%   only Forest sounds (see \Pronunciation), Reef's in \Reef;
 %   {} after a command before a space: \textcorner{} si, but "sR\uU N; a line may
-%   break after a syllable dot, so a long IPA needs no break by hand
-% \DialectForm{rn}{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]); \Category{rn} after the
-%   word type of a word used only in Reef
+%   break after a syllable dot, so a long IPA needs no break by hand; * for an
+%   infix's place, right before the nucleus of its syllable ("P*aw.nIm), in a verb
+%   of one word in the syllables its \InfixPositions name; + between a circumfix's
+%   parts (tI. + u.s)
+% \Reef{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]); \Category{rn} after the word type
+%   of a word used only in Reef
 % \Variant[pl.]{ay'llngo}{} for another form of the headword, in its entry: in the head,
-%   after the pronunciation; body only \Pronunciation and \DialectForm, empty when
+%   after the pronunciation; body only \Pronunciation and \Reef, empty when
 %   pronounced like the headword; \Variant{\cp{tse}nge}{\Pronunciation{..}} prints or;
-%   \Variant*[dat.]{oer}{} for a regular form, which gets no redirect; a regular
+%   \Variant*[dat.]{oer}{} for a regular form, which gets no redirect; a variant
+%   right after one of the same labels prints or, never \emph{or} by hand; a regular
 %   number form is not given
-% \Redirect[pl.]{ay'llngo}{\Ref{'llngo}} for every irregular variant not spelled
-%   like a headword, and for homographs (also a regular number form spelled like another
-%   word: \Redirect[short pl.]{fil}{\Ref{pil}}), a line of its own in alphabetical place; no
-%   anchor and no link to it, no IPA, no final period; labels coll., short, abbr., dual, trial,
-%   pl., short pl., agent., gen., dat., pat., top., perf, imperf, the same on the variant and
-%   its redirect
-% \Form{\cp{pam}tsyìp}{\Ref{-tsyìp}}{\Pronunciation{..} \Grammar{n.} \Sense{gloss.}}
+% \Redirect[pl.]{ay'llngo}['llngo] for every irregular variant not spelled like a
+%   headword, and for homographs (also a regular number form spelled like another
+%   word: \Redirect[short pl.]{fil}[pil]), a line of its own in alphabetical place; the
+%   targets anchors with commas between; \Redirect{fì\cp{trr}} for a form, its target
+%   the anchor the display spells, printed after its headword (trr ▹ fìtrr); no anchor
+%   and no link to it, no IPA, no final period; labels coll., short, abbr., dual,
+%   trial, pl., short pl., agent., gen., dat., pat., top., perf, imperf, the same on
+%   the variant and its redirect
+% \Form{\cp{pam}tsyìp}{-tsyìp}{\Pronunciation{..} \Grammar{n.} \Sense{gloss.}}
 %   for a word built from the headword with productive affixes (or with another
 %   headword: ma + 'itan) and of predictable meaning, in its entry after the uses and
-%   before the lists, in alphabetical order; its own link target, with a \Redirect of
-%   its spelling through the headword; body a small head with \Pronunciation and \Grammar,
+%   before the lists, in alphabetical order; its affixes a comma list of anchors; its
+%   own link target, with a \Redirect of its spelling; body a small head with
+%   \Pronunciation and \Grammar,
 %   a \Sense with gloss, examples and \Use, then relation lists, no \Etymology or
 %   \Derivatives
 % \Grammar{n., adv.} for the word types after the pronunciation, \Category{fauna, nfp.}
@@ -1865,8 +2036,9 @@
 %   positions; labels from the closed lists in scripts/validate_dictionary.py, in
 %   their order; free text such as \emph{prod.} or \emph{to mark ..} stays \emph
 % \Sense{gloss. \Example{..} \Use[idiom]{..}} in every headword and form with a
-%   gloss, examples or uses, at least one (none after a name's label:
-%   \Category{male name}.): the head (\Pronunciation, \Variant, \DialectForm, \Grammar, \Category,
+%   gloss, examples or uses, at least one (none after a name's label alone); a head
+%   no gloss follows closes itself with a period (male name. dh), none typed after a
+%   label: the head (\Pronunciation, \Variant, \Reef, \Grammar, \Category,
 %   \InfixPositions) before it, forms and lists after it; examples and uses only
 %   in a sense; \Grammar in the head, or in each of two or more senses when the
 %   word type differs; a lone sense prints no numeral; \SubUse only in a use; the
@@ -1890,17 +2062,7 @@
 % linked to them; a word alone on its page, or continuing over it, once. A
 % page of the letters starts inside a letter or has one begin on it.
 \ExplSyntaxOn
-% One link each: a reference inside the display (tì- in tì- + ‹us›) is text.
-\cs_new_protected:Npn \__dictionary_guide_word:n #1
-  {
-    \HL {#1}
-      {
-        \group_begin:
-          \cs_set_eq:NN \HL \use_ii:nn
-          \Dictionary@reference {#1} { }
-        \group_end:
-      }
-  }
+\cs_new_protected:Npn \__dictionary_guide_word:n #1 { \Dictionary@reference {#1} { } }
 \cs_generate_variant:Nn \__dictionary_guide_word:n { e }
 \cs_new_protected:Npn \Dictionary@guidewords
   {

@@ -6,7 +6,7 @@
 \ExplSyntaxOn
 \cs_new_protected:Npn \TestEntry #1
   {
-    \Headword { \B { kawa #1 } }
+    \Headword { kawa #1 }
       {
         \Pronunciation { ka.wa } \Grammar { n. }
         \Sense
@@ -20,7 +20,7 @@
           }
         \int_compare:nNnT { \int_mod:nn {#1} { 4 } } = { 0 }
           {
-            \Form { tì kawa #1 } { } { \Pronunciation { tI.ka.wa } \Grammar { n. } \Sense { walking. } }
+            \Form { tì kawa #1 } {} { \Pronunciation { tI.ka.wa } \Grammar { n. } \Sense { walking. } }
           }
       }
   }

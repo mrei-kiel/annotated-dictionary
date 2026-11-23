@@ -6,8 +6,8 @@
 \ExplSyntaxOn
 \cs_new_protected:Npn \TestWord #1
   {
-    \Headword { \B { kawa #1 } } { \Pronunciation { ka.wa } \Grammar { n. } \Sense { thing. } }
-    \Redirect [ pl. ] { aykawa #1 } { \Ref { kawa #1 } }
+    \Headword { kawa #1 } { \Pronunciation { ka.wa } \Grammar { n. } \Sense { thing. } }
+    \Redirect [ pl. ] { aykawa #1 } [ kawa #1 ]
   }
 \cs_new_protected:Npn \TestWords { \int_step_function:nN { \Words } \TestWord }
 \ExplSyntaxOff

@@ -214,7 +214,7 @@ class DictionaryStyTest(unittest.TestCase):
         entries = {}
         lines = (DOCUMENTS / "structure_errors.tex").read_text(encoding="utf-8").splitlines()
         for number, line in enumerate(lines, 1):
-            match = re.match(r"\\Headword\{\\B\{(\w+)\}\}", line)
+            match = re.match(r"\\Headword\{(\w+)\}", line)
             if match:
                 end = next(n for n in range(number, len(lines) + 1) if not lines[n - 1].strip())
                 entries[match.group(1)] = range(number, end)
@@ -234,6 +234,42 @@ class DictionaryStyTest(unittest.TestCase):
             with self.subTest(message):
                 # at the entry, not at the end of the letter
                 self.assertIn(int(line), entries[expected[message]])
+
+    def test_signatures(self) -> None:
+        built = build(self.directory, "signatures", passes=2)
+        self.assertEqual(built.returncode, 0)
+        self.assertNotIn("Warning", built.log)
+        text = built.text()
+        solid = re.sub(r"\s+", "", text)
+        for case, printed in (
+            ("affix marks from the anchor's spelling", "ay+[aj.]pref."),
+            ("an infix's brackets", "‹eyk›[Ejk]inf."),
+            ("a circumfix's display and its one pronunciation", "tì-+‹us›[tI.+u.s]circumfix"),
+            ("a Reef form", "(rn:dr[dr"),
+            ("a plain / in an entry, its spaces dropped", "s.o./s.t.,one/other."),
+            ("or between two variants of one label", "dat.trrurortrru"),
+            ("a form's affixes as a comma list", "(fì-,ay+)adv.today."),
+            ("a relation list of anchors and a \\Ref", "(<‹eyk›,ay)"),
+            ("a derivative's display in brackets", "Derivatives:1.ay+,many.2.eyk,make."),
+            ("an entry's end closes its head", "malename.Neytiri["),
+            ("an example closes the head before it", "femalename.Neytiriherahaw."),
+            ("the infix dot", "t·a.\"R·on"),
+            ("a redirect to a form, its headword looked up", "fìtrr:trr▷fìtrr."),
+            ("a redirect's written targets", "ayeykpl.:‹eyk›,tì-+‹us›."),
+        ):
+            with self.subTest(case):
+                self.assertIn(printed.replace(" ", ""), solid)
+        with self.subTest("a URL read as it stands"):
+            reader = pypdf.PdfReader(built.base.with_suffix(".pdf"))
+            uris = {
+                a.get_object()["/A"]["/URI"]
+                for page in reader.pages
+                for a in page.get("/Annots", [])
+                if "/URI" in a.get_object().get("/A", {})
+            }
+            self.assertEqual(uris, {"https://example.org/a_b%20c#d"})
+        with self.subTest("a letter's bookmark as printed"):
+            self.assertEqual([item.title for item in reader.outline], ["Ä"])
 
     def test_title_page(self) -> None:
         built = build(self.directory, "title_page")

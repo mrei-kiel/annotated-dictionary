@@ -29,6 +29,10 @@ CODE = "code"  # a site or origin code
 SOURCE = "source"  # defines a source key
 KEY = "key"  # cites a source key
 URL = "url"
+# A comma list of anchors, each item an anchor or a \Ref with a display:
+# \Etymology{tìng, \Ref[form]{tsenge}{tseng}}. walk gives each bare anchor a
+# \Ref of its own, so the checks read every item as a \Ref.
+ANCHORS = "anchors"
 
 # Every macro the validator reads, with the role of each braced argument.
 SIGNATURES = {
@@ -44,20 +48,22 @@ SIGNATURES = {
     "HL": (TARGET, TEXT),
     "Ref": (TARGET, TEXT),
     "Headword": (ANCHOR, TEXT, TEXT),
-    "Redirect": (TEXT, TEXT),
+    # \Redirect[labels]{display}[targets]: see redirect_targets
+    "Redirect": (TEXT, ANCHORS),
     "Variant": (TEXT, TEXT),
     "Variant*": (TEXT, TEXT),
-    "Form": (ANCHOR, TEXT, TEXT, TEXT),
-    "FormMark": (),
+    "Form": (ANCHOR, TEXT, ANCHORS, TEXT),
     "Derivatives": (TEXT,),
+    # \Derivative[form]{anchor}[display]{gloss}: the display in brackets,
+    # read as the second argument, empty where none is written
     "Derivative": (TARGET, TEXT, TEXT),
-    "Etymology": (TEXT,),
-    "Synonym": (TEXT,),
-    "SeeAlso": (TEXT,),
-    "Opposite": (TEXT,),
+    "Etymology": (ANCHORS,),
+    "Synonym": (ANCHORS,),
+    "SeeAlso": (ANCHORS,),
+    "Opposite": (ANCHORS,),
     "See": (TEXT,),
     "Pronunciation": (TEXT,),
-    "DialectForm": (TEXT, TEXT, TEXT),
+    "Reef": (TEXT, TEXT),
     "Grammar": (TEXT,),
     "Category": (TEXT,),
     "InfixPositions": (TEXT,),
@@ -70,9 +76,18 @@ SIGNATURES = {
 # its target's display. It is taken only straight after the target, as
 # \Dictionary@withdisplay in dictionary.sty takes it: \Ref{a} {b} has none.
 OPTIONAL_DISPLAY = ("Ref",)
+# The heads, whose display the macro sets in bold with its affix marks, and
+# the macros whose display argument (by index) is set the same way.
+DISPLAYS = {
+    "Headword": 1, "Form": 1, "Variant": 0, "Variant*": 0, "Redirect": 0, "Reef": 0,
+    "Ref": 1, "Derivative": 1,
+}
+# Affix marks are typed as the anchor spells them (ay+, <eyk>, fì-); the
+# build sets the typewriter + and the ‹›.
+HAND_MARK_PATTERN = re.compile(r"\\texttt\s*\{\s*[+-]\s*\}|[‹›]")
 # Heads whose anchor is derived from their display, the spelling (see
 # derived_anchor), and written in brackets only where another head has taken
-# it: \Headword[kelutral2]{\B{kelutral}}{..}. Either way it stands as the
+# it: \Headword[kelutral2]{kelutral}{..}. Either way it stands as the
 # head's first argument. A \Redirect has no anchor.
 DERIVED_ANCHOR = ("Headword", "Form")
 
@@ -139,9 +154,9 @@ FORM_MACRO = "Form"
 # Macros that belong to the headword and never to one of its parts.
 WHOLE_WORD = ("Derivatives", "Etymology")
 # Macros of an entry's head, before its first \Sense: pronunciations, variants,
-# dialect forms and labels.
+# Reef forms and labels.
 HEAD_MACROS = (
-    "Pronunciation", "Variant", "Variant*", "DialectForm",
+    "Pronunciation", "Variant", "Variant*", "Reef",
     "Grammar", "Category", "InfixPositions",
 )
 # What follows an entry's senses: its forms, lists and derivatives.
@@ -186,8 +201,6 @@ TOPIC_CASE_PATTERN = re.compile(
 # Macros whose text is a translation rather than the dictionary's own prose.
 TRANSLATION_MACROS = ("Example", "Example*", "Literally")
 
-DIALECT_FORMS = ("rn",)  # a \DialectForm is Reef's
-
 # The word types \Grammar holds and the labels \Category holds, each list in
 # the order its labels are written.
 GRAMMAR = (
@@ -215,7 +228,7 @@ VARIANT_LABELS = (
 # A period written after a \Redirect, on its line.
 HAND_PERIOD_PATTERN = re.compile(r"[ \t]*\.")
 # What a variant's body may hold besides spaces.
-VARIANT_BODY = ("Pronunciation", "DialectForm")
+VARIANT_BODY = ("Pronunciation", "Reef")
 # How a label is written in the Abbreviations chapter, where it is not \emph.
 ABBREVIATION_KEYS = {
     "adp.+": r"\emph{adp.}\texttt{+}",
@@ -241,7 +254,8 @@ HAND_WRITTEN_SIGN_PATTERN = re.compile(
 )
 # Infix positions: two syllable numbers, comma-separated so either may pass 9.
 INFIX_POSITIONS_PATTERN = re.compile(r"(?P<first>[1-9]\d*),(?P<second>[1-9]\d*)")
-INFIX_DOT = r"\cdot"
+# An infix's place in the IPA, set as a centred dot.
+INFIX_DOT = "*"
 # Forest IPA: a u in a closed syllable may be spoken u or U, written \uU. A
 # control word swallows the spaces after it; a command and its argument (\t{ts},
 # \~{o}) are one sound; $..$, {} and brackets set nothing.
@@ -249,12 +263,12 @@ FOREST_U = r"\uU"
 IPA_TOKEN_PATTERN = re.compile(
     r"(?P<alternation>" + re.escape(FOREST_U) + r"(?![A-Za-z])\s*)"
     r"|(?P<command>\\(?:[A-Za-z]+\s*|[^A-Za-z])(?:\{[^{}]*\})?)"
-    r"|(?P<silent>\$[^$]*\$|\{\}|[\[\]])"
+    r"|(?P<silent>\$[^$]*\$|\{\}|[\[\]*+])"
     r"|(?P<boundary>[.\"\-\s])"
     r"|(?P<sound>.)",
     re.DOTALL,
 )
-# The sounds a pronunciation may hold: \Pronunciation is Forest, \DialectForm
+# The sounds a pronunciation may hold: \Pronunciation is Forest, \Reef
 # Reef. \- is left to the notices; U in a \Pronunciation to check_forest_u.
 # tipa's : is the IPA length mark.
 LENGTH = ":"
@@ -267,7 +281,12 @@ REEF_SOUNDS = FOREST_SOUNDS + ("U", "b", "d", "g", "S", r"\t{tS}")
 # A colloquial pronunciation may nasalise a vowel: vonvä' [v\~{o}."v\ae{}P].
 COLLOQUIAL_SOUNDS = {r"\~{o}"}
 UNUSUAL_MARKS = (r"\-",)
-SILENT_MARKS = ("{}", r"$\cdot$", "[", "]")
+# + joins the parts of a circumfix: tI. + u.s
+SILENT_MARKS = ("{}", INFIX_DOT, "+", "[", "]")
+# Pronunciations whose infix dots stand where the word's own rule puts them,
+# not before a nucleus: zenke takes its second infix after its first syllable
+# (zenängke), as its entry says.
+IRREGULAR_INFIXES = ('"z*EN*.kE',)
 IPA_VOWELS = ("a", "E", "I", "i", "o", "u", "U", FOREST_U, r"\ae", r"\s{r}", r"\s{l}")
 # Pronunciations the owner has confirmed with \-.
 MARKED_PRONUNCIATIONS: tuple[str, ...] = ()
@@ -369,11 +388,14 @@ class Location:
 
 
 def strip_comments(source: str) -> str:
-    """Remove unescaped LaTeX comments while preserving line numbers."""
+    """Remove unescaped LaTeX comments while preserving line numbers. A
+    \\DefineSource reads its URL as it stands, % and all: on its line a
+    comment starts after the last brace."""
     cleaned_lines: list[str] = []
     for line in source.splitlines(keepends=True):
         comment_at: int | None = None
-        for index, character in enumerate(line):
+        first = line.rfind("}") + 1 if line.lstrip().startswith("\\DefineSource") else 0
+        for index, character in enumerate(line[first:], first):
             if character != "%":
                 continue
             preceding_backslashes = 0
@@ -436,6 +458,25 @@ def walk(
                 and not source.startswith("{", position, end)
             ):
                 break  # no display: the build prints the target's
+            if name in ("Derivative", "Redirect") and index == 1 and arguments:
+                # [display] or [targets], straight after the argument before
+                parsed_bracket = bracketed_label(source, position, end, spaces=False)
+                if parsed_bracket is not None:
+                    text_start, text_end, position = parsed_bracket
+                    text = source[text_start:text_end]
+                    if name == "Derivative" and text.startswith("{") and text.endswith("}"):
+                        text_start, text_end, text = text_start + 1, text_end - 1, text[1:-1]
+                    arguments.append(Argument(role, text, text_start, text_end))
+                elif name == "Derivative":
+                    arguments.append(Argument(role, "", position, position))
+                else:
+                    # no target written: the anchor the display spells
+                    arguments.append(
+                        Argument(role, derived_anchor(arguments[0].text), position, position)
+                    )
+                if name == "Redirect":
+                    break
+                continue
             parsed = braced_argument(source, position)
             if parsed is None:
                 break
@@ -469,12 +510,70 @@ def walk(
                 yield from walk(
                     source, path, argument.start, argument.end, macro, argument
                 )
+            elif argument.role == ANCHORS:
+                yield from anchor_items(macro, argument)
 
 
-def bracketed_label(source: str, position: int, end: int) -> tuple[int, int, int] | None:
+def list_items(text: str) -> list[tuple[int, int]]:
+    """The items of a comma list, as spans of the text, spaces trimmed;
+    commas inside braces or brackets do not split."""
+    spans = []
+    depth = 0
+    start = 0
+    position = 0
+    while position <= len(text):
+        character = text[position] if position < len(text) else ","
+        if character == "\\":
+            position += 2
+            continue
+        if character in "{[":
+            depth += 1
+        elif character in "}]":
+            depth -= 1
+        elif character == "," and depth == 0:
+            item = text[start:position]
+            stripped = item.strip()
+            offset = start + len(item) - len(item.lstrip())
+            spans.append((offset, offset + len(stripped)))
+            start = position + 1
+        position += 1
+    return spans
+
+
+def anchor_items(macro: Macro, argument: Argument) -> Iterator[Macro]:
+    """Each item of a comma list of anchors as a \\Ref: one written as \\Ref
+    as it is walked, a bare anchor as a \\Ref of its own. A redirect's target
+    the build derives from its display has no place in the source."""
+    if not argument.text.strip():
+        return  # reported as an empty list
+    if argument.start == argument.end:
+        if argument.text:
+            yield Macro(
+                name="Ref",
+                arguments=(Argument(TARGET, argument.text, argument.start, argument.end),),
+                source=macro.source, start=argument.start, end=argument.end,
+                path=macro.path, line=macro.line, parent=macro, container=argument,
+            )
+        return
+    for item_start, item_end in list_items(argument.text):
+        start, end = argument.start + item_start, argument.start + item_end
+        if macro.source.startswith("\\", start):
+            yield from walk(macro.source, macro.path, start, end, macro, argument)
+            continue
+        yield Macro(
+            name="Ref",
+            arguments=(Argument(TARGET, macro.source[start:end], start, end),),
+            source=macro.source, start=start, end=end, path=macro.path,
+            line=macro.source.count("\n", 0, start) + 1, parent=macro, container=argument,
+        )
+
+
+def bracketed_label(
+    source: str, position: int, end: int, spaces: bool = True
+) -> tuple[int, int, int] | None:
     """A [label] at position, after spaces: its text's start and end and the
     position after the ]. Braces in the label may hold a ]."""
-    while position < end and source[position].isspace():
+    while spaces and position < end and source[position].isspace():
         position += 1
     if position >= end or source[position] != "[":
         return None
@@ -549,8 +648,13 @@ def check_items_only(
         remainder += macro.source[cursor : item.start]
         cursor = item.end
     remainder += macro.source[cursor : argument.end]
+    if argument.role == ANCHORS:
+        remainder = remainder.replace(",", "")
+        if argument.text.strip() and len(list_items(argument.text)) < len(items):
+            yield macro, f"\\{macro.name} items are separated by commas"
     if remainder.strip():
-        yield macro, f"\\{macro.name} may hold only \\{item_name} items"
+        what = "anchors" if argument.role == ANCHORS else f"\\{item_name} items"
+        yield macro, f"\\{macro.name} may hold only {what}"
     if not items:
         yield macro, f"\\{macro.name} is empty"
 
@@ -644,7 +748,7 @@ def word_forms(display: str) -> set[str]:
         previous = text
         text = COMMAND_ARGUMENT_PATTERN.sub(r"\1", text)
     text = COMMAND_PATTERN.sub("", text)
-    text = re.sub(r"[{}‹›]", "", text).casefold()
+    text = re.sub(r"[{}‹›<>]", "", text).casefold()
 
     forms: set[str] = set()
     for alternative in text.split("/"):
@@ -1147,7 +1251,7 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"\\{macro.name} must stand in "
                     + " or ".join(f"\\{name}" for name in PART_PARENTS[macro.name])
                 )
-        elif macro.name in ("Pronunciation", "DialectForm"):
+        elif macro.name in ("Pronunciation", "Reef"):
             part = enclosing_part(macro)
             if part is not None and not in_variant(macro):
                 yield macro, (
@@ -1319,8 +1423,15 @@ def check_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             child for child in children[macro]
             if child.container is affix_text and child.name == "Ref"
         ]
-        if not references or remainder(macro, affix_text, children[macro], ("Ref",)).strip():
-            yield macro, f"\\Form {anchor!r} affixes may hold only \\Ref to affix entries or words"
+        if (
+            not references
+            or remainder(macro, affix_text, children[macro], ("Ref",)).replace(",", "").strip()
+            or len(list_items(affix_text.text)) < len(references)
+        ):
+            yield macro, (
+                f"\\Form {anchor!r} affixes may hold only anchors of affix entries or words, "
+                "separated by commas"
+            )
         own = parent.arguments[0].text.strip() if parent is not None else None
         for reference in references:
             target = reference.arguments[0].text.strip()
@@ -1389,7 +1500,7 @@ def affix_shape(name: str, display: str) -> tuple[bool, bool, bool]:
     """The affix marks a word is printed with, read from its name (see
     name_of): -x, x- or x+, ‹x›. A word and an affix of the same letters are
     told apart by them, not by a number."""
-    return name.startswith("-"), name.endswith(("-", "+")), "‹" in display
+    return name.startswith("-"), name.endswith(("-", "+")), "<" in display or "‹" in display
 
 
 def spelling(display: str) -> str:
@@ -1414,8 +1525,8 @@ def homograph_key(display: str) -> str:
 
 def derived_anchor(display: str) -> str:
     """The anchor of a head, as dictionary.sty's \\Dictionary@anchor derives it
-    from the display: the spelling, letters as written (ì, ä, capitals), affix
-    marks as printed (-pe, pe+) and an infix's ‹› as <> (<eyk>)."""
+    from the display: the spelling, letters and affix marks as written (ì, ä,
+    capitals; -pe, pe+, <eyk>)."""
     return spelling(display).replace("‹", "<").replace("›", ">")
 
 
@@ -1436,8 +1547,8 @@ def check_anchors(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     apart by the newer one's written anchor, \\Headword[kelutral2]{..}, which
     is written only where the derived one is taken: the build never renames
     an anchor, so a reference stays right when a homograph comes in. A head
-    spelled by a reference (tì- + ‹us›) may write its anchor, its spelling
-    being no name. A redirect is no target: a link goes to what it names."""
+    of two parts (tì- + <us>) may write its anchor, its spelling being no
+    name. A redirect is no target: a link goes to what it names."""
     targets: dict[str, list[Macro]] = defaultdict(list)
     for macro in macros:
         if macro.name in DERIVED_ANCHOR:
@@ -1458,7 +1569,7 @@ def check_anchors(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         if macro.name not in DERIVED_ANCHOR or macro.option is None:
             continue
         derived = derived_anchor(macro.arguments[1].text)
-        if "\\Ref" in macro.arguments[1].text or (
+        if " + " in derived or (
             derived != macro.option
             and any(head.name in DERIVED_ANCHOR for head in targets.get(derived, ()))
         ):
@@ -1532,6 +1643,36 @@ def check_homographs(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             )
 
 
+def check_displays(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """A head's display is set bold by its macro, and every display's affix
+    marks are typed as the anchor spells them (ay+, <eyk>); two variants of
+    one label are joined by the macro, not by a hand-typed "or"."""
+    for macro in macros:
+        index = DISPLAYS.get(macro.name)
+        if index is None or index >= len(macro.arguments):
+            continue
+        display = macro.arguments[index].text
+        if macro.name not in ("Ref", "Derivative") and re.search(r"\\B(?![A-Za-z])", display):
+            yield macro, f"\\{macro.name} display {display.strip()!r}: the macro sets it bold; drop the \\B"
+        if HAND_MARK_PATTERN.search(display):
+            yield macro, (
+                f"\\{macro.name} display {display.strip()!r}: type an affix's marks as its "
+                "anchor spells them (ay+, <eyk>, -pe); the build sets them"
+            )
+    variants = [macro for macro in macros if macro.name in VARIANTS]
+    for before, after in zip(variants, variants[1:]):
+        between = before.source[before.end : after.start] if before.source is after.source else ""
+        if (
+            before.parent is after.parent
+            and re.fullmatch(r"\s*\\emph\s*\{\s*or\s*\}\s*", between)
+            and variant_labels(before) == variant_labels(after)
+        ):
+            yield after, (
+                f"\\{after.name} after one of the same labels: the macro prints \"or\"; "
+                "drop the \\emph{or}"
+            )
+
+
 def check_ipa(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
     """IPA set by a macro, which adds the brackets itself."""
     ipa = ipa.strip()
@@ -1573,7 +1714,7 @@ def check_forest_u(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
     if holds_u:
         yield macro, (
             f"{said} holds U: Forest writes a closed u as {FOREST_U}, "
-            "and Reef's U goes in its \\DialectForm"
+            "and Reef's U goes in its \\Reef form"
         )
 
 
@@ -1810,10 +1951,10 @@ def spelling_notice(display: str, ipa: str, reef: bool) -> str | None:
 def ipa_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
     """Notices on the IPA, each with its kind: stress, unusual marks, vowels,
     and a spelling its IPA does not spell out. A headword, form or variant is
-    compared with its first \\Pronunciation, a \\DialectForm with its own IPA."""
+    compared with its first \\Pronunciation, a \\Reef form with its own IPA."""
     affixes = affix_entries(macros)
     for macro in macros:
-        if macro.name in ("Pronunciation", "DialectForm"):
+        if macro.name in ("Pronunciation", "Reef"):
             yield from ipa_shape_notices(
                 macro, macro.arguments[-1].text, in_affix(macro, affixes)
             )
@@ -1823,9 +1964,9 @@ def ipa_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
             display, ipa = macro.arguments[1].text, main_ipa(macro.arguments[-1].text)
         elif macro.name in VARIANTS:
             display, ipa = macro.arguments[0].text, main_ipa(macro.arguments[1].text)
-        elif macro.name == "DialectForm":
-            display, ipa = macro.arguments[1].text, macro.arguments[2].text
-            reef = True  # a \DialectForm is Reef's
+        elif macro.name == "Reef":
+            display, ipa = macro.arguments[0].text, macro.arguments[1].text
+            reef = True
         else:
             continue
         if ipa is None or not ipa.strip():
@@ -1833,15 +1974,6 @@ def ipa_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
         message = spelling_notice(display, ipa, reef)
         if message is not None:
             yield macro, "spelling", f"\\{macro.name} {message}"
-
-
-def check_dialect(macro: Macro) -> Iterator[tuple[Macro, str]]:
-    tag = macro.arguments[0].text.strip()
-    allowed = DIALECT_FORMS
-    if tag not in allowed:
-        yield macro, (
-            f"\\{macro.name} tag {tag!r} must be one of {', '.join(allowed)}"
-        )
 
 
 def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
@@ -1878,16 +2010,15 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             entry = enclosing_headword(macro)
             if entry is not None and in_head(macro) and not in_variant(macro):
                 pronounced.setdefault(entry, macro)
-        elif macro.name == "DialectForm":
-            yield from check_dialect(macro)
-            if not macro.arguments[1].text.strip():
-                yield macro, "\\DialectForm has an empty word"
-            yield from check_ipa(macro, macro.arguments[2].text)
+        elif macro.name == "Reef":
+            if not macro.arguments[0].text.strip():
+                yield macro, "\\Reef has an empty word"
+            yield from check_ipa(macro, macro.arguments[1].text)
             # A Reef form needs a stress where the Forest pronunciation before
             # it has one, and may have as many as it has.
             forest_ipa = main_forest_ipa.get(macro.path, "")
             yield from check_ipa_guards(
-                macro, macro.arguments[2].text, "Reef", REEF_SOUNDS,
+                macro, macro.arguments[1].text, "Reef", REEF_SOUNDS,
                 '"' in forest_ipa and not in_affix(macro, affixes),
                 most_primary_stresses(forest_ipa),
             )
@@ -1946,13 +2077,53 @@ def check_infix_positions(macro: Macro, ipa: str | None) -> Iterator[tuple[Macro
         return
     if ipa is None:
         return  # the entry is reported for its missing \Pronunciation
-    wanted = 1 if match.group("first") == match.group("second") else 2
-    dots = ipa.count(INFIX_DOT)
-    if dots != wanted:
+    if len(list(ipa_words(ipa))) > 1:
+        return  # a verb of two words counts the positions in one of them
+    wanted = sorted({int(match.group("first")), int(match.group("second"))})
+    dotted = [syllable for syllable, _ in infix_dots(ipa)]
+    if dotted != wanted:
         yield macro, (
-            f"\\InfixPositions {positions} needs {wanted} $\\cdot$ in the entry's "
-            f"first \\Pronunciation, which has {dots}"
+            f"\\InfixPositions {positions} names the syllables {wanted}, the entry's "
+            f"first \\Pronunciation {ipa.strip()!r} has its {INFIX_DOT} in {dotted}"
         )
+
+
+def infix_dots(ipa: str) -> list[tuple[int, bool]]:
+    """Each infix dot of an IPA spelling: the number of the syllable it stands
+    in (counted across the words) and whether it stands right before the
+    syllable's nucleus, no vowel before it in the syllable."""
+    dots: list[tuple[int, bool]] = []
+    syllable = 1
+    sounds: list[str] = []  # the sounds of the current syllable so far
+    tokens = list(IPA_TOKEN_PATTERN.finditer(ipa.strip()))
+    for index, token in enumerate(tokens):
+        if token.lastgroup == "boundary":
+            if sounds:
+                syllable += 1
+            sounds = []
+        elif token[0] == INFIX_DOT:
+            following = next(
+                (ipa_sound(t) for t in tokens[index + 1 :] if t.lastgroup != "silent"), ""
+            )
+            dots.append((syllable, is_vowel(following) and not any(map(is_vowel, sounds))))
+        elif token.lastgroup != "silent":
+            sounds.append(ipa_sound(token))
+    return dots
+
+
+def check_infix_dots(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
+    """An infix dot stands right before the nucleus of its syllable; the IPA
+    takes * for it, not $\\cdot$."""
+    if "\\cdot" in ipa:
+        yield macro, f"\\{macro.name} {ipa.strip()!r}: write an infix's place as {INFIX_DOT}"
+    if ipa.strip() in IRREGULAR_INFIXES:
+        return
+    for syllable, before_nucleus in infix_dots(ipa):
+        if not before_nucleus:
+            yield macro, (
+                f"\\{macro.name} {ipa.strip()!r}: the {INFIX_DOT} in syllable {syllable} must "
+                "stand right before the syllable's nucleus"
+            )
 
 
 def hand_written_label(macro: Macro) -> str | None:
@@ -1991,6 +2162,13 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 first_ipa.setdefault(form, macro.arguments[0].text)
 
     for macro in macros:
+        if macro.name in ("Grammar", "Category") and macro.source.startswith(".", macro.end):
+            yield macro, (
+                f"\\{macro.name} followed by a period: a head no gloss follows closes "
+                "itself; drop the period"
+            )
+        if macro.name in ("Pronunciation", "Reef"):
+            yield from check_infix_dots(macro, macro.arguments[-1].text)
         if macro.name == "Grammar":
             yield from check_label_list(macro, GRAMMAR)
         elif macro.name == "Category":
@@ -2009,7 +2187,7 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield from check_infix_positions(
                 macro, first_ipa.get(entry) if entry is not None else None
             )
-        if macro.name in ("Pronunciation", "DialectForm", "Grammar"):
+        if macro.name in ("Pronunciation", "Reef", "Grammar"):
             text = hand_written_label(macro)
             if text is not None:
                 place = "word type" if macro.name == "Grammar" else "pronunciation"
@@ -2073,51 +2251,39 @@ def anchor_of(macro: Macro) -> str:
 
 def redirect_targets(
     redirect: Macro, items: list[Macro], headwords: dict[str, Macro], forms: dict[str, Macro],
-) -> Iterator[tuple[Macro, str | None]]:
-    """Each \\Ref and \\FormMark of a \\Redirect's target with None where it
-    is a valid target (a \\Ref to a headword, or to a form through its
-    headword: \\Ref{headword}{..}\\FormMark\\Ref{form}{..}), else a message."""
-    misplaced_mark = (
-        f"\\Redirect {name_of(redirect)!r}: \\FormMark must stand between a \\Ref "
-        "to a headword and a \\Ref to one of its forms"
-    )
-    index = 0
-    while index < len(items):
-        item = items[index]
-        following = items[index + 1] if index + 1 < len(items) else None
-        if item.name == "FormMark":
-            yield item, misplaced_mark
-            index += 1
-            continue
+) -> Iterator[tuple[Macro, str | None, bool]]:
+    """Each target of a \\Redirect with a message or None, and whether it
+    names a headword or a form (the build prints a form after its headword).
+    A target left out is the anchor the display spells, which must be a
+    form's: \\Redirect{fì\\cp{trr}} for the form fìtrr; one written that the
+    display spells is left out."""
+    derived = derived_anchor(display_of(redirect))
+    written = redirect.arguments[1].start != redirect.arguments[1].end
+    for item in items:
         target = anchor_of(item)
-        if following is None or following.name != "FormMark":
-            if target in forms:
+        valid = target in headwords or target in forms
+        if not written:
+            if target in headwords:
                 yield item, (
-                    f"\\Redirect to the form {target!r} must name its headword first: "
-                    f"\\Ref{{headword}}{{..}}\\FormMark\\Ref{{{target}}}{{..}}"
-                )
-            elif target not in headwords:
-                yield item, f"\\Redirect target {target!r} is not a headword"
+                    f"\\Redirect {derived!r} is spelled like the headword {target!r}; "
+                    "write the target it names: \\Redirect{..}[anchor]"
+                ), False
+            elif target not in forms:
+                yield item, (
+                    f"\\Redirect {derived!r} names no target, and no form is spelled "
+                    "like it; write the target: \\Redirect{..}[anchor]"
+                ), False
             else:
-                yield item, None
-            index += 1
-            continue
-        # headword, \FormMark, form
-        form_ref = items[index + 2] if index + 2 < len(items) else None
-        form = forms.get(anchor_of(form_ref)) if form_ref is not None and form_ref.name == "Ref" else None
-        if form is None:
-            yield following, misplaced_mark
-            index += 2
-            continue
-        parent = enclosing_headword(form)
-        if parent is None or anchor_of(parent) != target:
+                yield item, None, True
+        elif target == derived and target in forms and len(items) == 1:
             yield item, (
-                f"\\Redirect to the form {anchor_of(form_ref)!r} must name its headword "
-                f"before the \\FormMark, not {target!r}"
-            )
+                f"\\Redirect {derived!r}: its display spells the form it names; "
+                f"drop the [{target}]"
+            ), True
+        elif not valid:
+            yield item, f"\\Redirect target {target!r} is not a headword or a form", False
         else:
-            yield form_ref, None
-        index += 3
+            yield item, None, True
 
 
 def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
@@ -2155,17 +2321,16 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield macro, "\\Redirect has an empty display"
         items = [
             child for child in children[macro]
-            if child.container is targets and child.name in ("Ref", "FormMark")
+            if child.container is targets and child.name == "Ref"
         ]
-        rest = remainder(macro, targets, children[macro], ("Ref", "FormMark"))
-        if FINAL_PERIOD_PATTERN.search(rest.strip()) or HAND_PERIOD_PATTERN.match(macro.source, macro.end):
+        if HAND_PERIOD_PATTERN.match(macro.source, macro.end):
             yield macro, "\\Redirect must not end in a hand-written period; the macro sets it"
-            rest = rest.strip().rstrip(".")
-        if not any(item.name == "Ref" for item in items) or rest.strip():
-            yield macro, "\\Redirect target may hold only \\Ref to a headword, and \\FormMark before a form"
-        for reference, message in redirect_targets(macro, items, headwords, forms):
+        if not items or any(len(item.arguments) > 1 for item in items):
+            yield macro, "\\Redirect targets are anchors, separated by commas"
+        for reference, message, valid in redirect_targets(macro, items, headwords, forms):
             if message is not None:
                 yield reference, message
+            if not valid:
                 continue
             for form in word_forms(display.text):
                 redirected[(form, reference.arguments[0].text.strip())].append(variant_labels(macro))
@@ -2175,7 +2340,7 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             if (spelling, anchor) not in redirected:
                 yield form, (
                     f"form {anchor!r} has no \\Redirect of its spelling {spelling!r}: "
-                    f"\\Redirect{{..}}{{\\Ref{{headword}}\\FormMark\\Ref{{{anchor}}}}}"
+                    f"\\Redirect{{..}}, or \\Redirect{{..}}[{anchor}] where it is spelled otherwise"
                 )
 
     inherited = inherited_labels(macros)
@@ -2197,7 +2362,7 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 "number forms are given: drop it, or drop the * if it is irregular"
             )
         if remainder(macro, macro.arguments[1], children[macro], VARIANT_BODY).strip():
-            yield macro, "\\Variant body may hold only \\Pronunciation and \\DialectForm"
+            yield macro, "\\Variant body may hold only \\Pronunciation and \\Reef"
         if entry is None or not word.strip():
             continue
         anchor = entry.arguments[0].text.strip()
@@ -2240,8 +2405,8 @@ def spellings_with_ipa(macro: Macro, children: dict[Macro, list[Macro]]) -> Iter
         yield macro.arguments[1].text, main_ipa(macro.arguments[-1].text)
     elif macro.name in VARIANTS:
         yield macro.arguments[0].text, main_ipa(macro.arguments[1].text)
-    elif macro.name == "DialectForm":
-        yield macro.arguments[1].text, macro.arguments[2].text.strip() or None
+    elif macro.name == "Reef":
+        yield macro.arguments[0].text, macro.arguments[1].text.strip() or None
     for child in children[macro]:
         yield from spellings_with_ipa(child, children)
 
@@ -2330,6 +2495,12 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield macro, f"source {key!r} is defined twice"
             continue
         defined[key] = macro
+        escaped = re.search(r"\\[#%_&$~]", url)
+        if escaped is not None:
+            yield macro, (
+                f"source {key!r}: its URL is read as it stands; write {escaped.group()[1]} "
+                f"for {escaped.group()}"
+            )
         if origin:
             yield from check_code(macro, origin, "origin")
         if site:
@@ -2447,7 +2618,7 @@ NAVI_ARGUMENTS = {
     "Redirect": 0,
     "Headword": 1,
     FORM_MACRO: 1,
-    "DialectForm": 1,
+    "Reef": 0,
 }
 NAVI_TEXT_PATTERN = re.compile(r"\\[BN](?![A-Za-z])\s*(?=\{)")
 # Hand markup Na'vi takes none of: the build breaks Na'vi between syllables
@@ -2501,9 +2672,26 @@ def navi_spans(source: str, macros: Iterable[Macro]) -> list[tuple[int, int]]:
     return spans
 
 
+# Markup replaced inside a letter's Chapter environment, where / is active.
+CHAPTER_MARKUP = (
+    (re.compile(r"\\slash(?![A-Za-z])"), "\\slash in an entry: write /, which is set as \\slash"),
+    (
+        re.compile(r"\\FormMark(?![A-Za-z])"),
+        "\\FormMark: a \\Redirect names the form alone; the build adds its headword",
+    ),
+    (re.compile(r"\\DialectForm(?![A-Za-z])"), "\\DialectForm{rn}{word}{IPA}: write \\Reef{word}{IPA}"),
+    (
+        re.compile(r"‹\s*\\Ref(?![A-Za-z])|\\Ref\s*\{<[^{}]*>\}(?:\{[^{}]*\})?\s*›"),
+        "‹› by hand round a reference: \\Ref{<x>} prints the infix's brackets",
+    ),
+)
+CHAPTER_PATTERN = re.compile(r"\\begin\{Chapter\}(.*?)\\end\{Chapter\}", re.DOTALL)
+
+
 def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]:
     """No \\-, \\mbox or \\hyp in Na'vi: the build hyphenates it (IPA keeps
-    its own check); no {\\em ..} or \\cb anywhere."""
+    its own check); no {\\em ..} or \\cb anywhere; no \\slash, \\FormMark or
+    \\DialectForm in a letter's entries."""
     macros = list(walk(source, path, 0, len(source)))
     spans = navi_spans(source, macros)
     found = []
@@ -2514,6 +2702,10 @@ def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]
     for pattern, message in REPLACED_MARKUP:
         for match in pattern.finditer(source):
             found.append((match.start(), message))
+    for chapter in CHAPTER_PATTERN.finditer(source):
+        for pattern, message in CHAPTER_MARKUP:
+            for match in pattern.finditer(source, chapter.start(1), chapter.end(1)):
+                found.append((match.start(), message))
     for position, message in sorted(found):
         yield Location(path, source.count("\n", 0, position) + 1), message
 
@@ -2658,6 +2850,10 @@ def main(arguments: list[str]) -> int:
         errors += 1
 
     for macro, message in check_homographs(macros):
+        report_error(macro, message)
+        errors += 1
+
+    for macro, message in check_displays(macros):
         report_error(macro, message)
         errors += 1
 

@@ -1,0 +1,48 @@
+% The signatures of ticket 36: a head's display set bold by its macro, affix
+% marks typed as the anchor spells them, a redirect's target read from its
+% display or written in brackets, relation lists and a form's affixes as
+% comma lists of anchors, \Derivative's display in brackets, \Reef, the "or"
+% between two variants of one label, the head's own closing period, the infix
+% dot *, a plain / anywhere in an entry, a source's URL read as it stands.
+% Built twice, so the .aux holds the displays and a form's headword.
+\documentclass[a4paper,11pt]{report}
+\usepackage{dictionary}
+\DefineSite{b}{b}{blog}
+\DefineSource{b-x}{b}{https://example.org/a_b%20c#d}
+\begin{document}
+\begin{Chapter}{Ä}{Ä}
+
+\Headword{ay+}{\Pronunciation{aj.} \Grammar{pref.} \Sense{plural.}}
+
+\Headword{<eyk>}{\Pronunciation{Ejk} \Grammar{inf.} \Sense{causative.}}
+
+\Headword[tì-<us>]{tì- + <us>}{\Pronunciation{tI. + u.s} \Grammar{circumfix} \Sense{gerund.}}
+
+\Headword{trr}{
+  \Pronunciation{t\s{r}} \Reef{dr}{d\s{r}} \Grammar{n.}
+  \Sense{day, s.o./s.t., one / other.
+    \Use[dative]{\Variant*[dat.]{trrur}{} \Variant*[dat.]{trru}{}}
+  }
+  \Form{fì\cp{trr}}{fì-, ay+}{\Pronunciation{fI."t\s{r}} \Grammar{adv.} \Sense{today.}}
+  \Etymology{<eyk>, \Ref[form]{ay+}{ay}}
+  \Derivatives{
+    \Derivative{ay+}{many}
+    \Derivative{<eyk>}[eyk]{make}
+  }
+}
+
+\Headword{fì-}{\Pronunciation{fI.} \Grammar{pref.} \Sense{this. \Source{b-x}}}
+
+\Headword{Txewì}{\Pronunciation{t'E."wI} \Grammar{n.} \Category{male name}}
+
+\Headword{Neytiri}{\Pronunciation{nEj.ti.Ri} \Grammar{n.} \Category{female name}
+  \Sense{\Example{Neytiri herahaw.}{Neytiri is sleeping.}{b-x}}}
+
+\Headword{taron}{\Pronunciation{t*a."R*on} \Grammar{vtr.} \InfixPositions{1,2} \Sense{hunt.}}
+
+\Redirect{fì\cp{trr}}
+
+\Redirect[pl.]{ayeyk}[<eyk>, tì-<us>]
+
+\end{Chapter}
+\end{document}
