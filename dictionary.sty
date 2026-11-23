@@ -2,9 +2,8 @@
 \ProvidesPackage{dictionary}[2026/08/05 Annotated Dictionary formatting and commands]
 
 % Page layout and language support
-\RequirePackage[a4paper]{geometry}
-\RequirePackage{fullpage}
-\RequirePackage[utf8]{inputenc}
+% Margins of 1in, the page number in them below the text, no head.
+\RequirePackage[a4paper, margin=1in, includefoot, headheight=0pt, headsep=0pt]{geometry}
 \RequirePackage[T1]{fontenc}
 \RequirePackage[english]{babel}
 \RequirePackage{hyphenat}
@@ -17,7 +16,6 @@
 \RequirePackage{array}
 \RequirePackage{pifont}
 \RequirePackage{amssymb}
-\RequirePackage{textcomp}
 \RequirePackage{tipa}
 \RequirePackage[usenames,dvipsnames]{color}
 \RequirePackage{multicol}
@@ -73,10 +71,10 @@
 \str_new:N \l__dictionary_navi_key_str
 % Commands that leave a word whole (their argument read as part of it), and
 % commands whose braced arguments are not Na'vi text.
-\tl_const:Nn \c__dictionary_navi_transparent_tl { \cp \B \emph \textbf \cb }
+\tl_const:Nn \c__dictionary_navi_transparent_tl { \cp \B \emph \textbf }
 \tl_const:Nn \c__dictionary_navi_opaque_tl
   {
-    \I \Ref \HL \HT \on \ding \mbox \texttt \textsuperscript \color
+    \I \Ref \HL \on \ding \mbox \texttt \textsuperscript \color
     \textcolor \hspace \label \href \LINK \Source \textipa
   }
 % #1 set with its Na'vi words hyphenated. Text without commands or braces,
@@ -336,7 +334,7 @@
 \cs_new_protected:Npn \__dictionary_navi_utf_iv:NNNN #1#2#3#4
   { \__dictionary_navi_other:n {#1#2#3#4} }
 % An ASCII character: a letter, the glottal stop ' (but '' is a closing
-% quote), or anything else.
+% quote), a hyphen, or anything else.
 \cs_new_protected:Npn \__dictionary_navi_char:N #1
   {
     \int_compare:nNnTF { `#1 } = { 39 }
@@ -346,20 +344,69 @@
           { \__dictionary_navi_letter:nn {#1} { ' } }
       }
       {
-        \bool_lazy_or:nnTF
+        \int_compare:nNnTF { `#1 } = { 45 }
           {
-            \bool_lazy_and_p:nn
-              { \int_compare_p:nNn { `#1 } > { 96 } }
-              { \int_compare_p:nNn { `#1 } < { 123 } }
+            \peek_charcode_remove:NTF -
+              { \__dictionary_navi_dash:n { -- } }
+              { \__dictionary_navi_hyphen: }
           }
-          {
-            \bool_lazy_and_p:nn
-              { \int_compare_p:nNn { `#1 } > { 64 } }
-              { \int_compare_p:nNn { `#1 } < { 91 } }
-          }
-          { \__dictionary_navi_letter:nn {#1} {#1} }
-          { \__dictionary_navi_other:n {#1} }
+          { \__dictionary_navi_ascii:N #1 }
       }
+  }
+% A dash, -- or ---, set as it stands.
+\cs_new_protected:Npn \__dictionary_navi_dash:n #1
+  {
+    \peek_charcode_remove:NTF -
+      { \__dictionary_navi_dash:n { #1 - } }
+      { \__dictionary_navi_other:n {#1} }
+  }
+% A hyphen ends a word. Between letters (tsa-fne-txo-nì-ri) a line may break
+% after it; at a word's edge, an affix's mark (-ti, tì-), it is boxed, so it
+% never stands alone at a line's end or start.
+\cs_new_protected:Npn \__dictionary_navi_hyphen:
+  {
+    \bool_if:NTF \l__dictionary_navi_emit_bool
+      {
+        \int_compare:nNnTF { \g__dictionary_navi_letter_int } = { 0 }
+          { \__dictionary_navi_other:n { \mbox { - } } }
+          { \peek_after:Nw \__dictionary_navi_hyphen_next: }
+      }
+      { \__dictionary_navi_other:n { - } }
+  }
+% After a hyphen with a letter before it: whether a letter follows (or a
+% group or command that continues a word).
+\cs_new_protected:Npn \__dictionary_navi_hyphen_next:
+  {
+    \bool_lazy_any:nTF
+      {
+        { \token_if_letter_p:N \l_peek_token }
+        { \token_if_active_p:N \l_peek_token }
+        { \token_if_group_begin_p:N \l_peek_token }
+        { \token_if_eq_charcode_p:NN \l_peek_token ' }
+        { \token_if_eq_meaning_p:NN \l_peek_token \cp }
+        { \token_if_eq_meaning_p:NN \l_peek_token \B }
+        { \token_if_eq_meaning_p:NN \l_peek_token \emph }
+        { \token_if_eq_meaning_p:NN \l_peek_token \textbf }
+      }
+      { \__dictionary_navi_other:n { - } }
+      { \__dictionary_navi_other:n { \mbox { - } } }
+  }
+% Any other ASCII character: a letter or not.
+\cs_new_protected:Npn \__dictionary_navi_ascii:N #1
+  {
+    \bool_lazy_or:nnTF
+      {
+        \bool_lazy_and_p:nn
+          { \int_compare_p:nNn { `#1 } > { 96 } }
+          { \int_compare_p:nNn { `#1 } < { 123 } }
+      }
+      {
+        \bool_lazy_and_p:nn
+          { \int_compare_p:nNn { `#1 } > { 64 } }
+          { \int_compare_p:nNn { `#1 } < { 91 } }
+      }
+      { \__dictionary_navi_letter:nn {#1} {#1} }
+      { \__dictionary_navi_other:n {#1} }
   }
 % A letter: tokens #1, the character #2 it adds to the spelling.
 \cs_new_protected:Npn \__dictionary_navi_letter:nn #1#2
@@ -575,13 +622,11 @@
 \newcommand{\N}[1]{{\Dictionary@navi{#1}}}
 
 % Dictionary entry commands
-\newcommand{\hi}{\hangindent=0.3cm}
 \newcommand{\B}[1]{\textbf{\Dictionary@navi{#1}}}
 \newcommand{\I}[1]{\textipa{#1}}
 \newcommand{\on}[1]{\oldstylenums{#1}}
 \newcommand{\LINK}[2]{{\color{blue}\href{#1}{\textsc{#2}}}}
 \newcommand{\cp}[1]{{\color{Plum}{#1}}}
-\newcommand{\cb}[1]{{\color{blue}{#1}}}
 % A link target and a link to it, named by an anchor: the spelling of a
 % headword or form (tìn). The PDF name is ASCII, each byte above 127 written
 % as @ and two hex digits (t@c3@acn): MuPDF reads a link's name as Latin-1
@@ -595,31 +640,33 @@
       { #1 }
   }
 \ExplSyntaxOff
-\newcommand{\HT}[2]{\hypertarget{\Dictionary@linkname{#1}}{#2}}
 \newcommand{\HL}[2]{\hyperlink{\Dictionary@linkname{#1}}{#2}}
-\newcommand{\DictionaryEntry}[1]{%
-  \begingroup
-  \hi
-  \ignorespaces#1\unskip\par
-  \endgroup
-  \global\Dictionary@afterpartfalse
-}
 % \Headword[anchor]{display}{body}: the anchor is derived from the display
 % (see \Dictionary@anchor) and written only where another head has taken
 % it; the display's homograph number is generated (see \Dictionary@word).
+% Before the body its senses are counted, each sense counting its uses.
 \NewDocumentCommand{\Headword}{o m +m}{%
   \Dictionary@anchor{#1}{#2}%
   \Dictionary@withanchor\Dictionary@headword{#2}{#3}%
 }
-\newcommand{\Dictionary@headword}[3]{%
-  \global\Dictionary@afterlabelfalse
-  \global\Dictionary@inheadtrue
-  \Dictionary@countsenses{#3}%
-  \Dictionary@word{#1}{#2}%
-  \DictionaryEntry{%
-    \HT{#1}{#2\Dictionary@homographnumber}\unskip\space\ignorespaces#3%
-  }%
-}
+\ExplSyntaxOn
+\cs_new_protected:Npn \Dictionary@headword #1#2#3
+  {
+    \global\Dictionary@afterlabelfalse
+    \global\Dictionary@inheadtrue
+    \setcounter{DictionarySense}{0}
+    \global\Dictionary@afterpartfalse
+    \__dictionary_count:NnN \Sense {#3} \g__dictionary_senses_int
+    \Dictionary@word {#1} {#2}
+    \group_begin:
+      \hangindent = 0.3cm \scan_stop:
+      \hypertarget { \Dictionary@linkname {#1} } { #2 \Dictionary@homographnumber }
+      \unskip \space \ignorespaces #3
+      \unskip \par
+    \group_end:
+    \global\Dictionary@afterpartfalse
+  }
+\ExplSyntaxOff
 
 % Text arguments of structural macros take a plain /, set as \slash with any
 % spaces around it removed. A / inside braces is left alone.
@@ -632,15 +679,6 @@
   \fi
 }
 
-% A gloss ends in a period unless it already ends in ? or !.
-\newcommand{\Dictionary@period}[1]{%
-  \in@{?\@nil}{#1\@nil}%
-  \ifin@\else
-    \in@{!\@nil}{#1\@nil}%
-    \ifin@\else.\fi
-  \fi
-}
-
 \newcounter{DictionaryDerivative}
 \newcommand{\Derivatives}[2][]{%
   \\\textsc{Derivatives}:%
@@ -649,11 +687,17 @@
 }
 % [form] marks a display that is a form of the target's headword, not the
 % headword itself; it does not change the output. An empty display prints the
-% target's, with its homograph number, as \Ref{anchor} does.
+% target's, with its homograph number, as \Ref{anchor} does. The gloss ends
+% in a period unless it already ends in ? or !.
 \newcommand{\Derivative}[4][]{%
   \unskip\stepcounter{DictionaryDerivative}%
   \space\on{\arabic{DictionaryDerivative}}.~%
-  \Dictionary@reference{#2}{#3}, \Dictionary@text{#4}\Dictionary@period{#4}%
+  \Dictionary@reference{#2}{#3}, \Dictionary@text{#4}%
+  \in@{?\@nil}{#4\@nil}%
+  \ifin@\else
+    \in@{!\@nil}{#4\@nil}%
+    \ifin@\else.\fi
+  \fi
 }
 
 % Homograph numbers, generated. Headwords and redirects whose displays read
@@ -796,7 +840,8 @@
               { \int_use:N \l__dictionary_homograph_int }
           }
       }
-    % the group and number the last pass wrote for this anchor
+    % the group and number the last pass wrote for this anchor (number 0 if
+    % none)
     \bool_lazy_and:nnF
       { \tl_if_exist_p:c { g__dictionary_key_ \tl_to_str:n {#1} _tl } }
       {
@@ -806,7 +851,11 @@
       }
       { \bool_gset_true:N \g__dictionary_aux_changed_bool }
     \int_compare:nNnF
-      { \__dictionary_number:n {#1} } = { \l__dictionary_homograph_int }
+      {
+        \int_if_exist:cTF { g__dictionary_number_ \tl_to_str:n {#1} _int }
+          { \int_use:c { g__dictionary_number_ \tl_to_str:n {#1} _int } } { 0 }
+      }
+      = { \l__dictionary_homograph_int }
       { \bool_gset_true:N \g__dictionary_aux_changed_bool }
     \Dictionary@target {#1} {#2}
     \tl_clear:N \l__dictionary_homograph_tl
@@ -821,12 +870,6 @@
   }
 % The superscript the headword or redirect just counted prints.
 \cs_new:Npn \Dictionary@homographnumber { \tl_use:N \l__dictionary_homograph_tl }
-% The number the last pass gave anchor #1, 0 if none.
-\cs_new:Npn \__dictionary_number:n #1
-  {
-    \int_if_exist:cTF { g__dictionary_number_ \tl_to_str:n {#1} _int }
-      { \int_use:c { g__dictionary_number_ \tl_to_str:n {#1} _int } } { 0 }
-  }
 % How many words the group #1 held on the last pass.
 \cs_new:Npn \__dictionary_total:n #1
   {
@@ -887,23 +930,9 @@
           }
       }
   }
-% The display of the target #1, without its colour and bold, hyphenated:
-% the anchor itself until the .aux has it.
-\cs_new_protected:Npn \__dictionary_target_display:n #1
-  {
-    \tl_if_exist:cTF { g__dictionary_display_ \tl_to_str:n {#1} _tl }
-      {
-        \group_begin:
-          \cs_set_eq:NN \cp \use:n
-          \cs_set_eq:NN \B \use:n
-          \exp_args:Nv \Dictionary@navitext
-            { g__dictionary_display_ \tl_to_str:n {#1} _tl }
-        \group_end:
-      }
-      { \tl_to_str:n {#1} }
-  }
 % A reference: anchor #1 and display #2. An empty display prints the
-% target's, with its homograph number. A written one that reads like the
+% target's, without its colour and bold, hyphenated (the anchor itself until
+% the .aux has it), with its homograph number. A written one that reads like the
 % target (in other markup) takes the number too; one that reads otherwise,
 % a form or an inflected mention, is printed as it stands.
 \cs_new_protected:Npn \Dictionary@reference #1#2
@@ -914,7 +943,16 @@
           {
             \tl_if_blank:nTF {#2}
               {
-                \__dictionary_target_display:n {#1}
+                \tl_if_exist:cTF { g__dictionary_display_ \tl_to_str:n {#1} _tl }
+                  {
+                    \group_begin:
+                      \cs_set_eq:NN \cp \use:n
+                      \cs_set_eq:NN \B \use:n
+                      \exp_args:Nv \Dictionary@navitext
+                        { g__dictionary_display_ \tl_to_str:n {#1} _tl }
+                    \group_end:
+                  }
+                  { \tl_to_str:n {#1} }
                 \__dictionary_target_number:n {#1}
               }
               {
@@ -941,6 +979,7 @@
   }
 % At the end, every group's size compared with the last pass's; a rerun is
 % asked for if anything the references or heads print has changed.
+% (A step of the map, named: hook code takes no parameter tokens.)
 \cs_new_protected:Npn \__dictionary_check_group:n #1
   {
     \int_compare:nNnF
@@ -971,29 +1010,40 @@
 % and prints them with commas between. Adjacent lists, with nothing but
 % spaces between them, share one bracket: ; between lists, the symbol only
 % where it changes. A space after the last list is kept.
-% \Dictionary@listopen and \Dictionary@listclose set the bracket.
 \newif\ifDictionary@inlist
 \newif\ifDictionary@firstitem
 \newif\ifDictionary@spaceafter
 \let\Dictionary@listsymbol\@empty
-\newcommand{\Dictionary@listopen}{(}
-\newcommand{\Dictionary@listclose}{)}
 \newcommand{\Etymology}[1]{\Dictionary@list{<}{#1}}
 \newcommand{\Synonym}[1]{\Dictionary@list{=}{#1}}
 \newcommand{\SeeAlso}[1]{\Dictionary@list{\ding{43}}{#1}}
 \newcommand{\Opposite}[1]{\Dictionary@list{\ding{214}}{#1}}
-\newcommand{\Dictionary@list}[2]{%
-  \ifDictionary@inlist;\space\else\Dictionary@wholeword\Dictionary@listopen\fi
-  \def\Dictionary@symbol{#1}%
-  \ifx\Dictionary@symbol\Dictionary@listsymbol\else#1~\fi
-  \global\let\Dictionary@listsymbol\Dictionary@symbol
-  \begingroup
-    \let\Ref\Dictionary@listitem
-    \Dictionary@firstitemtrue
-    \ignorespaces#2\unskip
-  \endgroup
-  \futurelet\Dictionary@next\Dictionary@listnext
-}
+% References pointed to within a sentence, the whole list: (used with ☞ 'efu).
+\newcommand{\See}[1]{\ding{43}~#1}
+% A list outside every part, after one, starts a new line.
+\ExplSyntaxOn
+\cs_new_protected:Npn \Dictionary@list #1#2
+  {
+    \legacy_if:nTF { Dictionary@inlist }
+      { ; \space }
+      {
+        \bool_lazy_and:nnT
+          { \int_compare_p:nNn { \g__dictionary_depth_int } = { 0 } }
+          { \legacy_if_p:n { Dictionary@afterpart } }
+          { \unskip \\ \global\Dictionary@afterpartfalse }
+        (
+      }
+    \def \Dictionary@symbol {#1}
+    \token_if_eq_meaning:NNF \Dictionary@symbol \Dictionary@listsymbol { #1 \nobreakspace }
+    \global \let \Dictionary@listsymbol \Dictionary@symbol
+    \group_begin:
+      \let \Ref \Dictionary@listitem
+      \Dictionary@firstitemtrue
+      \ignorespaces #2 \unskip
+    \group_end:
+    \futurelet \Dictionary@next \Dictionary@listnext
+  }
+\ExplSyntaxOff
 \NewDocumentCommand{\Dictionary@listitem}{O{} m}{%
   \ifDictionary@firstitem\Dictionary@firstitemfalse\else,\space\fi
   \Dictionary@withdisplay\Dictionary@listreference{#2}%
@@ -1016,13 +1066,11 @@
   \@ifnextchar\Etymology{\global\Dictionary@inlisttrue}{%
     \@ifnextchar\Synonym{\global\Dictionary@inlisttrue}{%
       \@ifnextchar\SeeAlso{\global\Dictionary@inlisttrue}{%
-        \@ifnextchar\Opposite{\global\Dictionary@inlisttrue}{\Dictionary@listend}}}}%
-}
-\newcommand{\Dictionary@listend}{%
-  \Dictionary@listclose
-  \global\Dictionary@inlistfalse
-  \global\let\Dictionary@listsymbol\@empty
-  \ifDictionary@spaceafter\space\fi
+        \@ifnextchar\Opposite{\global\Dictionary@inlisttrue}{%
+          )%
+          \global\Dictionary@inlistfalse
+          \global\let\Dictionary@listsymbol\@empty
+          \ifDictionary@spaceafter\space\fi}}}}%
 }
 
 % Forest's u in a closed syllable, spoken u or U, set as (u~U). Write it in a
@@ -1067,11 +1115,10 @@
     \ifDictionary@spaceafter\space\fi}%
 }
 % A word's form in Reef (rn), the only dialect form so far: tag, word and its IPA, set as
-% (RN: word [IPA]). \Dialect{rn} labels a word used only in that dialect.
+% (RN: word [IPA]). A word used only in Reef has the label \Category{rn}.
 \newcommand{\DialectForm}[3]{%
   (\textsc{#1}: \textbf{\Dictionary@navitext{#2}} \I{[#3]})%
 }
-\newcommand{\Dialect}[1]{,\space\textsc{#1}}
 
 % Variants and redirects. \Variant[labels]{word}{body} declares another form
 % of the headword inside its entry; the body holds only \Pronunciation and
@@ -1109,59 +1156,54 @@
   }
 \let\Dictionary@labelsep\@empty
 \NewDocumentCommand{\Variant}{s O{} m m}
-  { \Dictionary@variant {#2} {#3} {#4} }
-\cs_new_protected:Npn \Dictionary@variant #1#2#3
   {
-    \bool_lazy_or:nnTF { \tl_if_blank_p:n {#1} } { \str_if_eq_p:nn {#1} {coll.} }
+    \bool_lazy_or:nnTF { \tl_if_blank_p:n {#2} } { \str_if_eq_p:nn {#2} {coll.} }
       {
         \legacy_if:nTF { Dictionary@invariants }
           {
-            \space \emph{or\tl_if_blank:nF {#1} {\space#1}}\space
-            \Dictionary@variantword {#2} {#3}
+            \space \emph{or\tl_if_blank:nF {#2} {\space#2}}\space
+            \Dictionary@variantword {#3} {#4}
             \futurelet\Dictionary@next\Dictionary@variantnext
           }
           {
-            \emph{or\tl_if_blank:nF {#1} {\space#1}}\space
-            \Dictionary@variantword {#2} {#3}
+            \emph{or\tl_if_blank:nF {#2} {\space#2}}\space
+            \Dictionary@variantword {#3} {#4}
           }
       }
       {
         \legacy_if:nTF { Dictionary@inhead }
           {
             \legacy_if:nTF { Dictionary@invariants } { ,\space } { ( }
-            \Dictionary@labels {#1} \space
-            \Dictionary@variantword {#2} {#3}
+            \Dictionary@labels {#2} \space
+            \Dictionary@variantword {#3} {#4}
             \global\Dictionary@invariantstrue
             \futurelet\Dictionary@next\Dictionary@variantnext
           }
-          { \Dictionary@labels {#1} \space \Dictionary@variantword {#2} {#3} }
+          { \Dictionary@labels {#2} \space \Dictionary@variantword {#3} {#4} }
       }
   }
 \cs_new:Npn \Dictionary@variantword #1#2
   {
     \textbf{\Dictionary@navitext{#1}}
-    \tl_if_blank:nF {#2} { \space\ignorespaces#2\Dictionary@variantend }
+    \tl_if_blank:nF {#2} { \space\ignorespaces#2\unskip }
   }
 \ExplSyntaxOff
-\newcommand{\Dictionary@variantend}{\unskip}
 \newcommand{\Dictionary@variantnext}{%
   \ifx\Dictionary@next\@sptoken
     \Dictionary@spaceaftertrue
   \else
     \Dictionary@spaceafterfalse
   \fi
-  \@ifnextchar\Variant{}{\Dictionary@variantsclose
+  \@ifnextchar\Variant{}{%
+    \ifDictionary@invariants)\global\Dictionary@invariantsfalse\fi
     \ifDictionary@spaceafter\space\fi}%
-}
-\newcommand{\Dictionary@variantsclose}{%
-  \ifDictionary@invariants)\global\Dictionary@invariantsfalse\fi
 }
 % A redirect is no link target: the reader follows its targets. It still
 % counts in its homograph group (fil², beside the headword fil¹), under a
 % name of its own for the .aux, =1, =2, ... in the order the redirects stand.
 \newcounter{DictionaryRedirect}
 \NewDocumentCommand{\Redirect}{O{} m m}{%
-  \hi
+  \hangindent=0.3cm
   \stepcounter{DictionaryRedirect}%
   \expandafter\Dictionary@word\expandafter{\expandafter=\the\value{DictionaryRedirect}}{#2}%
   \textbf{\Dictionary@navitext{#2}\Dictionary@homographnumber}%
@@ -1178,8 +1220,8 @@
 % Word labels in the entry head, from closed lists the validator checks.
 % \Grammar{n., adv.} sets the word types in italics, adp.+ with an upright +.
 % \Category{fauna, nfp.} follows it with every other label, each after a
-% comma: flora as a flower, military as a sword, loan as LW, the rest in
-% italics. \InfixPositions{2,3} sets ", inf." and the two positions after a
+% comma: flora as a flower, military as a sword, loan as LW, rn (a word
+% used only in Reef) as RN, the rest in italics. \InfixPositions{2,3} sets ", inf." and the two positions after a
 % label, or "inf." and the positions straight after the pronunciation; the
 % comma lets a position pass 9 in a long word. Each takes back
 % the space before it when it prints the comma. \Pronunciation and \Headword
@@ -1210,6 +1252,7 @@
       {flora} {\l__dictionary_separator_tl\ding{96}}
       {military} {\l__dictionary_separator_tl\ding{246}}
       {loan} {\l__dictionary_separator_tl\textsc{lw}}
+      {rn} {\l__dictionary_separator_tl\textsc{rn}}
     } {\emph{\l__dictionary_separator_tl ##1}}
     \tl_set:Nn \l__dictionary_separator_tl {,\space}
   }
@@ -1263,13 +1306,6 @@
     \int_gzero:N #3
     \tl_map_inline:nn {#2} { \tl_if_eq:nnT {##1} {#1} { \int_gincr:N #3 } }
   }
-% Before a headword's body: its senses counted, each sense counts its uses.
-\cs_new_protected:Npn \Dictionary@countsenses #1
-  {
-    \setcounter{DictionarySense}{0}
-    \global\Dictionary@afterpartfalse
-    \__dictionary_count:NnN \Sense {#1} \g__dictionary_senses_int
-  }
 % A part's body; after it, a list of the whole word starts a new line.
 \cs_new_protected:Npn \__dictionary_body:n #1
   {
@@ -1298,36 +1334,35 @@
         \group_begin:
           \cs_set_eq:NN \Ref \Dictionary@labelref
           \cs_set_eq:NN \B \Dictionary@labelbold
-          \cs_set_eq:NN \Grammar \__dictionary_label_grammar:n
-          \cs_set_eq:NN \Category \__dictionary_label_category:n
+          \cs_set_protected:Npn \Grammar ##1
+            {
+              \tl_set:Nn \l__dictionary_labels_tl {##1}
+              \tl_replace_all:Nnn \l__dictionary_labels_tl {adp.+} {adp.\textup{\texttt{+}}}
+              \l__dictionary_labels_tl
+            }
+          \cs_set_protected:Npn \Category ##1
+            {
+              \tl_clear:N \l__dictionary_separator_tl
+              \clist_map_inline:nn {##1}
+                {
+                  \l__dictionary_separator_tl
+                  \str_case:nnF {####1}
+                    {
+                      {flora} {\textup{\ding{96}}}
+                      {military} {\textup{\ding{246}}}
+                      {loan} {\textup{\textsc{lw}}}
+                      {rn} {\textup{\textsc{rn}}}
+                    }
+                    {####1}
+                  \tl_set:Nn \l__dictionary_separator_tl {,\space}
+                }
+            }
           \int_gincr:N \g__dictionary_depth_int
           \tl_if_blank:nF {#1} { \Dictionary@text {#1} }
           \int_gdecr:N \g__dictionary_depth_int
         \group_end:
       }
     )
-  }
-\cs_new_protected:Npn \__dictionary_label_grammar:n #1
-  {
-    \tl_set:Nn \l__dictionary_labels_tl {#1}
-    \tl_replace_all:Nnn \l__dictionary_labels_tl {adp.+} {adp.\textup{\texttt{+}}}
-    \l__dictionary_labels_tl
-  }
-\cs_new_protected:Npn \__dictionary_label_category:n #1
-  {
-    \tl_clear:N \l__dictionary_separator_tl
-    \clist_map_inline:nn {#1}
-      {
-        \l__dictionary_separator_tl
-        \str_case:nnF {##1}
-          {
-            {flora} {\textup{\ding{96}}}
-            {military} {\textup{\ding{246}}}
-            {loan} {\textup{\textsc{lw}}}
-          }
-          {##1}
-        \tl_set:Nn \l__dictionary_separator_tl {,\space}
-      }
   }
 \NewDocumentCommand{\Sense}{m}
   {
@@ -1401,7 +1436,7 @@
     \unskip \\
     \Dictionary@formsymbol \kern 0.33em
     \Dictionary@target {#1} {#2}
-    \HT {#1} { \textbf { \Dictionary@navitext {#2} } }
+    \hypertarget { \Dictionary@linkname {#1} } { \textbf { \Dictionary@navitext {#2} } }
     \space
     \tl_gset:Nn \g__dictionary_form_affixes_tl {#3}
     \global\Dictionary@afterlabelfalse
@@ -1424,14 +1459,6 @@
     \group_end:
     ) \space
   }
-% Before a list outside every part, after one: a new line.
-\cs_new_protected:Npn \Dictionary@wholeword
-  {
-    \bool_lazy_and:nnT
-      { \int_compare_p:nNn { \g__dictionary_depth_int } = { 0 } }
-      { \legacy_if_p:n { Dictionary@afterpart } }
-      { \unskip \\ \global\Dictionary@afterpartfalse }
-  }
 \ExplSyntaxOff
 
 % Codes, sources and examples. \DefineSite{b}{b}{description} and
@@ -1450,7 +1477,7 @@
         \tl_const:cn { c__dictionary_code_#2_tl } {#3}
         \tl_const:cn { c__dictionary_kind_#2_tl } {#1}
         \tl_gput_right:Nn \g__dictionary_code_rows_tl
-          { \textsc { \cb {#3} } & = & \Dictionary@text {#4} \\ }
+          { \textsc { { \color {blue} {#3} } } & = & \Dictionary@text {#4} \\ }
       }
   }
 \NewDocumentCommand { \DefineSite } { m m m }
@@ -1498,7 +1525,7 @@
     \cs_if_exist:cTF { c__dictionary_url_#1_tl }
       {
         \tl_if_empty:cTF { c__dictionary_url_#1_tl }
-          { \cb { \textsc { \tl_use:c { c__dictionary_mark_#1_tl } } } }
+          { { \color {blue} { \textsc { \tl_use:c { c__dictionary_mark_#1_tl } } } } }
           {
             \exp_args:Nv \LINK { c__dictionary_url_#1_tl }
               { \tl_use:c { c__dictionary_mark_#1_tl } }
@@ -1559,9 +1586,10 @@
 \newcommand{\Literally}[1]{[lit.\space\Dictionary@text{#1}]}
 
 % Entry authoring reference:
-% \I{[]}, \cp{}, \B{}, \emph{}, $\cdot$, \HT{}{}; \LINK{url}{text} only outside entries
-% Na'vi is hyphenated by the build (\Dictionary@navi): no \- in Na'vi, every word
-%   breaking by the syllable rules alone (ho-e-ta, swi-za-wit); Na'vi in
+% \I{[]}, \cp{}, \B{}, \N{}, \emph{}, $\cdot$; \LINK{url}{text} only outside entries
+% Na'vi is hyphenated by the build (\Dictionary@navi): no \-, \mbox or \hyp in Na'vi,
+%   every word breaking by the syllable rules alone (ho-e-ta, swi-za-wit), an
+%   affix's hyphen kept to its letters (-ti, tì-), a plain - between pieces; Na'vi in
 %   English text, a name in a gloss or translation, is written \N{Neytiri}, or \B{..}
 %   in bold; English keeps English hyphenation, and \- where it needs one
 % \Example{Oe new kivä. | Oel new futa kivä.}{I want to go.}{ln-frommerian-email}
@@ -1586,7 +1614,9 @@
 % \Etymology{\Ref{..}{..}} \Synonym{..} \SeeAlso{..} \Opposite{..} for a bracket holding
 %   only references, one bracket per headword or part, in this order; \Etymology
 %   only on the headword, its targets those listing the entry under \Derivatives;
-%   a repeated \SeeAlso adds a ;-group; \ding{43}~ by hand only in free text
+%   a repeated \SeeAlso adds a ;-group; \See{\Ref{..}, \Ref{..}} for ☞ before
+%   references within a sentence, holding the whole list (glosses, and, or, ;
+%   with it), never \ding{43} by hand
 % \Derivatives{\Derivative{anchor}{display}{gloss, no final period}}, last in the entry;
 %   \Derivative[form]{...} as on \Ref; \Derivative{tute}{}{..}, the display empty,
 %   prints the target's with its homograph number
@@ -1599,8 +1629,8 @@
 %   every u in a closed syllable written \uU, no U and no u/U fragment;
 %   only Forest sounds (see \Pronunciation), Reef's in \DialectForm{rn};
 %   {} after a command before a space: \textcorner{} si, but "sR\uU N
-% \DialectForm{rn}{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]); \Dialect{rn} after the
-%   word type of a word used only in that dialect; \DialectForm tag rn, \Dialect rn and fn
+% \DialectForm{rn}{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]); \Category{rn} after the
+%   word type of a word used only in Reef
 % \Variant[pl.]{ay'llngo}{} for another form of the headword, in its entry: in the head,
 %   after the pronunciation; body only \Pronunciation and \DialectForm, empty when
 %   pronounced like the headword; \Variant{\cp{tse}nge}{\Pronunciation{..}} prints or;
@@ -1640,34 +1670,31 @@
 \providecommand{\DictionaryBuildUrl}{}
 \definecolor{DictionaryBuildMetadata}{gray}{0.45}
 
-\newcommand{\DictionaryBuildFooter}{%
-  \hfil{\scriptsize\color{DictionaryBuildMetadata}%
-  \ifx\DictionaryBuildUrl\empty
-    \texttt{\DictionaryBuildIdentifier}%
-  \else
-    \begingroup
-      \hypersetup{pdfborder={0 0 0}}%
-      \href{\DictionaryBuildUrl}{\texttt{\DictionaryBuildIdentifier}}%
-    \endgroup
-  \fi
-  }\hfil
-}
-
-% Give only the title page a footer on the baseline used by page numbers.
-\makeatletter
-\let\DictionaryOriginalEmptyPageStyle\ps@empty
-\newcommand{\DictionaryTitlePageStyle}{%
-  \let\@mkboth\@gobbletwo
-  \let\@oddhead\@empty
-  \let\@evenhead\@empty
-  \def\@oddfoot{\DictionaryBuildFooter}%
-  \let\@evenfoot\@oddfoot
-}
+% Give only the title page a footer, the build identifier, on the baseline
+% used by page numbers: \maketitle sets the title page in the empty style,
+% which \DictionaryMakeTitle changes for it alone.
+\let\Dictionary@emptypagestyle\ps@empty
 \newcommand{\DictionaryMakeTitle}{%
-  \let\ps@empty\DictionaryTitlePageStyle
+  \def\ps@empty{%
+    \let\@mkboth\@gobbletwo
+    \let\@oddhead\@empty
+    \let\@evenhead\@empty
+    \def\@oddfoot{%
+      \hfil{\scriptsize\color{DictionaryBuildMetadata}%
+      \ifx\DictionaryBuildUrl\empty
+        \texttt{\DictionaryBuildIdentifier}%
+      \else
+        \begingroup
+          \hypersetup{pdfborder={0 0 0}}%
+          \href{\DictionaryBuildUrl}{\texttt{\DictionaryBuildIdentifier}}%
+        \endgroup
+      \fi
+      }\hfil
+    }%
+    \let\@evenfoot\@oddfoot
+  }%
   \maketitle
-  \let\ps@empty\DictionaryOriginalEmptyPageStyle
+  \let\ps@empty\Dictionary@emptypagestyle
 }
-\makeatother
 
 \endinput

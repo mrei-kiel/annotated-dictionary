@@ -41,7 +41,6 @@ SIGNATURES = {
     "Literally": (TEXT,),
     "LINK": (URL, TEXT),
     "href": (URL, TEXT),
-    "HT": (ANCHOR, TEXT),
     "HL": (TARGET, TEXT),
     "Ref": (TARGET, TEXT),
     "Headword": (ANCHOR, TEXT, TEXT),
@@ -56,9 +55,9 @@ SIGNATURES = {
     "Synonym": (TEXT,),
     "SeeAlso": (TEXT,),
     "Opposite": (TEXT,),
+    "See": (TEXT,),
     "Pronunciation": (TEXT,),
     "DialectForm": (TEXT, TEXT, TEXT),
-    "Dialect": (TEXT,),
     "Grammar": (TEXT,),
     "Category": (TEXT,),
     "InfixPositions": (TEXT,),
@@ -142,7 +141,7 @@ WHOLE_WORD = ("Derivatives", "Etymology")
 # Macros of an entry's head, before its first \Sense: pronunciations, variants,
 # dialect forms and labels.
 HEAD_MACROS = (
-    "Pronunciation", "Variant", "Variant*", "DialectForm", "Dialect",
+    "Pronunciation", "Variant", "Variant*", "DialectForm",
     "Grammar", "Category", "InfixPositions",
 )
 # What follows an entry's senses: its forms, lists and derivatives.
@@ -187,7 +186,6 @@ TOPIC_CASE_PATTERN = re.compile(
 # Macros whose text is a translation rather than the dictionary's own prose.
 TRANSLATION_MACROS = ("Example", "Example*", "Literally")
 
-DIALECTS = ("rn", "fn")
 DIALECT_FORMS = ("rn",)  # a \DialectForm is Reef's
 
 # The word types \Grammar holds and the labels \Category holds, each list in
@@ -202,7 +200,7 @@ GRAMMAR = (
 CATEGORIES = (
     "flora", "fauna", "funga", "astr.", "text.", "military",
     "name", "male name", "female name", "family name", "clan name", "loan",
-    "coll.", "vulg.", "slang", "proverbial", "nfp.", "ofp.",
+    "coll.", "vulg.", "slang", "proverbial", "nfp.", "ofp.", "rn",
 )
 # The number labels of a \Variant; only irregular number forms are given, so a
 # \Variant* (a regular form) prints under none of them.
@@ -224,6 +222,7 @@ ABBREVIATION_KEYS = {
     "flora": r"\ding{96}",
     "military": r"\ding{246}",
     "loan": r"\textsc{lw}",
+    "rn": r"\textsc{rn}",
     "perf": r"\textsc{perf}",
     "imperf": r"\textsc{imperf}",
 }
@@ -319,6 +318,7 @@ REFERENCE_PATTERN = re.compile(
     r"(?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})?"
 )
 LIST_SYMBOL_PATTERN = re.compile(r"\\ding\s*\{(?:43|214)\}")
+SEE_PATTERN = re.compile(r"\\See\s*\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}")
 LIST_PUNCTUATION_PATTERN = re.compile(r"[\s,;~‹›]")
 LIST_GAP_PATTERN = re.compile(r"[ \t]*(?:\r?\n[ \t]*)?")
 
@@ -682,7 +682,7 @@ def headword_displays(macros: Iterable[Macro]) -> dict[str, str]:
     return {
         macro.arguments[0].text.strip(): macro.arguments[1].text
         for macro in macros
-        if macro.name in ("Headword", "HT", FORM_MACRO)
+        if macro.name in ("Headword", FORM_MACRO)
     }
 
 
@@ -824,6 +824,7 @@ def brackets(source: str, start: int, end: int) -> Iterator[tuple[int, int]]:
 
 def holds_only_references(text: str) -> bool:
     """Whether a bracket's text is a hand-written ☞ or ⇔ list of references."""
+    text = SEE_PATTERN.sub(r"\\ding{43}~\1", text)
     if not LIST_SYMBOL_PATTERN.search(text):
         return False
     rest = REFERENCE_PATTERN.sub("", text)
@@ -904,7 +905,7 @@ def check_lists(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]]:
                 line = macro.source.count("\n", 0, start) + 1
                 yield Location(macro.path, line), (
                     "bracket of references must be written as \\SeeAlso or "
-                    "\\Opposite, without a hand-written \\ding"
+                    "\\Opposite, without \\See or a hand-written \\ding"
                 )
 
 
@@ -920,7 +921,7 @@ def entry_anchors(macros: Iterable[Macro]) -> dict[str, str]:
     for macro in macros:
         if macro.name == "Headword":
             entries[macro.arguments[0].text.strip()] = macro.arguments[0].text.strip()
-        elif macro.name in ("HT", FORM_MACRO):
+        elif macro.name == FORM_MACRO:
             entry = enclosing_headword(macro)
             if entry is not None:
                 entries[macro.arguments[0].text.strip()] = entry.arguments[0].text.strip()
@@ -1439,7 +1440,7 @@ def check_anchors(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     being no name. A redirect is no target: a link goes to what it names."""
     targets: dict[str, list[Macro]] = defaultdict(list)
     for macro in macros:
-        if macro.name in DERIVED_ANCHOR + ("HT",):
+        if macro.name in DERIVED_ANCHOR:
             targets[anchor_of(macro)].append(macro)
     for anchor, definitions in targets.items():
         if len(definitions) < 2:
@@ -1836,7 +1837,7 @@ def ipa_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
 
 def check_dialect(macro: Macro) -> Iterator[tuple[Macro, str]]:
     tag = macro.arguments[0].text.strip()
-    allowed = DIALECT_FORMS if macro.name == "DialectForm" else DIALECTS
+    allowed = DIALECT_FORMS
     if tag not in allowed:
         yield macro, (
             f"\\{macro.name} tag {tag!r} must be one of {', '.join(allowed)}"
@@ -1890,8 +1891,6 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 '"' in forest_ipa and not in_affix(macro, affixes),
                 most_primary_stresses(forest_ipa),
             )
-        elif macro.name == "Dialect":
-            yield from check_dialect(macro)
 
     for macro in macros:
         if macro.name != "Headword":
@@ -2010,7 +2009,7 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield from check_infix_positions(
                 macro, first_ipa.get(entry) if entry is not None else None
             )
-        if macro.name in ("Pronunciation", "DialectForm", "Dialect", "Grammar"):
+        if macro.name in ("Pronunciation", "DialectForm", "Grammar"):
             text = hand_written_label(macro)
             if text is not None:
                 place = "word type" if macro.name == "Grammar" else "pronunciation"
@@ -2451,7 +2450,40 @@ NAVI_ARGUMENTS = {
     "DialectForm": 1,
 }
 NAVI_TEXT_PATTERN = re.compile(r"\\[BN](?![A-Za-z])\s*(?=\{)")
-SOFT_HYPHEN = "\\-"
+# Hand markup Na'vi takes none of: the build breaks Na'vi between syllables
+# only, and keeps an affix's hyphen (-ti, tì-) to its letters.
+NAVI_HAND_MARKUP = (
+    (re.compile(r"\\-"), "\\- in Na'vi: the build hyphenates Na'vi by its syllables; drop it"),
+    (
+        re.compile(r"\\mbox(?![A-Za-z])"),
+        "\\mbox in Na'vi: the build breaks Na'vi only between syllables and keeps "
+        "an affix's hyphen to its letters; drop it, keeping its text",
+    ),
+    (
+        re.compile(r"\\hyp(?![A-Za-z])\s*(?:\{\})?"),
+        "\\hyp{} in Na'vi: write -; the build hyphenates each piece",
+    ),
+)
+# Hand markup a macro has replaced, anywhere in the entries.
+REPLACED_MARKUP = (
+    (re.compile(r"\{\\em(?![A-Za-z])"), "{\\em ..}: write \\emph{..}"),
+    (
+        re.compile(r"\\cb(?![A-Za-z])"),
+        "\\cb: a source's mark is \\Source{key}, which sets it",
+    ),
+    (
+        re.compile(r"\\ding\s*\{43\}[\s~]*(?=\\Ref|\\B(?![A-Za-z])|‹)"),
+        "\\ding{43} before a reference: write \\See{..} around the reference",
+    ),
+    (
+        # the next item straight after, or after a gloss ending in ; or .
+        re.compile(
+            SEE_PATTERN.pattern
+            + r"(?=(?:\s*(?:[,;]|or|\\emph\{and\})|,[^\\{}()]*[;.])\s*(?:\\Ref|‹))"
+        ),
+        "\\See followed by more of its list: put the whole list in \\See{..}",
+    ),
+)
 
 
 def navi_spans(source: str, macros: Iterable[Macro]) -> list[tuple[int, int]]:
@@ -2469,15 +2501,21 @@ def navi_spans(source: str, macros: Iterable[Macro]) -> list[tuple[int, int]]:
     return spans
 
 
-def check_soft_hyphens(path: Path, source: str) -> Iterator[tuple[Location, str]]:
-    """No \\- in Na'vi: the build hyphenates it (IPA keeps its own check)."""
+def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]:
+    """No \\-, \\mbox or \\hyp in Na'vi: the build hyphenates it (IPA keeps
+    its own check); no {\\em ..} or \\cb anywhere."""
     macros = list(walk(source, path, 0, len(source)))
     spans = navi_spans(source, macros)
-    for match in re.finditer(re.escape(SOFT_HYPHEN), source):
-        if any(start <= match.start() < end for start, end in spans):
-            yield Location(path, source.count("\n", 0, match.start()) + 1), (
-                "\\- in Na'vi: the build hyphenates Na'vi by its syllables; drop it"
-            )
+    found = []
+    for pattern, message in NAVI_HAND_MARKUP:
+        for match in pattern.finditer(source):
+            if any(start <= match.start() < end for start, end in spans):
+                found.append((match.start(), message))
+    for pattern, message in REPLACED_MARKUP:
+        for match in pattern.finditer(source):
+            found.append((match.start(), message))
+    for position, message in sorted(found):
+        yield Location(path, source.count("\n", 0, position) + 1), message
 
 
 def printed_display(display: str) -> str:
@@ -2646,7 +2684,7 @@ def main(arguments: list[str]) -> int:
     for path in source_files:
         source = strip_comments(path.read_text(encoding="utf-8"))
         relative = path.relative_to(repository)
-        for location, message in check_soft_hyphens(relative, source):
+        for location, message in check_hand_markup(relative, source):
             report_error(location, message)
             errors += 1
 

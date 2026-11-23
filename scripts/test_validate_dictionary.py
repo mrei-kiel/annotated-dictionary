@@ -20,7 +20,7 @@ from validate_dictionary import (
     check_abbreviations,
     check_derivatives,
     check_heads,
-    check_soft_hyphens,
+    check_hand_markup,
     check_anchors,
     check_homographs,
     derived_anchor,
@@ -106,7 +106,7 @@ REFERENCE_HEADWORDS = r"""
 \Headword{‹\B{us}›}{\I{[us]} \emph{inf.} participle.}
 \Headword[aystampe]{\B{(ay)stam\cp{pe}}}{\I{[aj."stam.pE]} \emph{inter.} who?}
 \Headword{\B{win}}{\I{[win]} \emph{adj.} fast.}
-\Headword{\B{za'u}}{\I{["za.?u]} \emph{vin.} come; \emph{or} \HT{zau}{\B{zau}} \I{[za.u]}.}
+\Headword{\B{za'u}}{\I{["za.?u]} \emph{vin.} come; \Form{\B{zau}}{}{\I{[za.u]}}}
 """
 
 
@@ -393,6 +393,7 @@ class ListTests(unittest.TestCase):
             r"(\ding{43}~\Ref{win}{win}, \Ref{tseng}{tseng})",
             r"(\ding{214}~\Ref{win}{win})",
             r"(\ding{43}~\Ref{win}{win}; \ding{214}~‹\Ref{<us>}{us}›)",
+            r"(\See{\Ref{win}{win}}, \Ref{tseng}{tseng})",
         ):
             with self.subTest(bracket=bracket):
                 messages = list_errors(" " + bracket)
@@ -401,10 +402,10 @@ class ListTests(unittest.TestCase):
 
     def test_free_text_bracket_with_a_symbol_passes(self) -> None:
         self.assertEqual(
-            list_errors(r"(\emph{used with} \ding{43}~\Ref{win}{win})"), []
+            list_errors(r"(\emph{used with} \See{\Ref{win}{win}})"), []
         )
         self.assertEqual(
-            list_errors(r"(\ding{43}~\Ref{win}{win}, with; \Ref{tseng}{tseng}, in)"),
+            list_errors(r"(\See{\Ref{win}{win}}, with; \Ref{tseng}{tseng}, in)"),
             [],
         )
 
@@ -412,7 +413,7 @@ class ListTests(unittest.TestCase):
 RELATED = {
     "kxu": r"\I{[k'u]} \emph{n.} harm.",
     "win": r"\I{[win]} \emph{adj.} fast.",
-    "tseng": r"\I{[tsEN]} \emph{n.} place; \HT{tsenge}{\B{tse\-nge}}.",
+    "tseng": r"\I{[tsEN]} \emph{n.} place. \Form{\B{tsenge}}{}{}",
     "us": r"\I{[us]} \emph{inf.} participle.",
 }
 
@@ -612,8 +613,7 @@ class HeadTests(unittest.TestCase):
                 r"""\Headword{\B{'avum}}{\Pronunciation{"Pa.v\uU n} """
                 r"""\Pronunciation[coll.]{v\uU n} \DialectForm{rn}{\cp{'a}vùn}{"Pa.vUn} """
                 r"\Grammar{vtr.} save.}",
-                r"\Headword{\B{val}}{\Pronunciation{val} \Grammar{adv.}\Dialect{rn} hard.}",
-                r"\Headword{\B{fn}}{\Pronunciation{fn} \Grammar{n.}\Dialect{fn} x.}",
+                r"\Headword{\B{val}}{\Pronunciation{val} \Grammar{adv.} \Category{rn} hard.}",
             ),
             [],
         )
@@ -694,7 +694,7 @@ class HeadTests(unittest.TestCase):
         self.assertIn("bracket", messages[0])
 
     def test_dialect_tag_off_the_list_is_an_error(self) -> None:
-        for macro in (r"\DialectForm{lw}{kxu}{k'u}", r"\Dialect{RN}"):
+        for macro in (r"\DialectForm{lw}{kxu}{k'u}", r"\DialectForm{RN}{kxu}{k'u}"):
             with self.subTest(macro=macro):
                 messages = head_errors(
                     r"\Headword{\B{kxu}}{\Pronunciation{k'u} " + macro + r" \Grammar{n.} harm.}"
@@ -2496,7 +2496,7 @@ class HyphenationRuleTests(unittest.TestCase):
 
 class SoftHyphenTests(unittest.TestCase):
     def errors(self, source: str) -> list[str]:
-        return [message for _, message in check_soft_hyphens(Path("t.tex"), source)]
+        return [message for _, message in check_hand_markup(Path("t.tex"), source)]
 
     def test_soft_hyphen_in_navi_is_an_error(self) -> None:
         for source in (
@@ -2519,6 +2519,71 @@ class SoftHyphenTests(unittest.TestCase):
         self.assertEqual(self.errors(r"\Example{Oe.}{a dream\-walker}{b-x}"), [])
         self.assertEqual(self.errors(r"\Sense{(tree)\-trunk.}"), [])
         self.assertEqual(self.errors(r"""\Pronunciation{"tu.\-tE}"""), [])
+
+    def test_mbox_in_navi_is_an_error(self) -> None:
+        for source in (
+            r"\Headword{\B{\mbox{-ti}}}{x}",
+            r"\Example{Oeti 'ampi rä'ä, ma \mbox{skxawng}!}{Don't touch me, you moron!}{b-x}",
+            r"\Ref{a-}{\mbox{-a}}",
+            r"the ending \B{\mbox{-ti}} in a note",
+            r"`indefinite \N{\mbox{-o}}'",
+        ):
+            with self.subTest(source=source):
+                messages = self.errors(source)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("\\mbox", messages[0])
+
+    def test_hyp_in_navi_is_an_error(self) -> None:
+        messages = self.errors(r"\Example{Fìsyulang aean\hyp{}na\hyp{}ta'leng.}{x}{b-x}")
+        self.assertEqual(len(messages), 2, messages)
+        self.assertIn("\\hyp", messages[0])
+
+    def test_mbox_and_hyp_in_english_are_left_alone(self) -> None:
+        self.assertEqual(self.errors(r"\Sense{a \mbox{well-known} pseudo\hyp{}vowel.}"), [])
+        self.assertEqual(self.errors(r"\Example{Oe.}{a pseudo\hyp{}vowel}{b-x}"), [])
+
+    def test_em_group_is_an_error(self) -> None:
+        messages = self.errors(r"\Sense{drop ({\em of a liquid}).}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("\\emph", messages[0])
+        self.assertEqual(self.errors(r"\Sense{drop (\emph{of a liquid}).}"), [])
+
+    def test_hand_set_source_mark_is_an_error(self) -> None:
+        messages = self.errors(r"\Sense{the act of riding an ikran.~\textsc{\cb{dh}}}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("\\Source", messages[0])
+        self.assertEqual(self.errors(r"\Sense{the act of riding an ikran. \Source{dh}}"), [])
+
+    def test_hand_set_pointer_before_a_reference_is_an_error(self) -> None:
+        for source in (
+            r"\Sense{pretend (\emph{used with} \ding{43}~\Ref{tsnì}).}",
+            r"\Sense{one (\emph{base}: \ding{43} \B{'aw-}).}",
+            r"\Use[often with \ding{43} ‹\Ref{<äng>}{äng}›]{lonely.}",
+        ):
+            with self.subTest(source=source):
+                messages = self.errors(source)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("\\See", messages[0])
+
+    def test_list_trailing_after_see_is_an_error(self) -> None:
+        for source in (
+            r"\Use[to form conj.s]{\See{\Ref{alu}}, \Ref{krra}, \Ref{fwa}}",
+            r"\Sense{belong (\See{\Ref{hu}}, with; \Ref{mì}, in).}",
+            r"\Use[used with \See{\Ref{ne}} or \Ref{wä}]{aim.}",
+        ):
+            with self.subTest(source=source):
+                messages = self.errors(source)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("whole list", messages[0])
+
+    def test_whole_list_in_see_and_two_pointers_pass(self) -> None:
+        self.assertEqual(self.errors(r"\Use[x]{\See{\Ref{alu}, \Ref{krra}, \Ref{fwa}}}"), [])
+        self.assertEqual(self.errors(r"\Sense{belong (\See{\Ref{hu}, with; \Ref{mì}, in}).}"), [])
+        self.assertEqual(self.errors(r"\Use[use \See{\Ref{ro}} or \See{\Ref{ka}}]{x}"), [])
+
+    def test_see_and_a_pointer_not_before_a_reference_pass(self) -> None:
+        self.assertEqual(self.errors(r"\Sense{pretend (\emph{used with} \See{\Ref{tsnì}}).}"), [])
+        self.assertEqual(self.errors(r"\Example{Yak si nìskien.}{Turn to the right.~\ding{43}}{b-x}"), [])
 
 
 class EqualDisplayTests(unittest.TestCase):
