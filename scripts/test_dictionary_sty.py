@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""Regression documents for dictionary.sty, in sty_regression/: each built with
+pdflatex and its output asserted from the log or the PDF.
+
+pdflatex is taken from PDFLATEX, the repository's .latex/TinyTeX, or PATH; the
+PDF is read with pypdf. Without either the tests are skipped.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+try:
+    import pypdf
+except ImportError:  # pragma: no cover - CI's unit tests run without it
+    pypdf = None
+
+SCRIPTS = Path(__file__).resolve().parent
+REPO = SCRIPTS.parent
+DOCUMENTS = SCRIPTS / "sty_regression"
+
+
+def find_pdflatex() -> str | None:
+    candidates = [
+        os.environ.get("PDFLATEX"),
+        str(REPO / ".latex" / "TinyTeX" / "bin" / "windows" / "pdflatex.exe"),
+        shutil.which("pdflatex"),
+    ]
+    return next((c for c in candidates if c and Path(c).is_file()), None)
+
+
+PDFLATEX = find_pdflatex()
+
+
+class Built:
+    """A regression document built into a temporary directory."""
+
+    def __init__(self, directory: Path, job: str, returncode: int) -> None:
+        self.base = directory / job
+        self.returncode = returncode
+        self.log = self.base.with_suffix(".log").read_bytes().decode("utf-8", "replace")
+        # messages wrap at 79 characters
+        self.log_joined = self.log.replace("\n", "")
+
+    def text(self) -> str:
+        reader = pypdf.PdfReader(self.base.with_suffix(".pdf"))
+        return "\n".join(page.extract_text() for page in reader.pages)
+
+
+def build(directory: Path, document: str, passes: int = 1, job: str | None = None, before: str = "") -> Built:
+    """pdflatex on sty_regression/<document>.tex, the repository's dictionary.sty
+    found first; `before` is TeX set ahead of the document."""
+    job = job or document
+    environment = dict(os.environ)
+    environment["TEXINPUTS"] = os.pathsep.join([str(DOCUMENTS), str(REPO), ""])
+    command = [
+        PDFLATEX,
+        "-interaction=nonstopmode",
+        "-no-shell-escape",
+        f"-output-directory={directory}",
+        f"-jobname={job}",
+        f"{before}\\input{{{document}}}",
+    ]
+    returncode = 0
+    for _ in range(passes):
+        returncode = subprocess.run(
+            command, cwd=DOCUMENTS, env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        ).returncode
+    return Built(directory, job, returncode)
+
+
+@unittest.skipUnless(PDFLATEX and pypdf, "pdflatex or pypdf not found")
+class DictionaryStyTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.directory = Path(tempfile.mkdtemp(prefix="sty-regression-"))
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+
+    def test_link_targets_lie_above_their_own_lines(self) -> None:
+        import check_build
+
+        built = build(self.directory, "link_targets")
+        self.assertEqual(built.returncode, 0)
+        result = check_build.Build(built.base)
+        self.assertEqual(len(check_build.TARGET_DISPLAY.findall(result.aux)), 300)
+        self.assertEqual(check_build.check_link_targets(result), [])
+
+    def test_letter_heading_never_ends_a_page(self) -> None:
+        import check_build
+
+        built = build(self.directory, "chapter_heading")
+        self.assertEqual(built.returncode, 0)
+        self.assertEqual(check_build.check_headings(check_build.Build(built.base)), [])
+
+    def test_registers_do_not_grow_with_the_words(self) -> None:
+        import check_build
+
+        counts = []
+        for words in (5, 200):
+            built = build(self.directory, "registers", job=f"registers{words}", before=f"\\def\\Words{{{words}}}")
+            self.assertEqual(built.returncode, 0)
+            counts.append(len(check_build.REGISTER.findall(built.log_joined)))
+        self.assertEqual(counts[0], counts[1])
+        self.assertLessEqual(counts[1], check_build.REGISTER_CEILING)
+
+    def test_navi_walker(self) -> None:
+        built = build(self.directory, "navi_walker")
+        self.assertEqual(built.returncode, 0)
+        lines = dict(re.findall(r"^W (\w+): \[.*?\] -> \[(.*)\]$", built.log, re.MULTILINE))
+        # the optional argument and the braced ones after \Ref left as they stand
+        self.assertIn(r"\Ref [form]{tsenge}{tsengeru}", lines["optional"])
+        # a hyphen before ä ì é ù breaks like one before i, not boxed
+        self.assertNotIn(r"\mbox", lines["vowel"])
+        self.assertEqual(lines["vowel"].count("-"), 6)
+        # a hyphen at a word's edge stays boxed
+        self.assertEqual(lines["edge"].count(r"\mbox {-}"), 3)
+
+    def test_entries(self) -> None:
+        built = build(self.directory, "entries", passes=2)
+        self.assertEqual(built.returncode, 0)
+        text = built.text()
+        # pypdf drops some spaces between fonts and keeps line ends: compared without either
+        solid = re.sub(r"\s+", "", text)
+        with self.subTest("a lone unlabelled use"):
+            self.assertNotIn("()", text)
+        with self.subTest("a derivative gloss ending in a period"):
+            self.assertIn("thing,etc.2.", solid)
+            self.assertIn("dos.t.3.", solid)
+            self.assertIn("what?4.", solid)
+            self.assertIn("plaingloss.", solid)
+        with self.subTest("redirects without a blank line"):
+            for start in ("ddd", "eee", "kkk"):
+                self.assertTrue(any(line.startswith(start) for line in text.splitlines()), start)
+        with self.subTest("an unknown anchor"):
+            self.assertIn("Package dictionary Warning: Reference to unknown anchor `nosuchword'", built.log_joined)
+            self.assertIn("There were undefined references", built.log_joined)
+            self.assertIn("tìnä", text)
+            self.assertNotIn("Ã", text)
+        with self.subTest("a figure in small capitals"):
+            self.assertNotIn("Font Warning", built.log_joined)
+        with self.subTest("scalable fonts and links without a border"):
+            import check_build
+
+            self.assertEqual(check_build.check_fonts(check_build.Build(built.base)), [])
+            reader = pypdf.PdfReader(built.base.with_suffix(".pdf"))
+            links = [a.get_object() for page in reader.pages for a in page.get("/Annots", [])]
+            self.assertTrue(links)
+            for link in links:
+                self.assertEqual([float(n) for n in link["/Border"]], [0, 0, 0])
+
+    def test_spacing(self) -> None:
+        built = build(self.directory, "spacing")
+        self.assertEqual(built.returncode, 0)
+        widths = dict(re.findall(r"^W ([\w ]+): ([\d.]+pt)$", built.log, re.MULTILINE))
+        # a form whose body opens on a new line
+        self.assertEqual(widths["form newline"], widths["form tight"])
+        # infix positions with a space after the comma
+        self.assertEqual(widths["infix spaced"], widths["infix tight"])
+        # a sense's space after the head, whatever the source has; none before a comma
+        self.assertEqual(widths["sense tight"], widths["sense spaced"])
+        self.assertEqual(widths["sense tied"], widths["sense spaced"])
+        self.assertEqual(widths["comma tight"], widths["comma text"])
+        self.assertEqual(widths["comma spaced"], widths["comma text"])
+
+    def test_ipa_breaks_after_a_syllable_dot(self) -> None:
+        built = build(self.directory, "ipa")
+        self.assertEqual(built.returncode, 0)
+        pages = built.log.split("Completed box being shipped out [")[1:5]
+        # a break after each inner dot: none after a leading one or before the ]
+        self.assertEqual([page.count(r"\penalty 9999") for page in pages], [1, 1, 2, 2])
+        self.assertNotIn("Overfull \\hbox", built.log)
+
+    def test_homograph_numbers_and_infix_brackets_bold(self) -> None:
+        built = build(self.directory, "weight", passes=2)
+        self.assertEqual(built.returncode, 0)
+        shipped = built.log.split("Completed box being shipped out [")[1]
+        # old-style figures (TS1) at superscript size; ‹ › are ^^N and ^^O in T1
+        numbers = re.findall(r"\\TS1/\w+/(\w+)/\w+/([\d.]+) \d", shipped)
+        brackets = re.findall(r"\\T1/\w+/(\w+)/\w+/[\d.]+ \^\^[NO]", shipped)
+        superscripts = [series for series, size in numbers if float(size) < 10]
+        # ddd¹ and ddd² as heads, ddd³ the redirect, \Ref{ddd2} and the redirect's \Ref{ddd}
+        self.assertEqual(len(superscripts), 5)
+        self.assertEqual(set(superscripts), {"bx"})
+        # ‹eyk› as head and as \Ref{<eyk>}
+        self.assertEqual(len(brackets), 4)
+        self.assertEqual(set(brackets), {"bx"})
+
+    def test_structure_errors(self) -> None:
+        built = build(self.directory, "structure_errors")
+        # each entry's lines: from its \Headword to the blank line after it
+        entries = {}
+        lines = (DOCUMENTS / "structure_errors.tex").read_text(encoding="utf-8").splitlines()
+        for number, line in enumerate(lines, 1):
+            match = re.match(r"\\Headword\{\\B\{(\w+)\}\}", line)
+            if match:
+                end = next(n for n in range(number, len(lines) + 1) if not lines[n - 1].strip())
+                entries[match.group(1)] = range(number, end)
+        # every error, with the line TeX reports it at
+        reported = re.findall(r"^! (.*?)\.?\n(?:.*\n)*?l\.(\d+) ", built.log, re.MULTILINE)
+        expected = {
+            r"Package dictionary Error: \InfixPositions takes two positions, not `23'": "aaa",
+            r"Package dictionary Error: \Use outside a \Sense": "bbb",
+            r"Package dictionary Error: \SubUse outside a \Use": "ccc",
+            r"Package dictionary Error: \Sense after a \Form": "ddd",
+            r"Package dictionary Error: \Example without a source key": "eee",
+            r"Package dictionary Error: \Sense inside a \Use": "fff",
+            "Undefined control sequence": "ggg",
+        }
+        self.assertEqual(sorted(message for message, _ in reported), sorted(expected))
+        for message, line in reported:
+            with self.subTest(message):
+                # at the entry, not at the end of the letter
+                self.assertIn(int(line), entries[expected[message]])
+
+    def test_title_page(self) -> None:
+        built = build(self.directory, "title_page")
+        self.assertEqual(built.returncode, 0)
+        self.assertNotIn("destination with the same identifier", built.log_joined)
+        reader = pypdf.PdfReader(built.base.with_suffix(".pdf"))
+        self.assertEqual(reader.metadata.title, "An Annotated Na'vi Dictionary")
+        self.assertEqual(reader.metadata.author, "Stefan G. Müller")
+        self.assertEqual(reader.trailer["/Root"]["/Lang"], "en")
+
+
+if __name__ == "__main__":
+    unittest.main()

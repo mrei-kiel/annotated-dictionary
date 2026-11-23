@@ -1,0 +1,31 @@
+% Entries built wrong stop the build with an error naming the macro, reported
+% at the entry's own lines. Built in nonstopmode without -halt-on-error, so
+% every error reaches the log. Each entry is followed by a blank line.
+\documentclass[a4paper,11pt]{report}
+\usepackage{dictionary}
+\DefineSite{b}{b}{blog}
+\DefineSource{k}{b}{https://example.org/}
+\begin{document}
+\begin{Chapter}{T}{T}
+
+\Headword{\B{aaa}}{\Pronunciation{a} \Grammar{vin.} \InfixPositions{23} \Sense{one position.}}
+
+\Headword{\B{bbb}}{\Pronunciation{b} \Grammar{n.} \Use[idiom]{a use outside a sense.}}
+
+\Headword{\B{ccc}}{\Pronunciation{c} \Grammar{n.} \Sense{gloss. \SubUse[idiom]{a sub-use outside a use.}}}
+
+\Headword{\B{ddd}}{
+  \Pronunciation{d} \Grammar{n.}
+  \Sense{gloss.}
+  \Form{ddd\cp{tu}}{}{\Pronunciation{d.tu} \Grammar{n.} \Sense{form.}}
+  \Sense{a sense after the form.}
+}
+
+\Headword{\B{eee}}{\Pronunciation{e} \Grammar{n.} \Sense{gloss. \Example{Eee.}{no key.} \Example{Eee.}{with key.}{k}}}
+
+\Headword{\B{fff}}{\Pronunciation{f} \Grammar{n.} \Sense{gloss. \Use{use one. \Sense{a sense in a use.}}}}
+
+\Headword{\B{ggg}}{\Pronunciation{g} \Grammar{n.} \Sense{gloss. \undefinedmacro}}
+
+\end{Chapter}
+\end{document}

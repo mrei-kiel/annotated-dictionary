@@ -5,6 +5,8 @@
 % Margins of 1in, the page number in them below the text, no head.
 \RequirePackage[a4paper, margin=1in, includefoot, headheight=0pt, headsep=0pt]{geometry}
 \RequirePackage[T1]{fontenc}
+% Latin Modern: scalable fonts on every machine.
+\RequirePackage{lmodern}
 \RequirePackage[english]{babel}
 \RequirePackage{hyphenat}
 
@@ -17,6 +19,8 @@
 \RequirePackage{pifont}
 \RequirePackage{amssymb}
 \RequirePackage{tipa}
+% The IPA keeps tipa's fonts, which Latin Modern does not have.
+\DeclareFontFamilySubstitution{T3}{lmr}{cmr}
 \RequirePackage[usenames,dvipsnames]{color}
 \RequirePackage{multicol}
 
@@ -25,16 +29,21 @@
 \hyphenpenalty=1000
 \setlength{\parindent}{0cm}
 
-% Dictionary chapter structure
-\newcommand{\Chapter}[4]{%
-  \pdfbookmark[0]{#1}{#2}%
-  \begin{center}%
-    \section*{#3}%
-  \end{center}%
-  \begin{multicols}{2}%
-    #4%
-  \end{multicols}%
-}
+% Dictionary chapter structure: \begin{Chapter}{bookmark}{heading} .. \end{Chapter}
+% around a letter's entries, an environment, so TeX reports an error at its
+% entry, not at the letter's end. The heading is multicols' preface, set
+% after its room check, so it never stands alone at a page's foot: a letter
+% starts a page unless the heading and a few lines of entries fit.
+\NewDocumentEnvironment{Chapter}{m m}
+  {%
+    \begin{multicols}{2}[{%
+      \pdfbookmark[0]{#1}{#1}%
+      \begin{center}%
+        \section*{#2}%
+      \end{center}%
+    }][8\baselineskip]%
+  }
+  {\end{multicols}}
 
 % Na'vi hyphenation. Na'vi text is hyphenated by the build: \Dictionary@navi
 % reads its argument token by token, finds each word's spelling (through
@@ -279,17 +288,29 @@
           { \__dictionary_navi_loop: }
       }
   }
-% The braced arguments after an opaque command, emitted as they stand.
+% The arguments after an opaque command, emitted as they stand: an optional
+% one straight after it (\Ref[form]), then the braced ones.
 \cs_new_protected:Npn \__dictionary_navi_opaque:
   {
+    \peek_charcode:NTF [
+      { \__dictionary_navi_optional:w }
+      { \__dictionary_navi_braced: }
+  }
+\cs_new_protected:Npn \__dictionary_navi_optional:w [ #1 ]
+  {
+    \__dictionary_navi_emit:n { [ #1 ] }
+    \__dictionary_navi_braced:
+  }
+\cs_new_protected:Npn \__dictionary_navi_braced:
+  {
     \peek_catcode:NTF \c_group_begin_token
-      { \__dictionary_navi_opaque:n }
+      { \__dictionary_navi_braced:n }
       { \__dictionary_navi_loop: }
   }
-\cs_new_protected:Npn \__dictionary_navi_opaque:n #1
+\cs_new_protected:Npn \__dictionary_navi_braced:n #1
   {
     \__dictionary_navi_emit:n { {#1} }
-    \__dictionary_navi_opaque:
+    \__dictionary_navi_braced:
   }
 % Anything that is not a letter ends the word.
 \cs_new_protected:Npn \__dictionary_navi_other:n #1
@@ -369,27 +390,57 @@
       {
         \int_compare:nNnTF { \g__dictionary_navi_letter_int } = { 0 }
           { \__dictionary_navi_other:n { \mbox { - } } }
-          { \peek_after:Nw \__dictionary_navi_hyphen_next: }
+          { \__dictionary_navi_hyphen_next: }
       }
       { \__dictionary_navi_other:n { - } }
   }
 % After a hyphen with a letter before it: whether a letter follows (or a
-% group or command that continues a word).
+% group or command that continues a word). The next token is taken and put
+% back, so a UTF-8 letter is read by its bytes, not by its meaning.
 \cs_new_protected:Npn \__dictionary_navi_hyphen_next:
   {
-    \bool_lazy_any:nTF
+    \peek_N_type:TF
+      { \__dictionary_navi_hyphen_next:N }
       {
-        { \token_if_letter_p:N \l_peek_token }
-        { \token_if_active_p:N \l_peek_token }
-        { \token_if_group_begin_p:N \l_peek_token }
-        { \token_if_eq_charcode_p:NN \l_peek_token ' }
-        { \token_if_eq_meaning_p:NN \l_peek_token \cp }
-        { \token_if_eq_meaning_p:NN \l_peek_token \B }
-        { \token_if_eq_meaning_p:NN \l_peek_token \emph }
-        { \token_if_eq_meaning_p:NN \l_peek_token \textbf }
+        \token_if_group_begin:NTF \l_peek_token
+          { \__dictionary_navi_other:n { - } }
+          { \__dictionary_navi_other:n { \mbox { - } } }
       }
-      { \__dictionary_navi_other:n { - } }
-      { \__dictionary_navi_other:n { \mbox { - } } }
+  }
+\cs_new_protected:Npn \__dictionary_navi_hyphen_next:N #1
+  {
+    \token_if_cs:NTF #1
+      {
+        \tl_if_in:NnTF \c__dictionary_navi_transparent_tl {#1}
+          { \__dictionary_navi_other:n { - } #1 }
+          { \__dictionary_navi_other:n { \mbox { - } } #1 }
+      }
+      {
+        \token_if_active:NTF #1
+          {
+            \int_compare:nNnTF { `#1 } = { "C3 }
+              { \__dictionary_navi_hyphen_utf:NN #1 }
+              { \__dictionary_navi_other:n { \mbox { - } } #1 }
+          }
+          {
+            \bool_lazy_or:nnTF
+              { \token_if_letter_p:N #1 }
+              { \token_if_eq_charcode_p:NN #1 ' }
+              { \__dictionary_navi_other:n { - } #1 }
+              { \__dictionary_navi_other:n { \mbox { - } } #1 }
+          }
+      }
+  }
+% A two-byte character after the hyphen: one of ä ì é ù (Ä Ì É Ù) or not.
+\cs_new_protected:Npn \__dictionary_navi_hyphen_utf:NN #1#2
+  {
+    \int_case:nnTF { ( `#1 - "C0 ) * 64 + `#2 - "80 }
+      {
+        { "E4 } { } { "C4 } { } { "EC } { } { "CC } { }
+        { "E9 } { } { "C9 } { } { "F9 } { } { "D9 } { }
+      }
+      { \__dictionary_navi_other:n { - } #1 #2 }
+      { \__dictionary_navi_other:n { \mbox { - } } #1 #2 }
   }
 % Any other ASCII character: a letter or not.
 \cs_new_protected:Npn \__dictionary_navi_ascii:N #1
@@ -624,7 +675,9 @@
 % Dictionary entry commands
 \newcommand{\B}[1]{\textbf{\Dictionary@navi{#1}}}
 \newcommand{\I}[1]{\textipa{#1}}
-\newcommand{\on}[1]{\oldstylenums{#1}}
+% Old-style figures; in small capitals upright, the shape their font has.
+\newcommand{\on}[1]{{\ifx\f@shape\Dictionary@scshape\fontshape{n}\selectfont\fi\oldstylenums{#1}}}
+\def\Dictionary@scshape{sc}
 \newcommand{\LINK}[2]{{\color{blue}\href{#1}{\textsc{#2}}}}
 \newcommand{\cp}[1]{{\color{Plum}{#1}}}
 % A link target and a link to it, named by an anchor: the spelling of a
@@ -641,11 +694,19 @@
   }
 \ExplSyntaxOff
 \newcommand{\HL}[2]{\hyperlink{\Dictionary@linkname{#1}}{#2}}
+% The link target of anchor #1, in the line that follows: the paragraph
+% started first, so a column or page break cannot part them, and the target
+% raised a line, so a viewer opening it shows the whole line.
+\newcommand{\Dictionary@linktarget}[1]{%
+  \leavevmode
+  \Hy@raisedlink{\hyper@anchorstart{\Dictionary@linkname{#1}}\hyper@anchorend}%
+}
 % \Headword[anchor]{display}{body}: the anchor is derived from the display
 % (see \Dictionary@anchor) and written only where another head has taken
 % it; the display's homograph number is generated (see \Dictionary@word).
-% Before the body its senses are counted, each sense counting its uses.
-\NewDocumentCommand{\Headword}{o m +m}{%
+% Before the body its senses are counted, each sense counting its uses. The
+% body holds no blank line, so a missing brace stops at the next entry.
+\NewDocumentCommand{\Headword}{o m m}{%
   \Dictionary@anchor{#1}{#2}%
   \Dictionary@withanchor\Dictionary@headword{#2}{#3}%
 }
@@ -654,13 +715,15 @@
   {
     \global\Dictionary@afterlabelfalse
     \global\Dictionary@inheadtrue
+    \bool_gset_false:N \g__dictionary_after_form_bool
     \setcounter{DictionarySense}{0}
     \global\Dictionary@afterpartfalse
     \__dictionary_count:NnN \Sense {#3} \g__dictionary_senses_int
     \Dictionary@word {#1} {#2}
     \group_begin:
       \hangindent = 0.3cm \scan_stop:
-      \hypertarget { \Dictionary@linkname {#1} } { #2 \Dictionary@homographnumber }
+      \Dictionary@linktarget {#1}
+      #2 \Dictionary@homographnumber
       \unskip \space \ignorespaces #3
       \unskip \par
     \group_end:
@@ -688,16 +751,14 @@
 % [form] marks a display that is a form of the target's headword, not the
 % headword itself; it does not change the output. An empty display prints the
 % target's, with its homograph number, as \Ref{anchor} does. The gloss ends
-% in a period unless it already ends in ? or !.
+% in a period unless it already ends in . ? or ! (etc., s.t.), the test an
+% example's Na'vi takes.
 \newcommand{\Derivative}[4][]{%
   \unskip\stepcounter{DictionaryDerivative}%
   \space\on{\arabic{DictionaryDerivative}}.~%
   \Dictionary@reference{#2}{#3}, \Dictionary@text{#4}%
-  \in@{?\@nil}{#4\@nil}%
-  \ifin@\else
-    \in@{!\@nil}{#4\@nil}%
-    \ifin@\else.\fi
-  \fi
+  \Dictionary@sentenceend{#4}%
+  \ifDictionary@sentenceend\else.\fi
 }
 
 % Homograph numbers, generated. Headwords and redirects whose displays read
@@ -819,18 +880,21 @@
 % A headword or redirect, anchor #1 (a redirect's name for the .aux, =1,
 % =2, ...), display #2: its number counted and written to the .aux with its
 % display, and \l__dictionary_homograph_tl set to the superscript it prints,
-% empty for a word read like no other.
+% empty for a word read like no other. The counts are kept in macros, the
+% words' count (_count_), number (_number_) and group size (_total_): TeX
+% has too few registers to give each word its own.
 \cs_new_protected:Npn \Dictionary@word #1#2
   {
     \__dictionary_homograph_key:n {#2}
-    \int_if_exist:cF { g__dictionary_count_ \l__dictionary_key_str _int }
+    \tl_if_exist:cF { g__dictionary_count_ \l__dictionary_key_str _tl }
       {
-        \int_new:c { g__dictionary_count_ \l__dictionary_key_str _int }
+        \tl_new:c { g__dictionary_count_ \l__dictionary_key_str _tl }
         \seq_gput_right:NV \g__dictionary_groups_seq \l__dictionary_key_str
       }
-    \int_gincr:c { g__dictionary_count_ \l__dictionary_key_str _int }
-    \int_set_eq:Nc \l__dictionary_homograph_int
-      { g__dictionary_count_ \l__dictionary_key_str _int }
+    \tl_gset:cx { g__dictionary_count_ \l__dictionary_key_str _tl }
+      { \int_eval:n { \__dictionary_group_count:V \l__dictionary_key_str + 1 } }
+    \int_set:Nn \l__dictionary_homograph_int
+      { \__dictionary_group_count:V \l__dictionary_key_str }
     \legacy_if:nT { @filesw }
       {
         \iow_now:Nx \@auxout
@@ -850,46 +914,57 @@
           { \l__dictionary_key_str }
       }
       { \bool_gset_true:N \g__dictionary_aux_changed_bool }
-    \int_compare:nNnF
-      {
-        \int_if_exist:cTF { g__dictionary_number_ \tl_to_str:n {#1} _int }
-          { \int_use:c { g__dictionary_number_ \tl_to_str:n {#1} _int } } { 0 }
-      }
-      = { \l__dictionary_homograph_int }
+    \int_compare:nNnF { \__dictionary_number:n {#1} } = { \l__dictionary_homograph_int }
       { \bool_gset_true:N \g__dictionary_aux_changed_bool }
     \Dictionary@target {#1} {#2}
     \tl_clear:N \l__dictionary_homograph_tl
     \int_compare:nNnT { \__dictionary_total:V \l__dictionary_key_str } > { 1 }
       {
         \tl_set:Nx \l__dictionary_homograph_tl
-          {
-            \exp_not:N \textsuperscript
-              { \exp_not:N \on { \int_use:N \l__dictionary_homograph_int } }
-          }
+          { \exp_not:N \Dictionary@superscript { \int_use:N \l__dictionary_homograph_int } }
       }
   }
 % The superscript the headword or redirect just counted prints.
 \cs_new:Npn \Dictionary@homographnumber { \tl_use:N \l__dictionary_homograph_tl }
+% A homograph number #1 as it prints wherever it stands, on a headword, a
+% redirect or a reference: a superscript in old-style figures, bold as the
+% word it belongs to.
+\cs_new_protected:Npn \Dictionary@superscript #1 { \textbf { \textsuperscript { \on {#1} } } }
+% How many words of the group #1 this pass has counted so far.
+\cs_new:Npn \__dictionary_group_count:n #1
+  {
+    \tl_if_exist:cTF { g__dictionary_count_ #1 _tl }
+      { \tl_use:c { g__dictionary_count_ #1 _tl } } { 0 }
+  }
+\cs_generate_variant:Nn \__dictionary_group_count:n { V }
 % How many words the group #1 held on the last pass.
 \cs_new:Npn \__dictionary_total:n #1
   {
-    \int_if_exist:cTF { g__dictionary_total_ #1 _int }
-      { \int_use:c { g__dictionary_total_ #1 _int } } { 0 }
+    \tl_if_exist:cTF { g__dictionary_total_ #1 _tl }
+      { \tl_use:c { g__dictionary_total_ #1 _tl } } { 0 }
   }
 \cs_generate_variant:Nn \__dictionary_total:n { V }
+% The number the last pass gave anchor #1, 0 if none.
+\cs_new:Npn \__dictionary_number:n #1
+  {
+    \tl_if_exist:cTF { g__dictionary_number_ \tl_to_str:n {#1} _tl }
+      { \tl_use:c { g__dictionary_number_ \tl_to_str:n {#1} _tl } } { 0 }
+  }
 % Read from the .aux: anchor #1 is number #3 of the group #2.
 \cs_new_protected:Npn \Dictionary@homograph #1#2#3
   {
     \tl_if_exist:cF { g__dictionary_key_ \tl_to_str:n {#1} _tl }
-      { \tl_new:c { g__dictionary_key_ \tl_to_str:n {#1} _tl } }
+      {
+        \tl_new:c { g__dictionary_key_ \tl_to_str:n {#1} _tl }
+        \tl_new:c { g__dictionary_number_ \tl_to_str:n {#1} _tl }
+      }
     \tl_gset:cx { g__dictionary_key_ \tl_to_str:n {#1} _tl } { \tl_to_str:n {#2} }
-    \int_if_exist:cF { g__dictionary_number_ \tl_to_str:n {#1} _int }
-      { \int_new:c { g__dictionary_number_ \tl_to_str:n {#1} _int } }
-    \int_gset:cn { g__dictionary_number_ \tl_to_str:n {#1} _int } {#3}
-    \int_if_exist:cF { g__dictionary_total_ \tl_to_str:n {#2} _int }
-      { \int_new:c { g__dictionary_total_ \tl_to_str:n {#2} _int } }
-    \int_compare:nNnT {#3} > { \int_use:c { g__dictionary_total_ \tl_to_str:n {#2} _int } }
-      { \int_gset:cn { g__dictionary_total_ \tl_to_str:n {#2} _int } {#3} }
+    \tl_gset:cx { g__dictionary_number_ \tl_to_str:n {#1} _tl } { \int_eval:n {#3} }
+    \int_compare:nNnT {#3} > { \exp_args:Ne \__dictionary_total:n { \tl_to_str:n {#2} } }
+      {
+        \tl_gclear_new:c { g__dictionary_total_ \tl_to_str:n {#2} _tl }
+        \tl_gset:cx { g__dictionary_total_ \tl_to_str:n {#2} _tl } { \int_eval:n {#3} }
+      }
   }
 % A link target's display, anchor #1, display #2, for \Ref{anchor} to print;
 % written to the .aux, and compared with what the last pass wrote.
@@ -909,12 +984,15 @@
       }
       { \bool_gset_true:N \g__dictionary_aux_changed_bool }
   }
-% Read from the .aux: anchor #1 has the display #2.
+% Read from the .aux: anchor #1 has the display #2. Once one is read, a
+% reference to an anchor the .aux does not hold is to an unknown anchor.
+\bool_new:N \g__dictionary_aux_read_bool
 \cs_new_protected:Npn \Dictionary@targetdisplay #1#2
   {
     \tl_if_exist:cF { g__dictionary_display_ \tl_to_str:n {#1} _tl }
       { \tl_new:c { g__dictionary_display_ \tl_to_str:n {#1} _tl } }
     \tl_gset:cn { g__dictionary_display_ \tl_to_str:n {#1} _tl } {#2}
+    \bool_gset_true:N \g__dictionary_aux_read_bool
   }
 % The superscript a reference to anchor #1 prints: its target's number.
 \cs_new_protected:Npn \__dictionary_target_number:n #1
@@ -924,19 +1002,26 @@
         \int_compare:nNnT
           { \exp_args:Nv \__dictionary_total:n { g__dictionary_key_ \tl_to_str:n {#1} _tl } }
           > { 1 }
-          {
-            \textsuperscript
-              { \on { \int_use:c { g__dictionary_number_ \tl_to_str:n {#1} _int } } }
-          }
+          { \Dictionary@superscript { \__dictionary_number:n {#1} } }
       }
   }
 % A reference: anchor #1 and display #2. An empty display prints the
 % target's, without its colour and bold, hyphenated (the anchor itself until
 % the .aux has it), with its homograph number. A written one that reads like the
 % target (in other markup) takes the number too; one that reads otherwise,
-% a form or an inflected mention, is printed as it stands.
+% a form or an inflected mention, is printed as it stands. An anchor the
+% .aux does not hold is reported, and LaTeX reports undefined references.
 \cs_new_protected:Npn \Dictionary@reference #1#2
   {
+    \tl_if_exist:cF { g__dictionary_display_ \tl_to_str:n {#1} _tl }
+      {
+        \G@refundefinedtrue
+        \bool_if:NT \g__dictionary_aux_read_bool
+          {
+            \PackageWarning { dictionary }
+              { Reference~to~unknown~anchor~`\tl_to_str:n {#1}' }
+          }
+      }
     \HL {#1}
       {
         \textbf
@@ -952,7 +1037,7 @@
                         { g__dictionary_display_ \tl_to_str:n {#1} _tl }
                     \group_end:
                   }
-                  { \tl_to_str:n {#1} }
+                  { \Dictionary@navi {#1} }
                 \__dictionary_target_number:n {#1}
               }
               {
@@ -982,8 +1067,7 @@
 % (A step of the map, named: hook code takes no parameter tokens.)
 \cs_new_protected:Npn \__dictionary_check_group:n #1
   {
-    \int_compare:nNnF
-      { \int_use:c { g__dictionary_count_ #1 _int } } = { \__dictionary_total:n {#1} }
+    \int_compare:nNnF { \__dictionary_group_count:n {#1} } = { \__dictionary_total:n {#1} }
       { \bool_gset_true:N \g__dictionary_aux_changed_bool }
   }
 \AddToHook { enddocument / afterlastpage }
@@ -1093,6 +1177,25 @@
 % \t{tS}; it needs a stress only where the \Pronunciation before it has one,
 % and may have as many " as it has. TeX drops the space after a control word, so a command other than
 % \uU before a space takes {}: jak\textcorner{} si.
+% IPA #1 in brackets, a line allowed to break after a syllable dot inside it
+% (not after a leading or before a closing one), at a high cost: a long
+% pronunciation breaks there only where its line would run over or gape.
+\ExplSyntaxOn
+\tl_new:N \l__dictionary_ipa_tl
+\cs_new_protected:Npn \Dictionary@ipa #1
+  {
+    \tl_if_head_eq_charcode:nNTF {#1} .
+      { \tl_set:Ne \l__dictionary_ipa_tl { \tl_tail:n {#1} } }
+      { \tl_set:Nn \l__dictionary_ipa_tl {#1} }
+    \tl_replace_all:Nnn \l__dictionary_ipa_tl { . } { \__dictionary_ipa_dot: }
+    \tl_if_head_eq_charcode:nNT {#1} .
+      { \tl_put_left:Nn \l__dictionary_ipa_tl { . } }
+    \exp_args:NV \__dictionary_ipa:n \l__dictionary_ipa_tl
+  }
+\cs_new_protected:Npn \__dictionary_ipa:n #1 { \I { [#1] } }
+\cs_new_protected:Npn \__dictionary_ipa_dot:
+  { . \peek_charcode:NF ] { \penalty 9999 \scan_stop: } }
+\ExplSyntaxOff
 \newif\ifDictionary@inpronunciation
 \newcommand{\Pronunciation}[2][]{%
   \global\Dictionary@afterlabelfalse
@@ -1101,7 +1204,7 @@
   \else
     \if\relax\detokenize{#1}\relax\else\emph{#1}\space\fi
   \fi
-  \I{[#2]}%
+  \Dictionary@ipa{#2}%
   \futurelet\Dictionary@next\Dictionary@pronunciationnext
 }
 \newcommand{\Dictionary@pronunciationnext}{%
@@ -1117,7 +1220,7 @@
 % A word's form in Reef (rn), the only dialect form so far: tag, word and its IPA, set as
 % (RN: word [IPA]). A word used only in Reef has the label \Category{rn}.
 \newcommand{\DialectForm}[3]{%
-  (\textsc{#1}: \textbf{\Dictionary@navitext{#2}} \I{[#3]})%
+  (\textsc{#1}: \textbf{\Dictionary@navitext{#2}} \Dictionary@ipa{#3})%
 }
 
 % Variants and redirects. \Variant[labels]{word}{body} declares another form
@@ -1201,20 +1304,24 @@
 % A redirect is no link target: the reader follows its targets. It still
 % counts in its homograph group (fil², beside the headword fil¹), under a
 % name of its own for the .aux, =1, =2, ... in the order the redirects stand.
+% A redirect is a paragraph of its own, as a headword is.
 \newcounter{DictionaryRedirect}
 \NewDocumentCommand{\Redirect}{O{} m m}{%
-  \hangindent=0.3cm
-  \stepcounter{DictionaryRedirect}%
-  \expandafter\Dictionary@word\expandafter{\expandafter=\the\value{DictionaryRedirect}}{#2}%
-  \textbf{\Dictionary@navitext{#2}\Dictionary@homographnumber}%
-  \if\relax\detokenize{#1}\relax\else\space\Dictionary@labels{#1}\fi
-  ~:~%
+  \par
   \begingroup
-    \let\Ref\Dictionary@listitem
-    \Dictionary@firstitemtrue
-    \ignorespaces#3\unskip
+    \hangindent=0.3cm
+    \stepcounter{DictionaryRedirect}%
+    \expandafter\Dictionary@word\expandafter{\expandafter=\the\value{DictionaryRedirect}}{#2}%
+    \textbf{\Dictionary@navitext{#2}\Dictionary@homographnumber}%
+    \if\relax\detokenize{#1}\relax\else\space\Dictionary@labels{#1}\fi
+    ~:~%
+    \begingroup
+      \let\Ref\Dictionary@listitem
+      \Dictionary@firstitemtrue
+      \ignorespaces#3\unskip
+    \endgroup
+    .\par
   \endgroup
-  .%
 }
 
 % Word labels in the entry head, from closed lists the validator checks.
@@ -1258,18 +1365,28 @@
   }
   \global\Dictionary@afterlabeltrue
 }
+% The two positions are set in old-style figures with a plain comma between
+% them; anything but two stops the build.
+\clist_new:N \l__dictionary_positions_clist
 \NewDocumentCommand{\InfixPositions}{m}{
+  \clist_set:Nn \l__dictionary_positions_clist {#1}
+  \int_compare:nNnF { \clist_count:N \l__dictionary_positions_clist } = { 2 }
+    {
+      \PackageError { dictionary }
+        { \iow_char:N \\InfixPositions~takes~two~positions,~not~`\tl_to_str:n {#1}' }
+        { Write~the~two~positions~with~a~comma~between~them:~
+          \iow_char:N \\InfixPositions \iow_char:N \{ 1,2 \iow_char:N \}. }
+    }
   \ifDictionary@afterlabel
     \unskip\emph{,\space inf.}
   \else
     \emph{inf.}
   \fi
-  \Dictionary@positions #1 \@nil
+  \exp_args:Ne \on { \clist_item:Nn \l__dictionary_positions_clist { 1 } } ,
+  \exp_args:Ne \on { \clist_item:Nn \l__dictionary_positions_clist { 2 } }
   \global\Dictionary@afterlabelfalse
 }
 \ExplSyntaxOff
-% The two positions in old-style figures with a plain comma between them.
-\def\Dictionary@positions#1,#2\@nil{\on{#1},\on{#2}}
 
 % Parts of an entry. \Sense{body} is a meaning that stands apart from the
 % word's others; every headword and form with a gloss, examples or uses
@@ -1306,23 +1423,60 @@
     \int_gzero:N #3
     \tl_map_inline:nn {#2} { \tl_if_eq:nnT {##1} {#1} { \int_gincr:N #3 } }
   }
-% A part's body; after it, a list of the whole word starts a new line.
-\cs_new_protected:Npn \__dictionary_body:n #1
+% The parts open around the current place, the innermost first (Sense, Use,
+% SubUse, Form), and whether the headword has had a \Form: a part where its
+% numbering would go wrong stops the build.
+\seq_new:N \g__dictionary_parts_seq
+\bool_new:N \g__dictionary_after_form_bool
+\tl_new:N \l__dictionary_part_tl
+% Whether the innermost open part is #1 (empty: none), which is left in
+% \l__dictionary_part_tl.
+\prg_new_protected_conditional:Npnn \__dictionary_if_part:n #1 { T, F, TF }
   {
-    \__dictionary_lone_body:n {#1}
+    \seq_get:NNF \g__dictionary_parts_seq \l__dictionary_part_tl
+      { \tl_clear:N \l__dictionary_part_tl }
+    \tl_if_eq:NnTF \l__dictionary_part_tl {#1}
+      { \prg_return_true: } { \prg_return_false: }
+  }
+\cs_new_protected:Npn \__dictionary_part_error:nn #1#2
+  {
+    \PackageError { dictionary }
+      { \iow_char:N \\ #1 ~ #2 }
+      {
+        A~\iow_char:N \\Use~stands~in~a~\iow_char:N \\Sense,~a~
+        \iow_char:N \\SubUse~in~a~\iow_char:N \\Use,~and~a~headword's~senses~
+        before~its~forms.
+      }
+  }
+% Part #1's body #2; after it, a list of the whole word starts a new line.
+\cs_new_protected:Npn \__dictionary_body:nn #1#2
+  {
+    \__dictionary_lone_body:nn {#1} {#2}
     \global\Dictionary@afterparttrue
   }
 % A lone sense's body: a list after it starts a new line only if a part in
-% it asked for one, as when the sense was unwritten.
-\cs_new_protected:Npn \__dictionary_lone_body:n #1
+% it asked for one, as when the sense was unwritten. A form's body starts
+% with its head.
+\cs_new_protected:Npn \__dictionary_lone_body:nn #1#2
   {
-    \global\Dictionary@inheadfalse
+    \str_if_eq:nnTF {#1} { Form }
+      { \global\Dictionary@inheadtrue }
+      { \global\Dictionary@inheadfalse }
     \int_gincr:N \g__dictionary_depth_int
-    \ignorespaces #1 \unskip
+    \seq_gpush:Nn \g__dictionary_parts_seq {#1}
+    \ignorespaces #2 \unskip
+    \seq_gpop:NN \g__dictionary_parts_seq \l__dictionary_part_tl
     \int_gdecr:N \g__dictionary_depth_int
   }
-% (a. label): the number set in \l__dictionary_number_tl, the label #1.
+% (a. label) and a space: the number set in \l__dictionary_number_tl, the
+% label #1; nothing for a use with neither.
 \cs_new_protected:Npn \__dictionary_label:n #1
+  {
+    \bool_lazy_and:nnF
+      { \tl_if_empty_p:N \l__dictionary_number_tl } { \tl_if_blank_p:n {#1} }
+      { \__dictionary_bracket_label:n {#1} \space }
+  }
+\cs_new_protected:Npn \__dictionary_bracket_label:n #1
   {
     (
     \emph
@@ -1366,6 +1520,22 @@
   }
 \NewDocumentCommand{\Sense}{m}
   {
+    % the space after the head is the sense's own, whatever the source has;
+    % a body opening with a comma runs on without one
+    \unskip
+    \tl_if_head_eq_charcode:nNF {#1} , { \c_space_tl }
+    \__dictionary_if_part:nTF { }
+      {
+        \bool_if:NT \g__dictionary_after_form_bool
+          { \__dictionary_part_error:nn { Sense } { after~a~\iow_char:N \\Form } }
+      }
+      {
+        \__dictionary_if_part:nF { Form }
+          {
+            \__dictionary_part_error:nn { Sense }
+              { inside~a~\iow_char:N \\ \l__dictionary_part_tl }
+          }
+      }
     % a form's affixes stand before its first sense
     \tl_if_empty:NF \g__dictionary_form_affixes_tl
       {
@@ -1380,12 +1550,14 @@
       {
         \int_compare:nNnT { \value{DictionarySense} } > { 1 } { \unskip \\ }
         \textsc{\roman{DictionarySense}}.\space
-        \__dictionary_body:n {#1}
+        \__dictionary_body:nn { Sense } {#1}
       }
-      { \__dictionary_lone_body:n {#1} }
+      { \__dictionary_lone_body:nn { Sense } {#1} }
   }
 \NewDocumentCommand{\Use}{O{} m}
   {
+    \__dictionary_if_part:nF { Sense }
+      { \__dictionary_part_error:nn { Use } { outside~a~\iow_char:N \\Sense } }
     \stepcounter{DictionaryUse}
     \setcounter{DictionarySubUse}{0}
     \__dictionary_count:NnN \SubUse {#2} \g__dictionary_subuses_int
@@ -1393,11 +1565,12 @@
     \int_compare:nNnT { \g__dictionary_uses_int } > { 1 }
       { \tl_set:Nx \l__dictionary_number_tl { \alph{DictionaryUse}. } }
     \__dictionary_label:n {#1}
-    \space
-    \__dictionary_body:n {#2}
+    \__dictionary_body:nn { Use } {#2}
   }
 \NewDocumentCommand{\SubUse}{O{} m}
   {
+    \__dictionary_if_part:nF { Use }
+      { \__dictionary_part_error:nn { SubUse } { outside~a~\iow_char:N \\Use } }
     \stepcounter{DictionarySubUse}
     \tl_clear:N \l__dictionary_number_tl
     \int_compare:nNnT { \g__dictionary_subuses_int } > { 1 }
@@ -1407,8 +1580,7 @@
           { \tl_set:Nx \l__dictionary_number_tl { \arabic{DictionarySubUse}. } }
       }
     \__dictionary_label:n {#1}
-    \space
-    \__dictionary_body:n {#2}
+    \__dictionary_body:nn { SubUse } {#2}
   }
 % A word formed from the headword with productive affixes, of predictable
 % meaning: \Form[anchor]{display}{affix references}{body}, the anchor
@@ -1434,16 +1606,18 @@
 \cs_new_protected:Npn \__dictionary_form:nnnn #1#2#3#4
   {
     \unskip \\
+    \Dictionary@linktarget {#1}
     \Dictionary@formsymbol \kern 0.33em
     \Dictionary@target {#1} {#2}
-    \hypertarget { \Dictionary@linkname {#1} } { \textbf { \Dictionary@navitext {#2} } }
+    \textbf { \Dictionary@navitext {#2} }
     \space
     \tl_gset:Nn \g__dictionary_form_affixes_tl {#3}
     \global\Dictionary@afterlabelfalse
     \setcounter{DictionarySense}{0}
     \__dictionary_count:NnN \Sense {#4} \g__dictionary_senses_int
+    \bool_gset_true:N \g__dictionary_after_form_bool
     % the form's head, up to its \Grammar, brackets its labelled variants
-    \__dictionary_body:n { \global\Dictionary@inheadtrue #4 }
+    \__dictionary_body:nn { Form } {#4}
     \global\Dictionary@inheadfalse
     \tl_gclear:N \g__dictionary_form_affixes_tl
   }
@@ -1559,7 +1733,19 @@
   {
     \IfBooleanTF {#1}
       { \__dictionary_example:nn {#2} {#3} }
-      { \__dictionary_example_cited:nnn {#2} {#3} }
+      {
+        \peek_catcode_ignore_spaces:NTF \c_group_begin_token
+          { \__dictionary_example_cited:nnn {#2} {#3} }
+          {
+            \PackageError { dictionary }
+              { \iow_char:N \\Example~without~a~source~key }
+              {
+                Give~the~key~as~the~third~argument,~or~write~
+                \iow_char:N \\Example*~for~an~example~without~a~source.
+              }
+            \__dictionary_example:nn {#2} {#3}
+          }
+      }
   }
 \cs_new_protected:Npn \__dictionary_example_cited:nnn #1#2#3
   {
@@ -1586,6 +1772,8 @@
 \newcommand{\Literally}[1]{[lit.\space\Dictionary@text{#1}]}
 
 % Entry authoring reference:
+% \begin{Chapter}{K}{K \I{[k]} (\emph{KeK})} .. \end{Chapter} round a letter's entries,
+%   the bookmark and the heading; an entry holds no blank line
 % \I{[]}, \cp{}, \B{}, \N{}, \emph{}, $\cdot$; \LINK{url}{text} only outside entries
 % Na'vi is hyphenated by the build (\Dictionary@navi): no \-, \mbox or \hyp in Na'vi,
 %   every word breaking by the syllable rules alone (ho-e-ta, swi-za-wit), an
@@ -1598,7 +1786,8 @@
 %   \Source{key} for a source of the word or a note; \Literally{..} for [lit. ..]
 % \Headword{\B{t\cp{ì}n}}{..} has the anchor tìn, the spelling of its display:
 %   commands and braces dropped, letters as written (ì, ä, capitals: Eywa),
-%   affix marks as printed (-tsyìp, nì-, pe+, <eyk> for ‹eyk›, beside eyk); a second
+%   affix marks as printed (-tsyìp, nì-, pe+, <eyk> for \B{‹eyk›}, beside eyk; the ‹›
+%   inside \B, bold as the homograph number); a second
 %   head spelled alike writes its own, \Headword[kelutral2]{\B{kelutral}}{..}, and
 %   only then: the word there first keeps the bare anchor for good
 % \Ref{tìn} links to an entry and prints the target's display; \Ref{anchor}{display}
@@ -1628,7 +1817,8 @@
 %   unknown]{..} when no source gives the stress; \I{[]} only in free text;
 %   every u in a closed syllable written \uU, no U and no u/U fragment;
 %   only Forest sounds (see \Pronunciation), Reef's in \DialectForm{rn};
-%   {} after a command before a space: \textcorner{} si, but "sR\uU N
+%   {} after a command before a space: \textcorner{} si, but "sR\uU N; a line may
+%   break after a syllable dot, so a long IPA needs no break by hand
 % \DialectForm{rn}{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]); \Category{rn} after the
 %   word type of a word used only in Reef
 % \Variant[pl.]{ay'llngo}{} for another form of the headword, in its entry: in the head,
@@ -1659,7 +1849,9 @@
 %   \InfixPositions) before it, forms and lists after it; examples and uses only
 %   in a sense; \Grammar in the head, or in each of two or more senses when the
 %   word type differs; a lone sense prints no numeral; \SubUse only in a use; the
-%   gloss written in the sense, not in an unlabelled first \Use
+%   gloss written in the sense, not in an unlabelled first \Use; \Sense sets the
+%   space after the head itself, none before a body opening with a comma:
+%   \Category{clan name}\Sense{, one clan of ..}
 
 % Footnote presentation
 \renewcommand{\thefootnote}{\fnsymbol{footnote}}
@@ -1670,11 +1862,24 @@
 \providecommand{\DictionaryBuildUrl}{}
 \definecolor{DictionaryBuildMetadata}{gray}{0.45}
 
+% The PDF's title, author, language and subject, the build; links without a
+% border or colour of their own.
+\hypersetup{
+  hidelinks,
+  pdftitle={An Annotated Na'vi Dictionary},
+  pdfauthor={Stefan G. Müller},
+  pdflang={en},
+  pdfsubject={\DictionaryBuildIdentifier},
+  pdfdisplaydoctitle
+}
+
 % Give only the title page a footer, the build identifier, on the baseline
 % used by page numbers: \maketitle sets the title page in the empty style,
-% which \DictionaryMakeTitle changes for it alone.
+% which \DictionaryMakeTitle changes for it alone. The title page has no page
+% anchor: the first numbered page is page 1 too.
 \let\Dictionary@emptypagestyle\ps@empty
 \newcommand{\DictionaryMakeTitle}{%
+  \hypersetup{pageanchor=false}%
   \def\ps@empty{%
     \let\@mkboth\@gobbletwo
     \let\@oddhead\@empty
@@ -1684,16 +1889,14 @@
       \ifx\DictionaryBuildUrl\empty
         \texttt{\DictionaryBuildIdentifier}%
       \else
-        \begingroup
-          \hypersetup{pdfborder={0 0 0}}%
-          \href{\DictionaryBuildUrl}{\texttt{\DictionaryBuildIdentifier}}%
-        \endgroup
+        \href{\DictionaryBuildUrl}{\texttt{\DictionaryBuildIdentifier}}%
       \fi
       }\hfil
     }%
     \let\@evenfoot\@oddfoot
   }%
   \maketitle
+  \hypersetup{pageanchor=true}%
   \let\ps@empty\Dictionary@emptypagestyle
 }
 

@@ -1,0 +1,18 @@
+% \Words headwords and as many redirects; the \count registers the package
+% allocates do not grow with them. Built as
+%   pdflatex "\def\Words{10}\input{registers}"
+\documentclass[a4paper,11pt]{report}
+\usepackage{dictionary}
+\ExplSyntaxOn
+\cs_new_protected:Npn \TestWord #1
+  {
+    \Headword { \B { kawa #1 } } { \Pronunciation { ka.wa } \Grammar { n. } \Sense { thing. } }
+    \Redirect [ pl. ] { aykawa #1 } { \Ref { kawa #1 } }
+  }
+\cs_new_protected:Npn \TestWords { \int_step_function:nN { \Words } \TestWord }
+\ExplSyntaxOff
+\begin{document}
+\begin{Chapter}{T}{T}
+\TestWords
+\end{Chapter}
+\end{document}

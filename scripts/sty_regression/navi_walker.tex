@@ -1,0 +1,20 @@
+% The Na'vi walker: each \Try writes "W <label>: [text] -> [hyphenated]" to
+% the log.
+\documentclass[a4paper,11pt]{report}
+\usepackage{dictionary}
+\ExplSyntaxOn
+\NewDocumentCommand{\Try}{m m}
+  {
+    \__dictionary_navi_hyphenate:n {#2}
+    \iow_log:x { W~#1:~[\tl_to_str:n{#2}]~->~[\tl_to_str:N \l__dictionary_navi_out_tl] }
+  }
+\ExplSyntaxOff
+\begin{document}
+% an optional argument after an opaque command is passed over, not read as Na'vi
+\Try{optional}{tsafnetxonìri \Ref[form]{tsenge}{tsengeru} lu}
+% a hyphen between letters may break, ä ì é ù (and capitals) included
+\Try{vowel}{tsa-ìlä tsa-Ìlä tsa-ilä tsa-élä tsa-ùlä tsa-älä}
+% a hyphen at a word's edge is boxed, before an infix's ‹ too
+\Try{edge}{tì-‹us› -ti ke-}
+x
+\end{document}

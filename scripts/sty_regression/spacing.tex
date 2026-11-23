@@ -1,0 +1,23 @@
+% Spaces the source does not control: each pair of boxes, set two ways, has
+% one width; "W <label>: <width>" is written to the log.
+\documentclass[a4paper,11pt]{report}
+\usepackage{dictionary}
+\newcommand{\Measure}[2]{\setbox0\hbox{#2}\wlog{W #1: \the\wd0}}
+\begin{document}
+% infix positions with a space after the comma print as without
+\Measure{infix tight}{\InfixPositions{1,2}}
+\Measure{infix spaced}{\InfixPositions{1, 2}}
+% a sense sets its own space after the head, none before a comma
+\Measure{sense tight}{\Grammar{adj.}\Sense{(of taste) bitter.}}
+\Measure{sense spaced}{\Grammar{adj.} \Sense{(of taste) bitter.}}
+\Measure{sense tied}{\Grammar{adj.}~\Sense{(of taste) bitter.}}
+\Measure{comma tight}{\Category{clan name}\Sense{, one clan.}}
+\Measure{comma spaced}{\Category{clan name} \Sense{, one clan.}}
+\Measure{comma text}{\Category{clan name}, one clan.}
+% a form whose body opens on a new line has one space after its word, as a
+% tight one has (last: no \Sense may follow a \Form)
+\Measure{form tight}{\Form[tight]{aaa\cp{tu}}{}{\Pronunciation{a.tu} \Grammar{n.} \Sense{x.}}}
+\Measure{form newline}{\Form[newline]{aaa\cp{tu}}{}{
+  \Pronunciation{a.tu} \Grammar{n.} \Sense{x.}}}
+x
+\end{document}

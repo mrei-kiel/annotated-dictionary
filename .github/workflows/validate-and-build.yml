@@ -60,6 +60,13 @@ jobs:
             -halt-on-error
             -interaction=nonstopmode
 
+      - name: Check build output
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/build-checks"
+          "$RUNNER_TEMP/build-checks/bin/pip" install --quiet pypdf
+          "$RUNNER_TEMP/build-checks/bin/python" scripts/check_build.py build-artifact
+
       - name: Name compiled PDF
         if: github.event_name != 'push' || github.ref != 'refs/heads/master'
         shell: bash

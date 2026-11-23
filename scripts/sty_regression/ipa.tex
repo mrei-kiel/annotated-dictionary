@@ -1,0 +1,25 @@
+% The IPA of a pronunciation may break after a syllable dot inside it: each
+% page's boxes go to the log (\tracingoutput), its \penalty 9999 counted.
+\documentclass[a4paper,11pt]{report}
+\usepackage{dictionary}
+\begin{document}
+\tracingoutput=1 \tracingonline=0 \showboxbreadth=100000 \showboxdepth=100000
+% page 1: a break after the middle dot, not after a leading one
+\noindent\Pronunciation{.fu.ka}\newpage
+% page 2: a break after the middle dot, not before the closing bracket
+\noindent\Pronunciation{fu.ka.}\newpage
+% page 3: two
+\noindent\Pronunciation{fu.ka.ta}\newpage
+% page 4: a dialect form too
+\noindent\DialectForm{rn}{fukata}{fu.ka.ta}\newpage
+\tracingoutput=0
+% the widest line of the book: its IPA breaks in a column, no line runs over
+\begin{Chapter}{T}{T}
+
+\Headword{\B{txaw\cp{nul}srung a \cp{tsway}on}}{
+  \Pronunciation{t'aw."n\uU l.sR\uU N a "\t{ts}waj.on} \Grammar{n.}
+  \Sense{airplane.}
+}
+
+\end{Chapter}
+\end{document}
