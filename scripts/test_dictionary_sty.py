@@ -183,6 +183,11 @@ class DictionaryStyTest(unittest.TestCase):
         self.assertEqual(widths["sense tied"], widths["sense spaced"])
         self.assertEqual(widths["comma tight"], widths["comma text"])
         self.assertEqual(widths["comma spaced"], widths["comma text"])
+        # the lookahead after a pronunciation, a list and a variant
+        self.assertEqual(widths["after ipa spaced"], widths["after ipa text"])
+        self.assertLess(float(widths["after ipa tight"][:-2]), float(widths["after ipa spaced"][:-2]))
+        self.assertEqual(widths["after list spaced"], widths["after list text"])
+        self.assertLess(float(widths["after variant tight"][:-2]), float(widths["after variant spaced"][:-2]))
 
     def test_ipa_breaks_after_a_syllable_dot(self) -> None:
         built = build(self.directory, "ipa")

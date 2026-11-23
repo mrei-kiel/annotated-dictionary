@@ -14,6 +14,15 @@
 \Measure{comma tight}{\Category{clan name}\Sense{, one clan.}}
 \Measure{comma spaced}{\Category{clan name} \Sense{, one clan.}}
 \Measure{comma text}{\Category{clan name}, one clan.}
+% the lookahead after a pronunciation, a list and a variant keeps the space
+% the source has, and adds none it lacks
+\Measure{after ipa spaced}{\Pronunciation{x} \Grammar{n.}}
+\Measure{after ipa tight}{\Pronunciation{x}\Grammar{n.}}
+\Measure{after ipa text}{\I{[x]} \emph{n.}}
+\Measure{after list spaced}{\Etymology{x} y}
+\Measure{after list text}{(<~\Ref{x}) y}
+\Measure{after variant spaced}{\Variant[pl.]{x}{} y}
+\Measure{after variant tight}{\Variant[pl.]{x}{}y}
 % a form whose body opens on a new line has one space after its word, as a
 % tight one has (last: no \Sense may follow a \Form)
 \Measure{form tight}{\Form[tight]{aaa\cp{tu}}{}{\Pronunciation{a.tu} \Grammar{n.} \Sense{x.}}}
