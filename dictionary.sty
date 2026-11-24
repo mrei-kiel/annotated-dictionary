@@ -783,7 +783,7 @@
     \mode_leave_vertical:
     \Hy@raisedlink { \hyper@anchorstart { \__dictionary_link_name:n {#1} } \hyper@anchorend }
   }
-% A headword's or redirect's place in alphabetical order, anchor #1 (a
+% A headword's or redirect's place in grapheme order, anchor #1 (a
 % redirect's =1, =2, ...): its link target and a mark for the guide words,
 % both inside its paragraph. A mark before the paragraph would stay behind
 % at a column or page break, and inside multicols stops it breaking columns.
@@ -1334,7 +1334,7 @@
 % . " "" - {}; \- is only noticed. A word of two syllables or more has
 % one stress " (none under [stress unknown]; not needed in an affix or a
 % fragment starting or ending in . or -) and one secondary "" at most;
-% eanean and txankeltrrtrr have two ". A * marks where an infix goes, set as
+% eanean, txankeltrrtrr and nìtxankeltrrtrr have two ". A * marks where an infix goes, set as
 % a centred dot: before the nucleus of its syllable ("P*aw.nIm), in a verb
 % of one word in the syllables its \InfixPositions name. A colloquial one may
 % nasalise o: \~{o} (vonvä'). A \Reef form may also hold U b d g S
@@ -2186,18 +2186,29 @@
 %   (\Ref[form]{tsenge}{tseng}, the form the word holds); a display names a form only
 %   where the word holds one the headword is not (kawtseng < tseng, but srak <
 %   srane); one bracket per headword or part, in this order; \Etymology
-%   only on the headword, its targets those listing the entry under \Derivatives;
+%   only on the headword, its targets those listing the entry under \Derivatives,
+%   but an affix (pref., suf., inf., circumfix) and si list no \Derivatives for
+%   the words built with them; a headword ending in ` si' names si in its
+%   \Etymology; a \Synonym or \Opposite is listed back by its target; a word stands
+%   in one list of an entry: not in \Synonym and \Opposite both, nor in \SeeAlso
+%   beside \Etymology, \Derivatives, \Synonym or \Opposite;
 %   a repeated \SeeAlso adds a ;-group; \See{\Ref{..}, \Ref{..}} for ☞ before
 %   references within a sentence, holding the whole list (glosses, and, or, ;
-%   with it), never \ding{43} by hand
+%   with it: \See{\Ref{hu}, with s.o.}), never \ding{43} by hand; references
+%   alone after the gloss are a \SeeAlso
 % \Derivatives{\Derivative{anchor}{gloss, no final period}}, last in the entry; the
 %   target's display prints, with its homograph number; \Derivative{anchor}[display]{..}
 %   only where the display differs, \Derivative[form]{..}[..]{..} as on \Ref
-%   items in grapheme order of their targets; \Derivatives[unsorted]{...} keeps a paradigm's order
+%   items in grapheme order of their targets; \Derivatives[unsorted]{...} keeps a paradigm's order;
+%   grapheme order counts kx px tx ts ng ll rr as one letter each, and aw ay ew
+%   ey only where the head's first IPA has no syllable dot inside the pair
+%   (txawew ["t'a.wEw] before txaw)
 % \Use[subjective]{..} through \Use[topical]{..} for a pronoun's case forms, in case order:
-%   subjective, agentive, genitive, dative, patientive, topical
+%   subjective, agentive, genitive, dative, patientive, topical (topical, never
+%   topic, names the case); sibling variants of one label but their case
+%   (short pl., agent.; short pl., gen.) stand in the same order
 % \Pronunciation{"Pa.v\uU n} for the head's IPA (Forest), without brackets;
-%   \Pronunciation[coll.]{..} for a colloquial one; \Pronunciation[stress
+%   \Pronunciation[coll.]{..} for a colloquial one, right after another; \Pronunciation[stress
 %   unknown]{..} when no source gives the stress; \I{[]} only in free text;
 %   every u in a closed syllable written \uU, no U and no u/U fragment;
 %   only Forest sounds (see \Pronunciation), Reef's in \Reef;
@@ -2209,14 +2220,16 @@
 % \Reef{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]); \Category{rn} after the word type
 %   of a word used only in Reef
 % \Variant[pl.]{ay'llngo}{} for another form of the headword, in its entry: in the head,
-%   after the pronunciation; body only \Pronunciation and \Reef, empty when
-%   pronounced like the headword; \Variant{\cp{tse}nge}{\Pronunciation{..}} prints or;
+%   after the pronunciation, or in the \Sense or \Use it is a form of
+%   (\Use[agentive]{\Variant*[agent.]{oel}{..} ..}); body only \Pronunciation and
+%   \Reef, empty when pronounced like the head's first \Pronunciation (tuté under
+%   tute); \Variant{\cp{tse}nge}{\Pronunciation{..}} prints or;
 %   \Variant*[dat.]{oer}{} for a regular form, which gets no redirect; a variant
 %   right after one of the same labels prints or, never \emph{or} by hand; a regular
 %   number form is not given
 % \Redirect[pl.]{ay'llngo}['llngo] for every irregular variant not spelled like a
 %   headword, and for homographs (also a regular number form spelled like another
-%   word: \Redirect[short pl.]{fil}[pil]), a line of its own in alphabetical place; the
+%   word: \Redirect[short pl.]{fil}[pil]), a line of its own in its place in grapheme order; the
 %   targets anchors with commas between; \Redirect{fì\cp{trr}} for a form, its target
 %   the anchor the display spells, printed after its headword (trr ▹ fìtrr); no anchor
 %   and no link to it, no IPA, no final period; labels coll., short, abbr., dual,
@@ -2225,7 +2238,7 @@
 % \Form{\cp{pam}tsyìp}{-tsyìp}{\Pronunciation{..} \Grammar{n.} \Sense{gloss.}}
 %   for a word built from the headword with productive affixes (or with another
 %   headword: ma + 'itan) and of predictable meaning, in its entry after the uses and
-%   before the lists, in alphabetical order; its affixes a comma list of anchors; its
+%   before the lists, in grapheme order; its affixes a comma list of anchors; its
 %   own link target, with a \Redirect of its spelling; body a small head with
 %   \Pronunciation and \Grammar,
 %   a \Sense with gloss, examples and \Use, then relation lists, no \Etymology or
@@ -2258,7 +2271,9 @@
 %   label: the head (\Pronunciation, \Variant, \Reef, \Grammar, \Category,
 %   \InfixPositions) before it, forms and lists after it; examples and uses only
 %   in a sense; \Grammar in the head, or in each of two or more senses when the
-%   word type differs; a lone sense prints no numeral; \SubUse only in a use; the
+%   word type differs; a lone sense prints no numeral, and a word of one sense
+%   has its \Category and \InfixPositions in the head, its lists after the
+%   \Sense; \SubUse only in a use; a lone \Use or \SubUse has a label; the
 %   gloss written in the sense, not in an unlabelled first \Use; \Sense sets the
 %   space after the head itself, none before a body opening with a comma:
 %   \Category{clan name}\Sense{, one clan of ..}

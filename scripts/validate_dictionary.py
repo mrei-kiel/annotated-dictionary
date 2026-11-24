@@ -156,6 +156,7 @@ CASES = (
     ("topical", "top."),
 )
 CASE_LABELS = tuple(case for case, _ in CASES)
+CASE_VARIANT_LABELS = tuple(label for _, label in CASES if label is not None)
 CASE_LABEL_CORRECTIONS = {"topic": "topical"}
 # A word formed predictably from the headword with productive affixes, of
 # predictable meaning: \Form[anchor]{display}{affix references}{body}, in the
@@ -677,7 +678,6 @@ def check_derivative_item(
     macro: Macro, headwords: set[str], seen: set[str]
 ) -> Iterator[tuple[Macro, str]]:
     anchor = macro.arguments[0].text.strip()
-    display = macro.arguments[1].text.strip()
     gloss = macro.arguments[2].text.strip()
 
     if not gloss:
@@ -692,12 +692,9 @@ def check_derivative_item(
         yield macro, f"\\Derivative target {anchor!r} repeats within the list"
     seen.add(anchor)
 
+    # \\ and \slash are errors anywhere in a letter's entries (CHAPTER_MARKUP)
     if FINAL_PERIOD_PATTERN.search(gloss):
         yield macro, f"\\Derivative {anchor!r} gloss must not end in a period"
-    if "\\\\" in gloss:
-        yield macro, f"\\Derivative {anchor!r} gloss must not contain \\\\"
-    if "\\slash" in display or "\\slash" in gloss:
-        yield macro, f"\\Derivative {anchor!r} must use / instead of \\slash"
 
 
 def headword_keys(macros: Iterable[Macro]) -> dict[str, CollationKey]:
@@ -749,9 +746,9 @@ def optional_letter_forms(text: str) -> Iterator[str]:
 def word_forms(display: str) -> set[str]:
     """The plain words a display or headword stands for, one per alternative.
 
-    Soft hyphens, colour and other markup, case, the homonym number, a
-    trailing comma, affix marks and infix brackets are dropped; ``/``
-    separates alternatives and ``(e)`` marks optional letters.
+    Markup (stress colour, a stray \\- or \\hyp), case, a typed homograph
+    number, a trailing comma, affix marks and infix brackets are dropped;
+    ``/`` separates alternatives and ``(e)`` marks optional letters.
     """
     text = SUPERSCRIPT_PATTERN.sub("", display)
     text = LINK_TARGET_PATTERN.sub("", text)
@@ -821,7 +818,9 @@ def check_agreement(
     if not display or target not in words:
         return  # reported as an empty display or a missing target
     written, spelled = spelling(display), spelling(words[target])
-    if display == printed_display(words[target]).strip() and not in_head_display(macro):
+    # by spelling, as the build reads a display: other markup (stress colour,
+    # \N) prints the same word
+    if written == spelled and not in_head_display(macro):
         yield macro, (
             f"\\{macro.name} {target!r} display '{display}' is its target's; "
             + ("drop it" if macro.name == "Ref" else "leave it empty")
@@ -1025,6 +1024,17 @@ def check_lists(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]]:
                     "bracket of references must be written as \\SeeAlso or "
                     "\\Opposite, without \\See or a hand-written \\ding"
                 )
+
+    # \See holding only references, a sentence of its own closing its part:
+    # a list, which \SeeAlso sets in its bracket
+    for macro in macros:
+        if macro.name != "See" or macro.container is None:
+            continue
+        before = macro.source[macro.container.start : macro.start].rstrip()
+        after = macro.source[macro.end : macro.container.end]
+        rest = LIST_PUNCTUATION_PATTERN.sub("", REFERENCE_PATTERN.sub("", macro.arguments[0].text))
+        if before.endswith((".", "?", "!")) and not after.strip() and not rest:
+            yield macro, "\\See standing alone after the gloss: a list of references is \\SeeAlso{..}"
 
 
 def list_owner(macro: Macro) -> Macro | None:
@@ -1443,7 +1453,7 @@ def check_case_order(parts: list[Macro]) -> Iterator[tuple[Macro, str]]:
 
 def check_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Each \\Form: in an entry's body, after its uses and before its lists,
-    in alphabetical order; its affixes references to affix entries; its body
+    in grapheme order; its affixes references to affix entries; its body
     a head with a \\Pronunciation and a \\Grammar of its own."""
     children: dict[Macro, list[Macro]] = defaultdict(list)
     for macro in macros:
@@ -2369,10 +2379,35 @@ def redirect_targets(
             yield item, None, True
 
 
+def check_variant_case_order(
+    macros: list[Macro], inherited: dict[Macro, str]
+) -> Iterator[tuple[Macro, str]]:
+    """Sibling variants that differ only in their case name the cases in case
+    order: short pl., agent. before short pl., gen."""
+    reached: dict[tuple[Macro | None, Argument | None, str], int] = {}
+    for macro in macros:
+        if macro.name not in VARIANTS:
+            continue
+        labels = [label for label in inherited.get(macro, variant_labels(macro)).split(", ") if label]
+        cases = [label for label in labels if label in CASE_VARIANT_LABELS]
+        if len(cases) != 1:
+            continue
+        rest = ", ".join(label for label in labels if label not in CASE_VARIANT_LABELS)
+        run = (macro.parent, macro.container, rest)
+        index = CASE_VARIANT_LABELS.index(cases[0])
+        if index < reached.get(run, -1):
+            yield macro, (
+                f"\\{macro.name} label {cases[0]!r} is out of order among the variants beside "
+                f"it; the case order is {', '.join(CASE_VARIANT_LABELS)}"
+            )
+        reached[run] = max(reached.get(run, -1), index)
+
+
 def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Variants in the entries and forms, and the redirects that send their
     spelling to the headword or the form. Every form has a redirect of its
-    own spelling."""
+    own spelling. A variant pronounced like its head's first pronunciation
+    has an empty body; sibling variants name their cases in case order."""
     children: dict[Macro, list[Macro]] = defaultdict(list)
     for macro in macros:
         if macro.parent is not None:
@@ -2426,7 +2461,16 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"\\Redirect{{..}}, or \\Redirect{{..}}[{anchor}] where it is spelled otherwise"
                 )
 
+    # each head's first pronunciation: a headword's in its head, a form's in its own
+    head_ipa: dict[Macro, str] = {}
+    for macro in macros:
+        if macro.name == "Pronunciation" and not in_variant(macro) and enclosing_part(macro) is None:
+            head = enclosing_form(macro) or enclosing_headword(macro)
+            if head is not None:
+                head_ipa.setdefault(head, macro.arguments[0].text.strip())
+
     inherited = inherited_labels(macros)
+    yield from check_variant_case_order(macros, inherited)
     for macro in macros:
         if macro.name not in VARIANTS:
             continue
@@ -2456,6 +2500,19 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             # redirect where it is spelled like the form
             anchor = form.arguments[0].text.strip()
             own |= word_forms(form.arguments[1].text)
+        pronunciation = next(
+            (
+                child for child in children[macro]
+                if child.name == "Pronunciation" and child.container is macro.arguments[1]
+            ),
+            None,
+        )
+        ipa = head_ipa.get(form or entry)
+        if pronunciation is not None and pronunciation.option is None and pronunciation.arguments[0].text.strip() == ipa:
+            yield macro, (
+                f"\\{macro.name} {word.strip()!r} is pronounced like its head [{ipa}]: "
+                "leave its body empty"
+            )
         for spelling in sorted(word_forms(word) - own):
             labels = redirected.get((spelling, anchor))
             if macro.name == "Variant*":
@@ -2739,6 +2796,11 @@ REPLACED_MARKUP = (
         ),
         "\\See followed by more of its list: put the whole list in \\See{..}",
     ),
+    (
+        # a gloss of the reference, closing the bracket or the sentence
+        re.compile(SEE_PATTERN.pattern + r"(?=,[ \t]*[A-Za-z][^\\{}()\n]*(?:\)|\.[ \t]*(?:\n|\}|$)))"),
+        "\\See followed by its reference's gloss: put the gloss inside \\See{..}",
+    ),
 )
 
 
@@ -2976,27 +3038,6 @@ def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]
         yield Location(path, source.count("\n", 0, position) + 1), message
 
 
-def printed_display(display: str) -> str:
-    """A head's display as a reference prints it: \\B and \\cp dropped."""
-    out = []
-    position = 0
-    while position < len(display):
-        match = re.compile(r"\\(?:B|cp)(?![A-Za-z])\s*").match(display, position)
-        if match is not None:
-            parsed = braced_argument(display, match.end())
-            if parsed is not None:
-                out.append(printed_display(parsed[0]))
-                position = parsed[1]
-                continue
-        if display[position] == "\\" and position + 1 < len(display):
-            out.append(display[position:position + 2])
-            position += 2
-            continue
-        out.append(display[position])
-        position += 1
-    return "".join(out)
-
-
 def abbreviation_key(label: str) -> str:
     """The first column of a label's row in the Abbreviations chapter."""
     return ABBREVIATION_KEYS.get(label, f"\\emph{{{label}}}")
@@ -3041,15 +3082,16 @@ def report_error(reference: Reference | Macro | Location, message: str) -> None:
         print(f"::error file={file_property},line={reference.line}::{annotation}")
 
 
-def main(arguments: list[str]) -> int:
+def main(arguments: list[str], repository: Path | None = None) -> int:
     """Errors fail the run; notices never do: a normal run prints their count,
-    --notices prints each."""
+    --notices prints each. The repository is this script's, unless given."""
     unknown = [argument for argument in arguments if argument != "--notices"]
     if unknown:
         print(f"usage: validate_dictionary.py [--notices]; unknown {' '.join(unknown)}")
         return 2
     show_notices = "--notices" in arguments
-    repository = Path(__file__).resolve().parents[1]
+    if repository is None:
+        repository = Path(__file__).resolve().parents[1]
     source_files = sorted(repository.glob("*.tex"))
     found = [
         macro

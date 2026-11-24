@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -28,6 +31,7 @@ from validate_dictionary import (
     check_homographs,
     derived_anchor,
     homograph_key,
+    main,
     check_labels,
     check_parts,
     check_lists,
@@ -100,6 +104,27 @@ class DerivativeOrderTests(unittest.TestCase):
         messages = errors(r"\Derivatives[sorted]{" + items("kxu", "tsun") + "}")
         self.assertEqual(len(messages), 1)
         self.assertIn("'sorted'", messages[0])
+
+
+class DerivativeItemTests(unittest.TestCase):
+    """Where a derivative list stands, and what each item holds."""
+
+    def test_each_defect_is_reported(self) -> None:
+        for derivatives, expected in (
+            (r"\Sense{x. \Derivatives{\Derivative{kxu}{harm}}}", "inside a \\Headword body"),
+            (r"\Derivatives{\Derivative{kxu}{harm}} \SeeAlso{kxu}", "last in its entry"),
+            (r"\Derivatives{\Derivative{kxu}{ }}", "empty gloss"),
+            (r"\Derivatives{\Derivative{kxa}{harm}}", "has no \\Headword"),
+            (r"\Derivatives{\Derivative{ta}{from}}", "its own entry"),
+            (r"\Derivatives{\Derivative{kxu}{harm} \Derivative{kxu}{hurt}}", "repeats within the list"),
+            (r"\Derivatives{\Derivative{kxu}{harm.}}", "period"),
+            (r"\Sense{x. \Derivative{kxu}{harm}}", "inside \\Derivatives"),
+            (r"\textsc{Deriv.} \Ref{kxu}", "must use \\Derivatives"),
+        ):
+            with self.subTest(derivatives=derivatives):
+                messages = errors(derivatives)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(expected, messages[0])
 
 
 REFERENCE_HEADWORDS = r"""
@@ -183,7 +208,7 @@ class AgreementTests(unittest.TestCase):
 
 class ReferenceTests(unittest.TestCase):
     def test_agreeing_reference_passes(self) -> None:
-        self.assertEqual(reference_errors(r"\Ref{tute}{tu\-te}"), [])
+        self.assertEqual(reference_errors(r"\Ref{tute}{tute,}"), [])
 
     def test_reference_without_a_display_passes(self) -> None:
         self.assertEqual(reference_errors(r"\Ref{tute}"), [])
@@ -208,7 +233,7 @@ class ReferenceTests(unittest.TestCase):
                 messages = reference_errors(body)
                 self.assertEqual(len(messages), 1, messages)
                 self.assertIn("capitals", messages[0])
-        self.assertEqual(reference_errors(r"\Ref{tute}{tu\-te}"), [])
+        self.assertEqual(reference_errors(r"\Ref{tute}{tute,}"), [])
 
     def test_form_reference_without_a_display_is_an_error(self) -> None:
         messages = reference_errors(r"\Ref[form]{tseng}")
@@ -424,6 +449,21 @@ class ListTests(unittest.TestCase):
             list_errors(r"(\See{\Ref{win}{win}}, with; \Ref{tseng}{tseng}, in)"),
             [],
         )
+
+    def test_see_standing_alone_after_the_gloss_is_a_see_also_list(self) -> None:
+        messages = list_errors("\\Sense{neural queue.\n  \\See{\\Ref{tseng}}\n}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("\\SeeAlso", messages[0])
+
+    def test_see_in_a_sentence_or_with_its_gloss_passes(self) -> None:
+        for body in (
+            r"\Sense{well. \See{\Ref{tseng}, the place}.}",
+            r"\Sense{pretend \Note{used with \See{\Ref{tseng}}}.}",
+            r"\Sense{x. \Use[to form conj.s]{\See{\Ref{win}, \Ref{tseng}}}}",
+            r"\Sense{last: \See{\Ref{win}, fast; \Ref{tseng}, place}; etc.}",
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(list_errors(body), [])
 
 
 RELATED = {
@@ -1879,7 +1919,7 @@ class VariantTests(unittest.TestCase):
         self.assertEqual(
             variant_errors(
                 entries=r"\Headword{\B{tseng}}{\Pronunciation{t} \Variant{tseng}{"
-                r"\Pronunciation{t} \Reef{tsèng}{t}} \Grammar{n.} place.}",
+                r"\Pronunciation{tE} \Reef{tsèng}{t}} \Grammar{n.} place.}",
                 redirects="",
             ),
             [],
@@ -2035,6 +2075,45 @@ class VariantTests(unittest.TestCase):
         self.assertEqual(len(messages), 2)
         self.assertTrue(all("order" in message for message in messages))
 
+    def test_variant_pronounced_like_its_head_takes_no_pronunciation(self) -> None:
+        tute = (
+            r'\Headword{\cp{tu}te}{\Pronunciation{"tu.tE} \Variant{\cp{tu}té}{BODY} \Grammar{n.} \Sense{x.}'
+            r' \Form{\cp{tu}tepe}{-pe}{\Pronunciation{"tu.tE.pE} \Variant{\cp{tu}tépe}{FORM} \Grammar{n.}}}'
+        )
+        redirects = "\n".join(
+            (REDIRECTS, r"\Redirect{\cp{tu}té}[tute]", r"\Redirect{\cp{tu}tepe}", r"\Redirect{\cp{tu}tépe}[tutepe]")
+        )
+        for body, form, wanted in (
+            (r'\Pronunciation{"tu.tE}', "", 1),
+            ("", r'\Pronunciation{"tu.tE.pE}', 1),
+            ("", "", 0),
+            (r'\Pronunciation{tu."tE}', r'\Pronunciation{tu."tE.pE}', 0),
+        ):
+            with self.subTest(body=body, form=form):
+                messages = variant_errors(
+                    entries=ENTRIES + tute.replace("BODY", body).replace("FORM", form), redirects=redirects
+                )
+                self.assertEqual(len(messages), wanted, messages)
+                if wanted:
+                    self.assertIn("pronounced like its head", messages[0])
+
+    def test_sibling_variants_stand_in_case_order(self) -> None:
+        def run(*labels: str) -> list[str]:
+            words = ("sal", "sat", "sar", "sey", "sari")
+            variants = " ".join(rf"\Variant[{label}]{{{word}}}{{}}" for label, word in zip(labels, words))
+            redirects = "\n".join(rf"\Redirect[{label}]{{{word}}}[tsa'u]" for label, word in zip(labels, words))
+            entries = ENTRIES.replace(r"\Variant[short pl., agent.]{sal}{\Pronunciation{sal}}", variants)
+            return variant_errors(entries=entries, redirects=REDIRECTS.replace(r"\Redirect[short pl., agent.]{sal}[tsa'u]", redirects))
+
+        self.assertEqual(run("short pl., agent.", "short pl., dat.", "short pl., pat.", "short pl., top."), [])
+        messages = run("short pl., agent.", "short pl., pat.", "short pl., dat.")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'dat.'", messages[0])
+        self.assertIn("case order", messages[0])
+        # a variant of other labels starts a run of its own
+        self.assertEqual(run("short pl., pat.", "pl., agent.", "pl., dat."), [])
+        self.assertEqual(run("short, agent.", "short, pat.", "short, pat.", "short, top."), [])
+
     def test_variant_label_missing_from_the_abbreviations_is_an_error(self) -> None:
         rows = {abbreviation_key(label) for label in GRAMMAR + CATEGORIES + VARIANT_LABELS}
         rows |= set(LIST_SYMBOLS.values())
@@ -2096,6 +2175,8 @@ class FormTests(unittest.TestCase):
         for body, missing in (
             (r"\Grammar{n.} \Sense{small sound.}", "\\Pronunciation"),
             (r"""\Pronunciation{"pam.\t{ts}jIp} \Sense{small sound.}""", "\\Grammar"),
+            (r"""\Pronunciation{"pam.\t{ts}jIp}""", "has no \\Grammar"),
+            (r"""\Grammar{n.} \Pronunciation{"pam.\t{ts}jIp} \Sense{small sound.}""", "\\Grammar before"),
         ):
             with self.subTest(missing=missing):
                 messages = form_errors(pam(form(body=body)))
@@ -2245,7 +2326,7 @@ class FormTests(unittest.TestCase):
 
     def test_variant_spelled_like_its_form_needs_no_redirect(self) -> None:
         body = (
-            r"""\Pronunciation{"pam.\t{ts}jIp} \Variant{pam\cp{tsyìp}}{\Pronunciation{"pam.\t{ts}jIp}}"""
+            r"""\Pronunciation{"pam.\t{ts}jIp} \Variant{pam\cp{tsyìp}}{\Pronunciation{pam."\t{ts}jIp}}"""
             r" \Grammar{n.} small sound."
         )
         source = TSYIP + pam(rf"\Form{{\cp{{pam}}tsyìp}}{{\Ref{{-tsyìp}}{{x}}}}{{{body}}}")
@@ -2353,6 +2434,13 @@ class HomographTests(unittest.TestCase):
     def test_affix_and_word_are_not_homographs(self) -> None:
         self.assertEqual(homograph_errors(word(r"\B{eyk}"), word(r"‹\B{eyk}›")), [])
 
+    def test_words_reading_alike_but_told_apart_are_an_error(self) -> None:
+        # a written anchor without the affix mark makes pe+ a word, not an
+        # affix, though the build reads the two displays alike and numbers them
+        messages = homograph_errors(word("pe+"), word("pe+", anchor="pe2"))
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("reads like", messages[0])
+
 
 class HomographKeyTests(unittest.TestCase):
     def test_markup_case_and_soft_hyphens_are_dropped(self) -> None:
@@ -2439,6 +2527,11 @@ class AnchorTests(unittest.TestCase):
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("redirect", messages[0])
 
+    def test_link_with_an_empty_target_is_an_error(self) -> None:
+        messages = anchor_errors(r"\Headword{\B{x}}{\Sense{\Ref{ }{tìn}.}}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("empty target", messages[0])
+
 
 class PronunciationOrderTests(unittest.TestCase):
     def test_pronunciation_settles_diphthongs(self) -> None:
@@ -2505,6 +2598,21 @@ class EntryOrderTests(unittest.TestCase):
     def test_redirect_takes_the_ipa_of_the_form_it_points_at(self) -> None:
         source = redirect_entry(r"ma\cp{wat}yu") + MAW
         self.assertEqual(entry_order_errors(source), [])
+
+    def test_redirect_takes_the_ipa_of_the_reef_form_it_names(self) -> None:
+        # [ma.wap]: a and w in two syllables, so mawap sorts before maw
+        reef = headword_entry("kxu", "k'u", r'\Reef{mawap}{"ma.wap} ')
+        source = redirect_entry("mawap", "kxu") + MAW
+        macros = [
+            macro
+            for path, text in ((Path("k.tex"), reef), (Path("m.tex"), source))
+            for macro in walk(text, path, 0, len(text))
+            if macro.complete
+        ]
+        self.assertEqual([message for _, message in check_entry_order(macros)], [])
+        self.assertEqual(
+            [ipa for macro, (_, ipa) in entry_keys(macros).items() if macro.name == "Redirect"], ['"ma.wap']
+        )
 
     def test_redirect_with_the_spelling_of_its_target_takes_its_ipa(self) -> None:
         source = redirect_entry(r"\cp{ma}wat", "mawat") + MAWAT + MAW
@@ -2675,6 +2783,28 @@ class SoftHyphenTests(unittest.TestCase):
         self.assertEqual(self.errors(r"\Sense{pretend (\emph{used with} \See{\Ref{tsnì}}).}"), [])
         self.assertEqual(self.errors(r"\Example{Yak si nìskien.}{Turn to the right.~\ding{43}}{b-x}"), [])
 
+    def test_gloss_trailing_after_see_is_an_error(self) -> None:
+        for source in (
+            r"\Sense{mate (\See{\Ref{hu}}, with s.o.), marry s.o.}",
+            r"\Sense{blow (\See{\Ref{ne}}, on).}",
+            "\\Sense{well.\n  \\See{\\Ref{Ayvitrayä Ramunong}}, the Well of Souls.\n}",
+        ):
+            with self.subTest(source=source):
+                messages = self.errors(source)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("gloss", messages[0])
+
+    def test_gloss_inside_see_and_other_text_after_it_pass(self) -> None:
+        for source in (
+            r"\Sense{mate (\See{\Ref{hu}, with s.o.}), marry s.o.}",
+            "\\Sense{well.\n  \\See{\\Ref{Ayvitrayä Ramunong}, the Well of Souls}.\n}",
+            r"\Use[with the child]{be pregnant \emph{with}, use \See{\Ref{nga'}}, e.g. \Example{A.}{B.}{k}}",
+            r"\Sense{\Note{base: \See{\Ref{ki-}}, rest: \See{\Ref{-hin}}}}",
+            r"\Sense{\emph{of the verbs} \See{\Ref{peng} \emph{and} \Ref{stawm}}, (the news) that.}",
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(self.errors(source), [])
+
 
 class EqualDisplayTests(unittest.TestCase):
     def test_a_display_equal_to_its_targets_is_an_error(self) -> None:
@@ -2692,6 +2822,18 @@ class EqualDisplayTests(unittest.TestCase):
     def test_a_display_set_apart_from_its_targets_passes(self) -> None:
         self.assertEqual(reference_errors(r"\Ref{tseng}{tseng,}"), [])
         self.assertEqual(reference_errors(r"\Ref[form]{tseng}{tsenge}"), [])
+
+    def test_a_display_spelling_its_target_in_other_markup_is_an_error(self) -> None:
+        # compared by spelling, as the build reads a display, not as text
+        for body, advice in (
+            (r"\Ref{tute}{tu\cp{te}}", "drop it"),
+            (r"\Ref{tseng}{\N{tseng}}", "drop it"),
+            (r"\Derivatives{\Derivative{tseng}[ts{}eng]{place}}", "leave it empty"),
+        ):
+            with self.subTest(body=body):
+                messages = reference_errors(body)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(advice, messages[0])
 
 
 def display_errors(source: str) -> list[str]:
@@ -2902,6 +3044,67 @@ class HandMarkupTests(unittest.TestCase):
         notices = [(kind, message) for _, kind, message in bold_notices(Path("t.tex"), source, {"trram": "trram", "ta": "ta"})]
         self.assertEqual([kind for kind, _ in notices], ["bold phrase", "bold mention"])
         self.assertIn("\\Ref{trram}", notices[1][1])
+
+
+class MainTests(unittest.TestCase):
+    """A run over a repository's .tex files: the errors main reports itself,
+    the notices switch and the abbreviations table."""
+
+    ENTRY = "\n".join((
+        r"\Headword{kxu}{\Pronunciation{k'u} \Grammar{n.} \Sense{harm.}}",
+        r"\Headword{ta}{\Pronunciation{ta} \Grammar{adp.} \Sense{from.} \SeeAlso{kxu}}",
+    ))
+    ROWS = frozenset(
+        {abbreviation_key(label) for label in GRAMMAR + CATEGORIES + VARIANT_LABELS} | set(LIST_SYMBOLS.values())
+    )
+
+    def run_main(self, letter: str, *arguments: str, rows: frozenset[str] = ROWS) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as folder:
+            repository = Path(folder)
+            table = "".join(rf"{row} & = & x \\" + "\n" for row in sorted(rows))
+            (repository / "05_abbr.tex").write_text(
+                "x\n" + r"\begin{tabular}{lcl}" + "\n" + table + r"\end{tabular}" + "\n", encoding="utf-8"
+            )
+            (repository / "10_t.tex").write_text(
+                r"\begin{Chapter}{T}{T}" + "\n" + letter + "\n" + r"\end{Chapter}" + "\n", encoding="utf-8"
+            )
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                status = main(list(arguments), repository)
+        return status, output.getvalue()
+
+    def test_a_sound_repository_passes_and_counts_its_notices(self) -> None:
+        status, output = self.run_main(self.ENTRY)
+        self.assertEqual(status, 0, output)
+        self.assertIn("Dictionary validation passed", output)
+        self.assertIn(r"1 notice(s): 1 one-way \SeeAlso links; run with --notices", output)
+        self.assertNotIn("notice: ", output)
+
+    def test_notices_switch_lists_each_notice(self) -> None:
+        status, output = self.run_main(self.ENTRY, "--notices")
+        self.assertEqual(status, 0, output)
+        self.assertIn(r"10_t.tex:3: notice: \SeeAlso 'kxu' does not list 'ta'", output)
+
+    def test_unknown_argument_is_a_usage_error(self) -> None:
+        status, output = self.run_main(self.ENTRY, "--all")
+        self.assertEqual(status, 2)
+        self.assertIn("usage", output)
+
+    def test_macro_missing_an_argument_is_an_error(self) -> None:
+        status, output = self.run_main(self.ENTRY + "\n" + r"\Reef{tsa}")
+        self.assertEqual(status, 1, output)
+        self.assertIn(r"10_t.tex:4: error: \Reef is missing an argument", output)
+
+    def test_empty_anchor_is_an_error(self) -> None:
+        status, output = self.run_main(self.ENTRY + "\n" + r"\Headword[]{x}{\Pronunciation{ta} \Grammar{n.}}")
+        self.assertEqual(status, 1, output)
+        self.assertIn(r"10_t.tex:4: error: \Headword has an empty anchor", output)
+
+    def test_label_missing_from_the_abbreviations_table_is_an_error(self) -> None:
+        status, output = self.run_main(self.ENTRY, rows=self.ROWS - {r"\emph{dual}"})
+        self.assertEqual(status, 1, output)
+        # reported at the table's start
+        self.assertIn("05_abbr.tex:2: error: label 'dual' is missing", output)
 
 
 if __name__ == "__main__":
