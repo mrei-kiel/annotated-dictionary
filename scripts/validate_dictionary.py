@@ -2973,6 +2973,27 @@ def top_level(text: str) -> str:
     return "".join(out)
 
 
+def check_repeated_examples(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """One sentence (navi_words) once in an entry: in its head and senses, or in
+    one of its forms; the forms of a headword each count apart, so a sentence
+    holding two of them may stand under both."""
+    seen: dict[tuple[int, str], Macro] = {}
+    for macro in macros:
+        if macro.name not in ("Example", "Example*"):
+            continue
+        scope = macro.parent
+        while scope is not None and scope.name not in ("Headword", FORM_MACRO):
+            scope = scope.parent
+        if scope is None:
+            continue
+        first = seen.setdefault((id(scope), navi_words(macro.arguments[0].text)), macro)
+        if first is not macro:
+            yield macro, (
+                f"\\{macro.name} {spelling(macro.arguments[0].text)!r} stands twice in one "
+                f"{'form' if scope.name == FORM_MACRO else 'entry'} (line {first.line}): keep it where it illustrates"
+            )
+
+
 def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]]:
     """Examples, \\LINK in entries, literal translations written by hand and
     "topic" naming the case in an entry's prose."""
@@ -2980,6 +3001,7 @@ def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]
     for macro in macros:
         if macro.name in TRANSLATION_MACROS:
             translations.setdefault(id(macro.source), []).append((macro.start, macro.end))
+    yield from check_repeated_examples(macros)
     for macro in macros:
         if macro.name in ("Example", "Example*"):
             navi, english = macro.arguments[0].text, macro.arguments[1].text

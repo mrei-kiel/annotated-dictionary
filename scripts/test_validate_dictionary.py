@@ -2079,6 +2079,25 @@ class ExampleTests(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertEqual(example_errors(body), [])
 
+    def test_one_sentence_twice_in_an_entry_or_form_is_an_error(self) -> None:
+        self.assertEqual(
+            example_errors(
+                r"\Sense{\Example{Kaltxì.}{Hello.}{b-x}"
+                r" \Example{Kaltxì ma tsmuke.}{Hello, sister.}{b-x}}"
+                r" \Form{fì\cp{kxu}}{fì-}{\Sense{\Example{Kaltxì!}{Hi.}{b-x}}}"
+                r" \Form{tsa\cp{kxu}}{tsa-}{\Sense{\Example{Kaltxì!}{Hi.}{b-x}}}"
+            ),
+            [],
+        )
+        for body in (
+            r"\Sense{\Example{Kaltxì.}{Hello.}{b-x} \Use[x]{\Example{kaltxì!}{Hi.}{b-x}}}",
+            r"\Form{fì\cp{kxu}}{fì-}{\Sense{\Example{Kaltxì.}{Hello.}{b-x} \Example*{Kaltxì}{Hi.}}}",
+        ):
+            with self.subTest(body=body):
+                messages = example_errors(body)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("twice", messages[0])
+
     def test_empty_field_is_an_error(self) -> None:
         for body in (r"\Example{ }{Hello.}{b-x}", r"\Example*{Kaltxì.}{}"):
             with self.subTest(body=body):
