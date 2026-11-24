@@ -311,6 +311,9 @@ VOWELLESS_WORDS = ("hRh",)
 # tipa: " is the primary stress, "" the secondary. A word has one of each at
 # most, save the words below, with two primary stresses.
 PRIMARY_STRESS_PATTERN = re.compile(r'(?<!")"(?!")')
+# A stress mark starts a syllable: at the word's start or after its dot (the
+# secondary mark is two).
+MISPLACED_STRESS_PATTERN = re.compile(r'(?<=[^."])"')
 TWO_STRESS_WORDS = (
     '"{}E.an."{}E.an',
     r'''"t'an.kEl."t\s{r}.t\s{r}''',
@@ -1826,6 +1829,11 @@ def check_stresses(
             "drop the stress or the label"
         )
     for word in ipa_words(ipa):
+        if MISPLACED_STRESS_PATTERN.search(word.replace("\\-", "")):
+            yield macro, (
+                f"\\{macro.name} {ipa.strip()!r}: a stress mark in {word!r} does not start a "
+                "syllable; put the syllable dot before it"
+            )
         fragment = word.startswith((".", "-")) or word.endswith((".", "-"))
         if (
             '"' not in word

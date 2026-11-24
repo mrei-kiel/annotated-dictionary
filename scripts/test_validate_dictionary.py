@@ -955,6 +955,17 @@ class IpaStressTests(unittest.TestCase):
             with self.subTest(ipa=ipa):
                 self.assertEqual(ipa_errors(ipa_entry(ipa)), [])
 
+    def test_a_stress_mark_starts_a_syllable(self) -> None:
+        # at the word's start or after a syllable dot; the secondary mark is two
+        for ipa in ('pE.E"ki.num', 'ni"{}\\ae', 'jom.i"o.aN'):
+            with self.subTest(ipa=ipa):
+                messages = ipa_errors(ipa_entry(ipa))
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("syllable dot", messages[0])
+        for ipa in ('pE.E."ki.num', '""ka.ma."ka', '"ka.ma "ka.ma'):
+            with self.subTest(ipa=ipa):
+                self.assertEqual(ipa_errors(ipa_entry(ipa)), [])
+
     def test_colloquial_pronunciation_nasalises_only_o(self) -> None:
         entry = ipa_entry('"ka.ma', body=r'\Pronunciation[coll.]{"k\~{a}.ma} ')
         self.assertEqual(len(ipa_errors(entry)), 1)
