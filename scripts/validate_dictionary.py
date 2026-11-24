@@ -49,8 +49,7 @@ SIGNATURES = {
     "HL": (TARGET, TEXT),
     "Ref": (TARGET, TEXT),
     "Headword": (ANCHOR, TEXT, TEXT),
-    # \Redirect[labels]{display}[targets]: see redirect_targets; a written
-    # anchor, \Redirect[labels][anchor]{..}, follows as a third (walk)
+    # \Redirect[labels]{display}[targets]: see redirect_targets
     "Redirect": (TEXT, ANCHORS),
     "Variant": (TEXT, TEXT),
     "Variant*": (TEXT, TEXT),
@@ -408,8 +407,6 @@ class Macro:
         wanted = len(SIGNATURES[self.name])
         if self.name in OPTIONAL_DISPLAY:
             return len(self.arguments) in (wanted - 1, wanted)
-        if self.name == "Redirect":  # and a written anchor
-            return len(self.arguments) in (wanted, wanted + 1)
         return len(self.arguments) == wanted
 
 
@@ -479,14 +476,6 @@ def walk(
             if bracket is not None:
                 option = bracket.group("option").strip()
                 position = bracket.end()
-        # \Redirect[labels][anchor]{display}[targets]: a written anchor, kept
-        # as its last argument
-        written_anchor = None
-        if name == "Redirect" and option is not None:
-            bracket = OPTION_PATTERN.match(source, position, end)
-            if bracket is not None:
-                written_anchor = Argument(ANCHOR, bracket.group("option").strip(), bracket.start(), bracket.end())
-                position = bracket.end()
 
         arguments: list[Argument] = []
         for index, role in enumerate(roles):
@@ -528,8 +517,6 @@ def walk(
             display = arguments[0]
             anchor = option if option is not None else derived_anchor(display.text)
             arguments.insert(0, Argument(ANCHOR, anchor, display.start, display.start))
-        if written_anchor is not None and len(arguments) == len(roles):
-            arguments.append(written_anchor)
 
         macro = Macro(
             name=name,
@@ -1617,22 +1604,11 @@ def check_anchors(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     is written only where the derived one is taken: the build never renames
     an anchor, so a reference stays right when a homograph comes in. A head
     of two parts (tì- + <us>) may write its anchor, its spelling being no
-    name. A redirect is no target, a link going to what it names, unless it
-    writes an anchor to be linked by, a homograph's, its spelling and a
-    number: \\Redirect[trial][pxen2]{pxen}['en]."""
+    name. A redirect is no target: a link goes to what it names."""
     targets: dict[str, list[Macro]] = defaultdict(list)
     for macro in macros:
         if macro.name in DERIVED_ANCHOR:
             targets[anchor_of(macro)].append(macro)
-        elif macro.name == "Redirect" and len(macro.arguments) > 2:
-            written = macro.arguments[2].text
-            targets[written].append(macro)
-            spelled = derived_anchor(display_of(macro))
-            if not re.fullmatch(re.escape(spelled) + r"[1-9]\d*", written):
-                yield macro, (
-                    f"\\Redirect [{written}]: a redirect's anchor is its spelling and a number, "
-                    f"as a homograph's: [{spelled}2]"
-                )
     for anchor, definitions in targets.items():
         if len(definitions) < 2:
             continue
@@ -2536,7 +2512,7 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     for macro in macros:
         if macro.name != "Redirect":
             continue
-        display, targets = macro.arguments[:2]  # a written anchor after them
+        display, targets = macro.arguments
         if macro.option is not None:
             yield from check_label_list(macro, VARIANT_LABELS, macro.option)
         if not display.text.strip():

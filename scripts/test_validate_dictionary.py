@@ -34,7 +34,6 @@ from validate_dictionary import (
     check_anchors,
     check_homographs,
     derived_anchor,
-    find_references,
     homograph_key,
     main,
     check_labels,
@@ -2039,18 +2038,6 @@ class VariantTests(unittest.TestCase):
         self.assertEqual([macro.name for macro in macros], ["Redirect", "Ref"])
         self.assertTrue(macros[0].complete)
 
-    def test_redirect_may_write_an_anchor_after_its_labels(self) -> None:
-        # \Redirect[labels][anchor]{display}[targets]: the anchor last among
-        # its arguments, the display and targets where they always are
-        for source, option in ((r"\Redirect[trial][pxen2]{pxen}['en]", "trial"), (r"\Redirect[][pxen2]{pxen}['en]", "")):
-            with self.subTest(source=source):
-                macros = list(walk(source, Path("t.tex"), 0, len(source)))
-                redirect = macros[0]
-                self.assertEqual([argument.text for argument in redirect.arguments], ["pxen", "'en", "pxen2"])
-                self.assertEqual(redirect.option, option)
-                self.assertTrue(redirect.complete)
-                self.assertIn("pxen2", [reference.target for reference in find_references(macros) if reference.defines])
-
     def test_redirect_targets_are_anchors_with_commas_between(self) -> None:
         source = r"\Redirect{tsa\cp{tse}nge}[tsatseng, tseng]"
         refs = [macro for macro in walk(source, Path("t.tex"), 0, len(source)) if macro.name == "Ref"]
@@ -2714,28 +2701,6 @@ class AnchorTests(unittest.TestCase):
         )
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("redirect", messages[0])
-
-    def test_a_redirect_with_a_written_anchor_is_a_target(self) -> None:
-        # a homograph of a headword, linked by its anchor: the spelling and a
-        # number, as a headword's
-        self.assertEqual(
-            anchor_errors(
-                word(r"\B{fil}"),
-                r"\Redirect[short pl.][fil2]{fil}[pil]",
-                word(r"\B{pil}"),
-                r"\Headword{\B{x}}{\Sense{\Ref{fil2}.}}",
-            ),
-            [],
-        )
-
-    def test_a_redirect_anchor_other_than_its_spelling_and_a_number_is_an_error(self) -> None:
-        for anchor in ("fil", "pil2", "fil-2"):
-            with self.subTest(anchor=anchor):
-                messages = anchor_errors(word(r"\B{fil}"), rf"\Redirect[short pl.][{anchor}]{{fil}}[pil]", word(r"\B{pil}"))
-                # the bare spelling is the headword's too: a duplicate as well
-                ours = [message for message in messages if message.startswith(r"\Redirect [")]
-                self.assertEqual(len(ours), 1, messages)
-                self.assertIn("[fil2]", ours[0])
 
     def test_link_with_an_empty_target_is_an_error(self) -> None:
         messages = anchor_errors(r"\Headword{\B{x}}{\Sense{\Ref{ }{tìn}.}}")
@@ -3415,15 +3380,6 @@ class MainTests(unittest.TestCase):
         self.assertEqual(status, 1, output)
         # reported at the table's start
         self.assertIn("05_abbr.tex:2: error: label 'dual' is missing", output)
-
-    def test_a_redirect_with_a_written_anchor_passes_every_check(self) -> None:
-        letter = "\n".join((
-            r"\Headword{fil}{\Pronunciation{fil} \Grammar{n.} \Sense{toy.}}",
-            r"\Redirect[short pl.][fil2]{fil}[pil]",
-            r"\Headword{pil}{\Pronunciation{pil} \Grammar{n.} \Sense{stripe, as on \Ref{fil2}.}}",
-        ))
-        status, output = self.run_main(letter)
-        self.assertEqual(status, 0, output)
 
     def test_leftovers_are_checked(self) -> None:
         status, output = self.run_main(self.ENTRY, files={"00_dict.tex": "\\input{10_t}\n% \\end{document}\n"})

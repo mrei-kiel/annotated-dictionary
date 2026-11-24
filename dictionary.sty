@@ -1422,13 +1422,11 @@
 % without them: dat. oer [wɛɾ] or oeru [ˈwɛ.ɾu].
 % \Variant* is a regular form: printed the same, with no redirect;
 % regular number forms (dual, trial, pl., short pl.) are not given at all.
-% \Redirect[labels]{display}[targets] is a line of its own: the display in
-% bold, the labels, " : ", the targets with commas between them, and the
-% period. The targets are anchors; one left out is the anchor the display
-% spells, a form's (fìtrr). A form prints after its headword: trr ▹ fìtrr.
-% \Redirect[labels][anchor]{display}[targets] gives it an anchor a reference
-% can name: a homograph's, its spelling and a number, \Redirect[trial][pxen2]{pxen}['en],
-% \Ref{pxen2} printing pxen². Labels come from the closed list in
+% \Redirect[labels]{display}[targets] is a line of its own, no link target:
+% the display in bold, the labels, " : ", the targets with commas between
+% them, and the period. The targets are anchors; one left out is the anchor
+% the display spells, a form's (fìtrr). A form prints after its headword:
+% trr ▹ fìtrr. Labels come from the closed list in
 % scripts/validate_dictionary.py, printed by \__dictionary_label_print:n.
 \bool_new:N \g__dictionary_in_variants_bool
 \tl_new:N \l__dictionary_label_sep_tl
@@ -1521,23 +1519,19 @@
 % A redirect is a paragraph of its own, as a headword is.
 \int_new:N \g__dictionary_redirect_int
 \tl_new:N \l__dictionary_redirect_tl
-\NewDocumentCommand{\Redirect}{O{} o m o}
+\NewDocumentCommand{\Redirect}{O{} m o}
   {
     \par
     \group_begin:
       \hangindent = 0.3cm \scan_stop:
-      % its link target: the written anchor, or a running one (=1, =2, ..)
-      % for its guide word
       \int_gincr:N \g__dictionary_redirect_int
-      \IfNoValueTF {#2}
-        { \tl_set:Nx \l__dictionary_redirect_tl { = \int_use:N \g__dictionary_redirect_int } }
-        { \tl_set:Nn \l__dictionary_redirect_tl {#2} }
-      \exp_args:NV \__dictionary_word:nn \l__dictionary_redirect_tl {#3}
+      \tl_set:Nx \l__dictionary_redirect_tl { = \int_use:N \g__dictionary_redirect_int }
+      \exp_args:NV \__dictionary_word:nn \l__dictionary_redirect_tl {#2}
       \exp_args:NV \__dictionary_word_place:n \l__dictionary_redirect_tl
-      \textbf { \__dictionary_display_text:n {#3} \__dictionary_homograph_number: }
+      \textbf { \__dictionary_display_text:n {#2} \__dictionary_homograph_number: }
       \tl_if_blank:nF {#1} { \c_space_tl \__dictionary_labels:n {#1} }
       \nobreakspace : \nobreakspace
-      \__dictionary_anchor:nn {#4} {#3}
+      \__dictionary_anchor:nn {#3} {#2}
       \group_begin:
         \bool_set_true:N \l__dictionary_first_item_bool
         \exp_args:NV \clist_map_function:nN \l__dictionary_anchor_tl
@@ -2338,10 +2332,8 @@
 %   headword, and for homographs (also a regular number form spelled like another
 %   word: \Redirect[short pl.]{fil}[pil]), a line of its own in its place in grapheme order; the
 %   targets anchors with commas between; \Redirect{fì\cp{trr}} for a form, its target
-%   the anchor the display spells, printed after its headword (trr ▹ fìtrr); an
-%   anchor only where a reference links to it, a homograph's spelling and a number
-%   after the labels, \Redirect[trial][pxen2]{pxen}['en], as a homograph headword
-%   writes it; no IPA, no final period; labels coll., short, abbr., dual,
+%   the anchor the display spells, printed after its headword (trr ▹ fìtrr); no anchor
+%   and no link to it, no IPA, no final period; labels coll., short, abbr., dual,
 %   trial, pl., short pl., agent., gen., dat., pat., top., perf, imperf, the same on
 %   the variant and its redirect
 % \Form{\cp{pam}tsyìp}{-tsyìp}{\Pronunciation{..} \Grammar{n.} \Sense{gloss.}}
