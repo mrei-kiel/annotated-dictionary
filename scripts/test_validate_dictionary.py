@@ -160,7 +160,7 @@ class AgreementTests(unittest.TestCase):
     def test_soft_hyphens_colour_and_case_are_ignored(self) -> None:
         self.assertAgree(r"Tu\-te", r"\B{\cp{tu}te}")
 
-    def test_homonym_number_is_ignored(self) -> None:
+    def test_homograph_number_is_ignored(self) -> None:
         self.assertAgree(
             r"tu\-te\textsuperscript{\on{1}}",
             r"\B{\cp{tu}te}\textsuperscript{\on{1}}",
@@ -435,42 +435,15 @@ class ListTests(unittest.TestCase):
             r"(\ding{43}~\Ref{win}{win}, \Ref{tseng}{tseng})",
             r"(\ding{214}~\Ref{win}{win})",
             r"(\ding{43}~\Ref{win}{win}; \ding{214}~‹\Ref{<us>}{us}›)",
-            r"(\See{\Ref{win}{win}}, \Ref{tseng}{tseng})",
         ):
             with self.subTest(bracket=bracket):
                 messages = list_errors(" " + bracket)
                 self.assertEqual(len(messages), 1)
                 self.assertIn("\\SeeAlso", messages[0])
 
-    def test_free_text_bracket_with_a_symbol_passes(self) -> None:
-        self.assertEqual(
-            list_errors(r"(\emph{used with} \See{\Ref{win}{win}})"), []
-        )
-        self.assertEqual(
-            list_errors(r"(\See{\Ref{win}{win}}, with; \Ref{tseng}{tseng}, in)"),
-            [],
-        )
-
-    def test_see_standing_alone_after_the_gloss_is_a_see_also_list(self) -> None:
-        messages = list_errors("\\Sense{neural queue.\n  \\See{\\Ref{tseng}}\n}")
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("\\SeeAlso", messages[0])
-
-    def test_see_holding_no_reference_is_an_error(self) -> None:
-        messages = list_errors(r"\Sense{one. \Note{base: \See{\B{'aw-}}, rest: \See{\Ref{tseng}}}}")
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("no reference", messages[0])
-        self.assertEqual(list_errors(r"\Sense{one. \Note{base: \B{'aw-}, rest: \See{\Ref{tseng}}}}"), [])
-
-    def test_see_in_a_sentence_or_with_its_gloss_passes(self) -> None:
-        for body in (
-            r"\Sense{well. \See{\Ref{tseng}, the place}.}",
-            r"\Sense{pretend \Note{used with \See{\Ref{tseng}}}.}",
-            r"\Sense{x. \Use[to form conj.s]{\See{\Ref{win}, \Ref{tseng}}}}",
-            r"\Sense{last: \See{\Ref{win}, fast; \Ref{tseng}, place}; etc.}",
-        ):
-            with self.subTest(body=body):
-                self.assertEqual(list_errors(body), [])
+    def test_free_text_bracket_of_references_passes(self) -> None:
+        self.assertEqual(list_errors(r"(\emph{used with} \Ref{win}{win})"), [])
+        self.assertEqual(list_errors(r"(\Ref{win}{win}, with; \Ref{tseng}{tseng}, in)"), [])
 
 
 RELATED = {
@@ -1707,6 +1680,12 @@ def example_errors(body: str) -> list[str]:
 NAMES = "\n".join((
     r"\Headword{Rini}{\Pronunciation{\"Ri.ni} \Grammar{n.} \Category{female name}}",
     r"\Headword{Sorewn}{\Pronunciation{\"so.REwn} \Grammar{n.} \Category{female name}}",
+    r"\Headword{ikran}{\Pronunciation{\"ik.Ran} \Grammar{n.} \Sense{banshee.}}",
+    r"\Headword{Toruk Makto}{\Pronunciation{\"to.R\uU k \"mak.to} \Grammar{n.} \Sense{rider of Last Shadow.}}",
+    r"\Headword{makto}{\Pronunciation{\"mak.to} \Grammar{vtr.} \Sense{ride.}}",
+    r"\Headword{new}{\Pronunciation{nEw} \Grammar{vtr.} \Sense{want.}}",
+    r"\Headword{ta}{\Pronunciation{ta} \Grammar{adp.} \Sense{from.}}",
+    r"\Headword{me'}{\Pronunciation{mEP} \Grammar{adj.} \Sense{weak.}}",
 ))
 
 
@@ -1717,8 +1696,10 @@ def name_errors(body: str) -> list[str]:
 
 
 class NameTests(unittest.TestCase):
-    """Na'vi in English text is \\N{..}: a name headword's spelling, or Na'vi,
-    bare in a translation, a derivative gloss or a literal reading."""
+    """Na'vi in English text is \\N{..}: a headword's spelling, or Na'vi, bare
+    in an entry's English text (a gloss, a note, a use label, a translation, a
+    derivative's gloss, a literal reading), but for English words spelled like
+    one."""
 
     def test_bare_names_in_english_text_are_errors(self) -> None:
         for body, wanted in (
@@ -1729,7 +1710,11 @@ class NameTests(unittest.TestCase):
             (r"\Sense{x. \Example{Oe.}{I speak Na'vi.}{k}}", r"\N{Na'vi}"),
             (r"\Sense{x \Literally{Rini's way}.}", r"\N{Rini}"),
             (r"\Sense{x.} \Derivatives{\Derivative{tute}{the Na'vi people}}", r"\N{Na'vi}"),
-            (r"\Sense{x. \Example{Oe.}{the \emph{Rini}.}{k}}", r"\N{Rini}"),
+            (r"\Sense{x. \Example{Oe.}{the \emph{Rini}.}{k}}", r"\N*{Rini}"),
+            (r"\Sense{Rini's sister.}", r"\N{Rini}"),
+            (r"\Sense{a banshee, ikran.}", r"\N{ikran}"),
+            (r"\Sense{x \Note{ride an Ikran}.}", r"\N{Ikran}"),
+            (r"\Sense{x. \Use[with Toruk Makto]{y.}}", r"\N{Toruk Makto}"),
         ):
             with self.subTest(body=body):
                 messages = name_errors(body)
@@ -1741,7 +1726,8 @@ class NameTests(unittest.TestCase):
             r"\Sense{x. \Example{Rini new.}{\N{Rini} wants it; it is \N{Rini}'s.}{k}}",
             r"\Sense{x. \Example{Oe.}{I am \N{Sorewn'ite}, I speak \N{Na'vi}.}{k}}",
             r"\Sense{x. \Example{Oe.}{the language: \B{lì'fya leNa'vi}, \Ref{Rini}.}{k}}",
-            r"\Sense{Rini, a name; Na'vi.}",  # a gloss: not a translation
+            r"\Sense{a new way, \N{ikran}; \N{Toruk Makto}'s.}",  # new: English
+            r"\Sense{uni\-del\-ta tree, ``excuse me''.}",  # ta in a word, me' before a quote
             r"\Sense{x. \Example{Oe.}{Rinine and Rinis.}{k}}",  # other words
             r"\Sense{x. \Example{Oe.}{He said `\N{Rini}'.}{k}}",
             r"\Sense{x. \Example{Oe.}{Be my \N*{Rini}.}{k}}",
@@ -2385,7 +2371,7 @@ class FormTests(unittest.TestCase):
                 messages = form_errors(pam(body))
                 self.assertTrue(any("\\Form" in m and "order" in m for m in messages), messages)
 
-    def test_forms_in_alphabetical_order_pass_and_out_of_order_are_an_error(self) -> None:
+    def test_forms_in_grapheme_order_pass_and_out_of_order_are_an_error(self) -> None:
         a = form("pamtsyìp")
         b = form("pamyu", affixes=r"\Ref{-tsyìp}{\mbox{-tsyìp}}")
         self.assertEqual(form_errors(pam(a + " " + b)), [])
@@ -2877,7 +2863,7 @@ class SoftHyphenTests(unittest.TestCase):
         self.assertIn("\\Source", messages[0])
         self.assertEqual(self.errors(r"\Sense{the act of riding an ikran. \Source{dh}}"), [])
 
-    def test_hand_set_pointer_before_a_reference_is_an_error(self) -> None:
+    def test_hand_set_pointing_hand_before_a_reference_is_an_error(self) -> None:
         for source in (
             r"\Sense{pretend (\emph{used with} \ding{43}~\Ref{tsnì}).}",
             r"\Sense{one (\emph{base}: \ding{43} \B{'aw-}).}",
@@ -2886,49 +2872,8 @@ class SoftHyphenTests(unittest.TestCase):
             with self.subTest(source=source):
                 messages = self.errors(source)
                 self.assertEqual(len(messages), 1, messages)
-                self.assertIn("\\See", messages[0])
-
-    def test_list_trailing_after_see_is_an_error(self) -> None:
-        for source in (
-            r"\Use[to form conj.s]{\See{\Ref{alu}}, \Ref{krra}, \Ref{fwa}}",
-            r"\Sense{belong (\See{\Ref{hu}}, with; \Ref{mì}, in).}",
-            r"\Use[used with \See{\Ref{ne}} or \Ref{wä}]{aim.}",
-        ):
-            with self.subTest(source=source):
-                messages = self.errors(source)
-                self.assertEqual(len(messages), 1, messages)
-                self.assertIn("whole list", messages[0])
-
-    def test_whole_list_in_see_and_two_pointers_pass(self) -> None:
-        self.assertEqual(self.errors(r"\Use[x]{\See{\Ref{alu}, \Ref{krra}, \Ref{fwa}}}"), [])
-        self.assertEqual(self.errors(r"\Sense{belong (\See{\Ref{hu}, with; \Ref{mì}, in}).}"), [])
-        self.assertEqual(self.errors(r"\Use[use \See{\Ref{ro}} or \See{\Ref{ka}}]{x}"), [])
-
-    def test_see_and_a_pointer_not_before_a_reference_pass(self) -> None:
-        self.assertEqual(self.errors(r"\Sense{pretend (\emph{used with} \See{\Ref{tsnì}}).}"), [])
+                self.assertIn("\\SeeAlso", messages[0])
         self.assertEqual(self.errors(r"\Example{Yak si nìskien.}{Turn to the right.~\ding{43}}{b-x}"), [])
-
-    def test_gloss_trailing_after_see_is_an_error(self) -> None:
-        for source in (
-            r"\Sense{mate (\See{\Ref{hu}}, with s.o.), marry s.o.}",
-            r"\Sense{blow (\See{\Ref{ne}}, on).}",
-            "\\Sense{well.\n  \\See{\\Ref{Ayvitrayä Ramunong}}, the Well of Souls.\n}",
-        ):
-            with self.subTest(source=source):
-                messages = self.errors(source)
-                self.assertEqual(len(messages), 1, messages)
-                self.assertIn("gloss", messages[0])
-
-    def test_gloss_inside_see_and_other_text_after_it_pass(self) -> None:
-        for source in (
-            r"\Sense{mate (\See{\Ref{hu}, with s.o.}), marry s.o.}",
-            "\\Sense{well.\n  \\See{\\Ref{Ayvitrayä Ramunong}, the Well of Souls}.\n}",
-            r"\Use[with the child]{be pregnant \emph{with}, use \See{\Ref{nga'}}, e.g. \Example{A.}{B.}{k}}",
-            r"\Sense{\Note{base: \See{\Ref{ki-}}, rest: \See{\Ref{-hin}}}}",
-            r"\Sense{\emph{of the verbs} \See{\Ref{peng} \emph{and} \Ref{stawm}}, (the news) that.}",
-        ):
-            with self.subTest(source=source):
-                self.assertEqual(self.errors(source), [])
 
 
 class EqualDisplayTests(unittest.TestCase):
@@ -3071,7 +3016,7 @@ class HandMarkupTests(unittest.TestCase):
         for markup, expected in (
             (r"\Sense{(+\emph{control}) touch.}", "\\Control"),
             (r"\Sense{they (3\textsuperscript{rd} person plural).}", "\\Ordinal"),
-            (r"\Sense{one-seventh, $\frac{1}{7}$.}", "\\Fraction"),
+            (r"\Sense{one-seventh, \frac{1}{7}.}", "\\Fraction"),
             (r"\Sense{\on{56} (decimal), \on{70} (octal).}", "\\Numeral"),
             (r"\Sense{in ‹1› \emph{to form the past}.}", "\\InfixSlot"),
             (r"\Sense{in pre-‹1›}", "\\InfixSlot"),
@@ -3097,24 +3042,26 @@ class HandMarkupTests(unittest.TestCase):
                 self.assertEqual(len(messages), 1, messages)
                 self.assertIn(expected, messages[0])
 
-    def test_pointer_after_with_is_an_error(self) -> None:
+    def test_see_in_an_entry_is_an_error(self) -> None:
+        # the pointing hand stands only in a \SeeAlso list
         for markup in (
             r"\Sense{force \Note{used with \See{\Ref{tsnì}}}.}",
-            r"\Sense{x \Use[with \See{\Ref{sre}}]{by.}}",
-            r"\Sense{x \Use[often with \See{\Ref{<äng>}}]{lonely.}}",
-            r"\Sense{say, together with~\See{\Ref{san}}.}",
+            r"\Sense{one. \Note{base: \See{\Ref{ki-}}, rest: \See{\Ref{-hin}}}}",
+            r"\Sense{x. \Use[to form conj.s]{\See{\Ref{alu}, \Ref{krra}}}}",
         ):
             with self.subTest(markup=markup):
                 messages = chapter_markup(markup)
-                self.assertEqual(len(messages), 1, messages)
-                self.assertIn("plain reference", messages[0])
-        for markup in (
-            r"\Sense{force \Note{used with \Ref{tsnì}}.}",
-            r"\Sense{one. \Note{base: \See{\Ref{ki-}}, rest: \See{\Ref{-hin}}}}",
-            r"\Sense{purple \Note{the color \See{\Ref{'om}}}.}",
-        ):
+                self.assertTrue(messages and all("\\SeeAlso" in message for message in messages), messages)
+        self.assertEqual(
+            chapter_markup(r"\Sense{one. \Note{base: \Ref{ki-}, rest: \Ref{-hin}}} \SeeAlso{kinä}"), []
+        )
+
+    def test_curly_quotes_are_errors(self) -> None:
+        for markup in (r"\Example{Oe.}{he’d teach me.}{k}", r"\Sense{the Na’vi.}", "\\Sense{a “word”.}"):
             with self.subTest(markup=markup):
-                self.assertEqual(chapter_markup(markup), [])
+                messages = chapter_markup(markup)
+                self.assertTrue(messages and all("straight" in message for message in messages), messages)
+        self.assertEqual(chapter_markup(r"\Example{Oe.}{he'd teach me ``now''.}{k}"), [])
 
     def test_commands_off_the_list_are_errors(self) -> None:
         for markup, name, reason in (
@@ -3124,6 +3071,8 @@ class HandMarkupTests(unittest.TestCase):
             (r"\Use[to express]{\B{nari si} \texttt{+} \Placeholder{root verb}}", "\\texttt", "not a command"),
             (r"\Sense{a sound like \ae.}", "\\ae", "outside IPA"),
             (r"\Sense{see \LINK{https://x/}{there}.}", "\\LINK", "not a command"),
+            (r"\Sense{drop \em of a liquid.}", "\\em", "\\emph"),
+            (r"\Sense{the square, $x^2$.}", "math", "\\$"),
         ):
             with self.subTest(markup=markup):
                 messages = chapter_markup(markup)
@@ -3222,21 +3171,22 @@ class HandMarkupTests(unittest.TestCase):
         self.assertIn("\\Ref{trram}", notices[1][1])
 
     def test_bold_word_before_a_label_is_no_phrase(self) -> None:
-        source = r"\Headword{'aw}{\Pronunciation{Paw} \Grammar{num.} \Sense{one. \Note{base: \B{'aw-}, rest: \See{\Ref{-aw}}}}}"
+        source = r"\Headword{'aw}{\Pronunciation{Paw} \Grammar{num.} \Sense{one. \Note{base: \B{'aw-}, rest: \Ref{-aw}}}}"
         self.assertEqual(list(bold_notices(Path("t.tex"), source, {})), [])
 
-    def test_italic_word_spelled_like_a_headword_is_noticed(self) -> None:
+    def test_italic_english_word_spelled_like_a_headword_is_noticed(self) -> None:
+        # a Na'vi word in \emph is an error (check_names); an English one may be either
         source = (
             r"\begin{Chapter}{T}{T \I{[t]} (\emph{tìftang})}"
             r"\Headword{ta}{\Pronunciation{ta} \Grammar{adp.} \Sense{from."
-            r" \Example{Oe.}{Be my \emph{ikran}, \N*{ikran}; \emph{really}.}{k}}}"
+            r" \Example{Oe.}{Use \emph{var} like \emph{new}, \N*{ikran}; \emph{really}.}{k}}}"
             r"\end{Chapter}"
         )
-        notices = list(italic_notices(Path("t.tex"), source, {"ikran", "ta", "tìftang"}))
+        notices = list(italic_notices(Path("t.tex"), source, {"ikran", "new", "var", "ta", "tìftang"}))
         self.assertEqual(len(notices), 1, notices)
         _, kind, message = notices[0]
         self.assertEqual(kind, "italic Na'vi")
-        self.assertIn("\\N*{ikran}", message)
+        self.assertIn("\\N*{new}", message)
 
 
 class MainTests(unittest.TestCase):

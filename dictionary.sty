@@ -1266,8 +1266,6 @@
 \__dictionary_new_list:Nn \Synonym { = }
 \__dictionary_new_list:Nn \SeeAlso { \ding{43} }
 \__dictionary_new_list:Nn \Opposite { \ding{214} }
-% References pointed to within a sentence, the whole list: (used with ☞ 'efu).
-\NewDocumentCommand \See { m } { \ding { 43 } \nobreakspace #1 }
 \int_new:N \g__dictionary_depth_int
 % A list outside every part, after one, starts a new line.
 \cs_new_protected:Npn \__dictionary_list:nn #1#2
@@ -2162,21 +2160,25 @@
 % An entry holds the package's macros and of other commands only \emph, \textsc,
 %   \hyp (English), \ldots, \$ and \- (English); tipa's \textcorner \t \ae \s \~
 %   and \uU only in IPA (\Pronunciation, \Reef, \Spoken, \I{[]}); any other is an
-%   error, letters typed as they are (Noël); \LINK{url}{text} only outside entries; a plain /
+%   error, letters typed as they are (Noël); quotes straight, ' `..' ``..'', no
+%   curly ’ “”; no math, a dollar \$; \LINK{url}{text} only outside entries; a plain /
 %   anywhere in an entry (set as \slash, a line may break after it), no \slash
 % Na'vi is hyphenated by the build (\__dictionary_navi:n): no \-, \mbox or \hyp in Na'vi,
 %   every word breaking by the syllable rules alone (ho-e-ta, swi-za-wit), an
 %   affix's hyphen kept to its letters (-ti, tì-), a plain - between pieces; Na'vi in
-%   English text, a name in a gloss or translation, is written \N{Neytiri}, or \B{..}
-%   in bold, a Na'vi word named in italics \N*{teylu}, never \emph{teylu}; a name
-%   headword or Na'vi bare in a translation, a derivative gloss or \Literally is an
-%   error (an English 's outside, \N{Rini}'s, a Na'vi ending inside,
-%   \N{Sorewn'ite}); English keeps English hyphenation, and \- where it needs one
+%   English text, a name or a word in a gloss, note, use label or translation, is
+%   written \N{Neytiri}, \N{ikran}, or \B{..} in bold, a Na'vi word named in italics
+%   \N*{teylu}, never \emph{teylu}; a headword's or form's spelling, or Na'vi, bare
+%   in an entry's English text is an error (an English 's outside, \N{Rini}'s, a
+%   Na'vi ending inside, \N{Sorewn'ite}), but for the English words spelled like
+%   one (to, a, way, new, ..: ENGLISH_WORDS in scripts/validate_dictionary.py);
+%   English keeps English hyphenation, and \- where it needs one
 % \Example{Oe new kivä. | Oel new futa kivä.}{I want to go.}{ln-frommerian-email}
 %   for an example citing a source key from 05_sources.tex; | between renderings,
 %   {|} for a verse break; \Example*{..}{..} when deliberately unsourced;
 %   \Source{key} for a source of the word or a note, in a head after its last label
-%   or right after the variant it sources (\Variant[coll.]{syìm}{..} \Source{..});
+%   or right after the variant it sources, its \Note between them
+%   (\Variant[coll.]{syìm}{..} \Source{..});
 %   \Literally{..} for [lit. ..]
 % \Headword{t\cp{ì}n}{..}: the macro sets the display bold; its anchor is tìn, the
 %   spelling of the display: commands and braces dropped, letters as written (ì, ä,
@@ -2195,7 +2197,7 @@
 %   \HL{}{} only outside entries
 % Signs come from macros, never \ding by hand: \Category{flora} (botany, flora)
 %   and \Category{military} (military, combat, archery) print their sign, as
-%   \Use[flora] does; \SeeAlso and \See print ☞, \Opposite ⇔
+%   \Use[flora] does; \SeeAlso prints ☞, \Opposite ⇔
 % \Etymology{tìng, nari} \Synonym{..} \SeeAlso{..} \Opposite{..} for a bracket holding
 %   only references: a comma list of anchors, \Ref only for an item with a display
 %   (\Ref[form]{tsenge}{tseng}, the form the word holds); a display names a form only
@@ -2207,15 +2209,11 @@
 %   \Etymology; a \Synonym or \Opposite is listed back by its target; a word stands
 %   in one list of an entry: not in \Synonym and \Opposite both, nor in \SeeAlso
 %   beside \Etymology, \Derivatives, \Synonym or \Opposite;
-%   a repeated \SeeAlso adds a ;-group; \See{\Ref{..}, \Ref{..}} for ☞ before
-%   references a sentence points the reader to (base: \See{\Ref{ki-}}, the color
-%   \See{\Ref{'om}}), holding at least one reference (a word with no entry is
-%   plain: base: \B{'aw-}) and the whole list (glosses, and, or, ; with it:
-%   last: \See{\Ref{trram}, yesterday; \Ref{kaymam}, last evening}), never
-%   \ding{43} by hand; a word the sentence uses is a plain reference (used
-%   with \Ref{tsnì}, the verbs \Ref{peng} \emph{and} \Ref{stawm}, mate
-%   (\Ref{hu}, with s.o.)), a \See after with an error; references alone
-%   after the gloss are a \SeeAlso
+%   a repeated \SeeAlso adds a ;-group; ☞ stands only in a \SeeAlso list: a
+%   reference in a sentence is a plain \Ref (used with \Ref{tsnì}, base:
+%   \Ref{ki-}, last: \Ref{trram}, yesterday), a word with no entry plain bold
+%   (base: \B{'aw-}), never \ding{43} by hand; references alone after the
+%   gloss are a \SeeAlso
 % \Derivatives{\Derivative{anchor}{gloss, no final period}}, last in the entry; the
 %   target's display prints, with its homograph number; \Derivative{anchor}[display]{..}
 %   only where the display differs, \Derivative[form]{..}[..]{..} as on \Ref

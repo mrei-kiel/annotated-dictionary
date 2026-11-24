@@ -62,7 +62,6 @@ SIGNATURES = {
     "Synonym": (ANCHORS,),
     "SeeAlso": (ANCHORS,),
     "Opposite": (ANCHORS,),
-    "See": (TEXT,),
     "Pronunciation": (TEXT,),
     "Reef": (TEXT, TEXT),
     "Grammar": (TEXT,),
@@ -354,9 +353,6 @@ REFERENCE_PATTERN = re.compile(
     r"(?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})?"
 )
 LIST_SYMBOL_PATTERN = re.compile(r"\\ding\s*\{(?:43|214)\}")
-SEE_PATTERN = re.compile(r"\\See\s*\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}")
-# A \See right after "with" (\emph{used with} too).
-SEE_WITH_PATTERN = re.compile(r"\bwith\}?[\s~]*\\See\s*\{")
 LIST_PUNCTUATION_PATTERN = re.compile(r"[\s,;~‹›]")
 LIST_GAP_PATTERN = re.compile(r"[ \t]*(?:\r?\n[ \t]*)?")
 
@@ -633,6 +629,15 @@ def find_references(macros: Iterable[Macro]) -> Iterator[Reference]:
                 )
 
 
+def children_of(macros: Iterable[Macro]) -> defaultdict[Macro, list[Macro]]:
+    """Each macro's children, the macros standing in its arguments, in order."""
+    children: defaultdict[Macro, list[Macro]] = defaultdict(list)
+    for macro in macros:
+        if macro.parent is not None:
+            children[macro.parent].append(macro)
+    return children
+
+
 def enclosing_headword(macro: Macro) -> Macro | None:
     parent = macro.parent
     while parent is not None and parent.name != "Headword":
@@ -888,10 +893,7 @@ def check_references(
 def check_derivatives(
     macros: list[Macro], headwords: dict[str, CollationKey]
 ) -> Iterator[tuple[Macro, str]]:
-    children: dict[Macro, list[Macro]] = defaultdict(list)
-    for macro in macros:
-        if macro.parent is not None:
-            children[macro.parent].append(macro)
+    children = children_of(macros)
 
     for macro in macros:
         if macro.name == "Derivatives":
@@ -939,7 +941,6 @@ def brackets(source: str, start: int, end: int) -> Iterator[tuple[int, int]]:
 
 def holds_only_references(text: str) -> bool:
     """Whether a bracket's text is a hand-written ☞ or ⇔ list of references."""
-    text = SEE_PATTERN.sub(r"\\ding{43}~\1", text)
     if not LIST_SYMBOL_PATTERN.search(text):
         return False
     rest = REFERENCE_PATTERN.sub("", text)
@@ -965,10 +966,7 @@ def check_reference_list(
 
 
 def check_lists(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]]:
-    children: dict[Macro, list[Macro]] = defaultdict(list)
-    for macro in macros:
-        if macro.parent is not None:
-            children[macro.parent].append(macro)
+    children = children_of(macros)
     lists = {
         (macro.path, macro.start): macro for macro in macros if macro.name in LISTS
     }
@@ -1020,25 +1018,8 @@ def check_lists(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]]:
                 line = macro.source.count("\n", 0, start) + 1
                 yield Location(macro.path, line), (
                     "bracket of references must be written as \\SeeAlso or "
-                    "\\Opposite, without \\See or a hand-written \\ding"
+                    "\\Opposite, without a hand-written \\ding"
                 )
-
-    # \See holding only references, a sentence of its own closing its part:
-    # a list, which \SeeAlso sets in its bracket
-    for macro in macros:
-        if macro.name != "See" or macro.container is None:
-            continue
-        if not REFERENCE_PATTERN.search(macro.arguments[0].text):
-            yield macro, (
-                "\\See holds no reference: its pointer leads to an entry; a word without "
-                "one is written plain, \\B{..}"
-            )
-            continue
-        before = macro.source[macro.container.start : macro.start].rstrip()
-        after = macro.source[macro.end : macro.container.end]
-        rest = LIST_PUNCTUATION_PATTERN.sub("", REFERENCE_PATTERN.sub("", macro.arguments[0].text))
-        if before.endswith((".", "?", "!")) and not after.strip() and not rest:
-            yield macro, "\\See standing alone after the gloss: a list of references is \\SeeAlso{..}"
 
 
 def list_owner(macro: Macro) -> Macro | None:
@@ -1300,10 +1281,7 @@ def gloss_text(scope: Macro, top: list[Macro], start: int, end: int) -> str:
 
 def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Senses, uses and sub-uses, and what a part may hold."""
-    children: dict[Macro, list[Macro]] = defaultdict(list)
-    for macro in macros:
-        if macro.parent is not None:
-            children[macro.parent].append(macro)
+    children = children_of(macros)
 
     for macro in macros:
         if macro.name in PARTS:
@@ -1459,10 +1437,7 @@ def check_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Each \\Form: in an entry's body, after its uses and before its lists,
     in grapheme order; its affixes references to affix entries; its body
     a head with a \\Pronunciation and a \\Grammar of its own."""
-    children: dict[Macro, list[Macro]] = defaultdict(list)
-    for macro in macros:
-        if macro.parent is not None:
-            children[macro.parent].append(macro)
+    children = children_of(macros)
     affixes = affix_entries(macros)
     spelled_headwords: set[str] = set()
     headwords: set[str] = set()
@@ -2014,6 +1989,12 @@ def spelling_notice(display: str, ipa: str, reef: bool) -> str | None:
     return None
 
 
+def as_spelled(sound: str) -> str:
+    """An IPA sound as the syllable notice compares it: \\uU as u, the
+    reading spelling_as_ipa gives the letter."""
+    return "u" if sound == FOREST_U else sound
+
+
 def ipa_syllable_sounds(ipa: str) -> list[list[str]]:
     """The sounds of each syllable of one IPA word, split at its dots and its
     stress marks (ni"{}\\ae); \\uU read as u, as spelling_as_ipa reads the
@@ -2024,7 +2005,7 @@ def ipa_syllable_sounds(ipa: str) -> list[list[str]]:
             if token[0] in '."':
                 found.append([])
         elif token.lastgroup != "silent" and (sound := ipa_sound(token)) != r"\textcorner":
-            found[-1].append("u" if sound == FOREST_U else sound)
+            found[-1].append(as_spelled(sound))
     return [sounds for sounds in found if sounds]
 
 
@@ -2038,7 +2019,7 @@ def syllable_notice(display: str, ipa: str) -> str | None:
         return None
     rule = syllables(word)
     wanted = [
-        ["u" if sound == FOREST_U else sound for sound in spelling_as_ipa(syllable, SPELLING_SOUNDS)]
+        [as_spelled(sound) for sound in spelling_as_ipa(syllable, SPELLING_SOUNDS)]
         for syllable in rule
     ]
     have = ipa_syllable_sounds(ipa)
@@ -2449,15 +2430,44 @@ def check_variant_case_order(
         reached[run] = max(reached.get(run, -1), index)
 
 
+def check_variant_bodies(
+    macros: list[Macro], children: dict[Macro, list[Macro]]
+) -> Iterator[tuple[Macro, str]]:
+    """A variant pronounced like its head's first pronunciation (a
+    headword's in its head, a form's in its own) has an empty body."""
+    head_ipa: dict[Macro, str] = {}
+    for macro in macros:
+        if macro.name == "Pronunciation" and not in_variant(macro) and enclosing_part(macro) is None:
+            head = enclosing_form(macro) or enclosing_headword(macro)
+            if head is not None:
+                head_ipa.setdefault(head, macro.arguments[0].text.strip())
+    for macro in macros:
+        if macro.name not in VARIANTS:
+            continue
+        head = enclosing_form(macro) or enclosing_headword(macro)
+        pronunciation = next(
+            (
+                child for child in children[macro]
+                if child.name == "Pronunciation" and child.container is macro.arguments[1]
+            ),
+            None,
+        )
+        if head is None or pronunciation is None or pronunciation.option is not None:
+            continue
+        ipa = head_ipa.get(head)
+        if pronunciation.arguments[0].text.strip() == ipa:
+            yield macro, (
+                f"\\{macro.name} {macro.arguments[0].text.strip()!r} is pronounced like its head "
+                f"[{ipa}]: leave its body empty"
+            )
+
+
 def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Variants in the entries and forms, and the redirects that send their
     spelling to the headword or the form. Every form has a redirect of its
     own spelling. A variant pronounced like its head's first pronunciation
     has an empty body; sibling variants name their cases in case order."""
-    children: dict[Macro, list[Macro]] = defaultdict(list)
-    for macro in macros:
-        if macro.parent is not None:
-            children[macro.parent].append(macro)
+    children = children_of(macros)
 
     headwords = {
         macro.arguments[0].text.strip(): macro
@@ -2507,16 +2517,9 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"\\Redirect{{..}}, or \\Redirect{{..}}[{anchor}] where it is spelled otherwise"
                 )
 
-    # each head's first pronunciation: a headword's in its head, a form's in its own
-    head_ipa: dict[Macro, str] = {}
-    for macro in macros:
-        if macro.name == "Pronunciation" and not in_variant(macro) and enclosing_part(macro) is None:
-            head = enclosing_form(macro) or enclosing_headword(macro)
-            if head is not None:
-                head_ipa.setdefault(head, macro.arguments[0].text.strip())
-
     inherited = inherited_labels(macros)
     yield from check_variant_case_order(macros, inherited)
+    yield from check_variant_bodies(macros, children)
     for macro in macros:
         if macro.name not in VARIANTS:
             continue
@@ -2546,19 +2549,6 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             # redirect where it is spelled like the form
             anchor = form.arguments[0].text.strip()
             own |= word_forms(form.arguments[1].text)
-        pronunciation = next(
-            (
-                child for child in children[macro]
-                if child.name == "Pronunciation" and child.container is macro.arguments[1]
-            ),
-            None,
-        )
-        ipa = head_ipa.get(form or entry)
-        if pronunciation is not None and pronunciation.option is None and pronunciation.arguments[0].text.strip() == ipa:
-            yield macro, (
-                f"\\{macro.name} {word.strip()!r} is pronounced like its head [{ipa}]: "
-                "leave its body empty"
-            )
         for spelling in sorted(word_forms(word) - own):
             labels = redirected.get((spelling, anchor))
             if macro.name == "Variant*":
@@ -2603,10 +2593,7 @@ def entry_keys(macros: list[Macro]) -> dict[Macro, tuple[CollationKey, str | Non
     its own: it takes that of the spelling it shares with the form or headword
     it points at, or with a variant or dialect form in it, the form first; with
     none, its key is the spelling alone and its IPA None."""
-    children: dict[Macro, list[Macro]] = defaultdict(list)
-    for macro in macros:
-        if macro.parent is not None:
-            children[macro.parent].append(macro)
+    children = children_of(macros)
     anchored = {
         anchor_of(macro): macro for macro in macros if macro.name in ("Headword", FORM_MACRO)
     }
@@ -2725,13 +2712,10 @@ def check_head_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """A \\Source in a head stands after its last label (a name's: male name.
     dh), or right after the variant it sources, a \\Note between allowed
     (säyìm or coll. syìm b n.)."""
-    children: dict[Macro, list[Macro]] = defaultdict(list)
-    for macro in macros:
-        if macro.parent is not None:
-            children[macro.parent].append(macro)
+    children = children_of(macros)
     for macro in macros:
         head = macro.parent
-        if macro.name != "Source" or head is None or head.name not in DERIVED_ANCHOR:
+        if macro.name != "Source" or head is None or head.name not in ("Headword", FORM_MACRO):
             continue
         if macro.container is not head.arguments[-1]:
             continue
@@ -2851,27 +2835,15 @@ NAVI_HAND_MARKUP = (
 )
 # Hand markup a macro has replaced, anywhere in the entries.
 REPLACED_MARKUP = (
-    (re.compile(r"\{\\em(?![A-Za-z])"), "{\\em ..}: write \\emph{..}"),
+    (re.compile(r"\\em(?![A-Za-z])"), "\\em, {\\em ..}: write \\emph{..}"),
     (
         re.compile(r"\\cb(?![A-Za-z])"),
         "\\cb: a source's mark is \\Source{key}, which sets it",
     ),
     (
         re.compile(r"\\ding\s*\{43\}[\s~]*(?=\\Ref|\\B(?![A-Za-z])|‹)"),
-        "\\ding{43} before a reference: write \\See{..} around the reference",
-    ),
-    (
-        # the next item straight after, or after a gloss ending in ; or .
-        re.compile(
-            SEE_PATTERN.pattern
-            + r"(?=(?:\s*(?:[,;]|or|\\emph\{and\})|,[^\\{}()]*[;.])\s*(?:\\Ref|‹))"
-        ),
-        "\\See followed by more of its list: put the whole list in \\See{..}",
-    ),
-    (
-        # a gloss of the reference, closing the bracket or the sentence
-        re.compile(SEE_PATTERN.pattern + r"(?=,[ \t]*[A-Za-z][^\\{}()\n]*(?:\)|\.[ \t]*(?:\n|\}|$)))"),
-        "\\See followed by its reference's gloss: put the gloss inside \\See{..}",
+        "\\ding{43} before a reference: the pointing hand stands only in a \\SeeAlso list; "
+        "write the reference plain",
     ),
 )
 
@@ -2926,6 +2898,10 @@ CHAPTER_MARKUP = (
         "\\textsuperscript in an entry: an ordinal is \\Ordinal{3}; homograph numbers are generated",
     ),
     (re.compile(r"\\frac(?![A-Za-z])"), "\\frac in an entry: write \\Fraction{1}{7}"),
+    # quotes typed straight: ' (the glottal stop's letter in Na'vi too), `..', ``..''
+    (re.compile(r"[‘’“”]"), "a curly quote in an entry: type the straight ' (`..' and ``..'' for quotes)"),
+    # math, $..$, has no place in an entry; a dollar is \$
+    (re.compile(r"(?<!\\)\$(?:[^$\\]|\\.)*\$"), "math in an entry: write the text (a dollar as \\$)"),
     (re.compile(r"\(decimal\)"), "a numeral's value by hand: write \\Numeral{56}"),
     (re.compile(r"\\emph\s*\{\s*control\s*\}"), "a control mark by hand: write \\Control{+} or \\Control{-}"),
     (re.compile(r"\bin (?:pre-)?‹(?:pre-)?\d›"), "an infix's slot by hand: write \\InfixSlot{1} after its \\Grammar"),
@@ -2944,10 +2920,10 @@ CHAPTER_MARKUP = (
     ),
     (LISTED_LABEL_EMPH_PATTERN, "a listed label in \\emph: write \\Grammar{..} or \\Category{..}, in a gloss too"),
     (
-        # ☞ points to an entry to look at; a word the sentence uses is a
-        # plain reference: used with \Ref{tsnì}
-        SEE_WITH_PATTERN,
-        "\\See after with: a word the sentence uses is a plain reference; drop the \\See, keep its references",
+        # the pointing hand stands only in a \SeeAlso list; a reference in a
+        # sentence is plain: used with \Ref{tsnì}, base: \Ref{ki-}
+        re.compile(r"\\See(?![A-Za-z])"),
+        "\\See in an entry: the pointing hand stands only in a \\SeeAlso list; write the reference plain",
     ),
     (
         # \emph holding only Na'vi; a title of mixed words keeps its \emph
@@ -2966,9 +2942,12 @@ ENTRY_COMMANDS = frozenset(
 )
 IPA_COMMANDS = frozenset({"textcorner", "t", "ae", "s", "~", "uU"})
 OWN_MESSAGE_COMMANDS = frozenset(
-    {"em", "cb", "ding", "slash", "FormMark", "DialectForm", "\\", "textup", "textsuperscript", "frac", "HL"}
+    {"em", "cb", "See", "ding", "slash", "FormMark", "DialectForm", "\\", "textup", "textsuperscript", "frac", "HL"}
 )
+# \I{[..]}: IPA in free text.
 IPA_PATTERN = re.compile(r"\\I(?![A-Za-z])\s*(?=\{)")
+# The macros holding IPA, with the index of their IPA argument.
+IPA_ARGUMENTS = {"Pronunciation": 0, "Reef": 1, "Spoken": 1}
 
 
 def ipa_spans(source: str, macros: Iterable[Macro]) -> list[tuple[int, int]]:
@@ -2976,7 +2955,7 @@ def ipa_spans(source: str, macros: Iterable[Macro]) -> list[tuple[int, int]]:
     IPA, and \\I{..}."""
     spans = []
     for macro in macros:
-        index = {"Pronunciation": 0, "Reef": 1, "Spoken": 1}.get(macro.name)
+        index = IPA_ARGUMENTS.get(macro.name)
         if index is not None and index < len(macro.arguments):
             spans.append((macro.arguments[index].start, macro.arguments[index].end))
     for match in IPA_PATTERN.finditer(source):
@@ -3029,78 +3008,128 @@ def in_navi(macro: Macro) -> bool:
     return any(start <= macro.start < end for start, end in bold_spans(macro.source))
 
 
-# Na'vi in English text is written \N{..}. The English arguments checked, by
-# index: a translation, a derivative's gloss, a literal reading.
-ENGLISH_ARGUMENTS = {"Example": 1, "Example*": 1, "Derivative": 2, "Literally": 0}
-# Na'vi words English text names besides the names: the language and people.
+# Na'vi in English text is written \N{..}: a headword's or form's spelling,
+# and Na'vi, wherever an entry's English text names it. The English arguments,
+# by index (a use's label is English too): a gloss, a note, a translation, a
+# derivative's gloss, a literal reading, a phrase's gloss.
+ENGLISH_ARGUMENTS = {
+    "Sense": 0, "Use": 0, "SubUse": 0, "Note": 0, "Example": 1, "Example*": 1,
+    "Derivative": 2, "Literally": 0, "Phrase": 1,
+}
+# Na'vi words English text names besides the headwords: the language, the people.
 NAVI_WORDS = ("Na'vi",)
-# Macros whose arguments a name may stand in without \N: Na'vi set otherwise,
-# or no text.
-NAME_FREE_MACROS = ("Ref", "HL", "Spoken", "Phrase", "Placeholder", "Source")
+# English words spelled like a Na'vi headword, which English text holds bare.
+ENGLISH_WORDS = frozenset({
+    "a", "e", "few", "flew", "key", "law", "lie", "man", "new", "paw", "pay", "raw",
+    "run", "sang", "say", "set", "to", "um", "vin", "way", "win", "ya",
+})
+# A head's spelling the \N rule reads: words of letters, ' within them.
+NAVI_WORD_SPELLING_PATTERN = re.compile(r"'?[^\W\d_][\w']*(?: '?[^\W\d_][\w']*)*")
 
 
-def name_spellings(macros: Iterable[Macro]) -> frozenset[str]:
-    """The spellings of the headwords and forms whose \\Category holds a
-    name (male name, clan name, ..), and Na'vi."""
-    names = set(NAVI_WORDS)
+def navi_spellings(macros: Iterable[Macro]) -> frozenset[str]:
+    """The spellings of the headwords and forms (no affix), and Na'vi; the
+    ENGLISH_WORDS left out."""
+    words = set(NAVI_WORDS)
     for macro in macros:
-        if macro.name == "Category" and re.search(r"\bname\b", macro.arguments[0].text):
-            head = enclosing_form(macro) or enclosing_headword(macro)
-            if head is not None:
-                names.add(spelling(head.arguments[1].text))
-    return frozenset(names)
+        if macro.name in DERIVED_ANCHOR:
+            word = spelling(macro.arguments[1].text)
+            if NAVI_WORD_SPELLING_PATTERN.fullmatch(word) and word.lower() not in ENGLISH_WORDS:
+                words.add(word)
+    return frozenset(words)
+
+
+# A word of the text: letters and the apostrophes within and after them, not
+# a piece of a command's name or of a hyphenated word (del\-ta).
+TEXT_WORD_PATTERN = re.compile(r"(?<![\w'\\-])'?[^\W\d_][\w']*")
+NAVI_ENDING_PATTERN = re.compile(r"'[^\W\d_]+(?!\w)")
 
 
 @cache
-def name_pattern(names: frozenset[str]) -> re.Pattern[str]:
-    """A name as a word of its own, with a Na'vi ending it takes (Sorewn'ite)
-    or an English 's."""
-    alternatives = "|".join(re.escape(name) for name in sorted(names, key=len, reverse=True))
-    return re.compile(rf"(?<![\w'’\\])(?P<name>{alternatives})(?P<ending>['’][^\W\d_]+)?(?!\w)")
+def navi_word_lookup(words: frozenset[str]) -> dict[str, tuple[str, ...]]:
+    """The words lowercased, by their first word, the longest first."""
+    lookup: dict[str, list[str]] = defaultdict(list)
+    for word in words:
+        lookup[word.split(" ")[0].lower()].append(word.lower())
+    return {first: tuple(sorted(found, key=len, reverse=True)) for first, found in lookup.items()}
 
 
-def bare_names(
-    source: str, start: int, end: int, names: frozenset[str], navi: list[tuple[int, int]]
+def navi_word_end(source: str, start: int, word: str, lookup: dict[str, tuple[str, ...]]) -> int | None:
+    """Where one of the words starting at start ends, in any case, the text's
+    word being word: a Na'vi ending it takes inside (Sorewn'ite), an English
+    's outside (Rini's); None where none starts there. The first word is the
+    text's word or a piece of it before an apostrophe, the longest first."""
+    pieces = [word] + [word[:index] for index in range(len(word) - 1, 0, -1) if word[index] == "'"]
+    for piece in pieces:
+        for spelled in lookup.get(piece.lower(), ()):
+            stop = start + len(spelled)
+            if source[start:stop].lower() != spelled or (stop < len(source) and source[stop].isalnum()):
+                continue
+            ending = NAVI_ENDING_PATTERN.match(source, stop)
+            if ending is not None and ending.group().lower() != "'s":
+                return ending.end()
+            return stop
+    return None
+
+
+def bare_navi_words(
+    source: str, start: int, end: int, words: frozenset[str], skip: list[tuple[int, int]]
 ) -> Iterator[tuple[int, int]]:
-    """Each name standing bare between start and end, outside the spans in
-    navi: its start and end, a Na'vi ending inside (\\N{Sorewn'ite}), an
-    English 's outside (\\N{Rini}'s)."""
-    for match in name_pattern(names).finditer(source, start, end):
-        if any(a <= match.start() < b for a, b in navi):
+    """Each of the words standing bare between start and end, in any case,
+    outside the spans in skip: its start and end, a Na'vi ending inside
+    (\\N{Sorewn'ite}), an English 's outside (\\N{Rini}'s). A word ending in '
+    right before another ' is not read: the two close a quote (``excuse me'')."""
+    lookup = navi_word_lookup(words)
+    found_until = start  # the end of the last word found: Makto in Toruk Makto is read with it
+    for match in TEXT_WORD_PATTERN.finditer(source, start, end):
+        if match.start() < found_until or any(a <= match.start() < b for a, b in skip):
             continue
-        ending = match.group("ending") or ""
-        yield match.start(), match.end("name") if ending in ("", "'s", "’s") else match.end()
+        stop = navi_word_end(source, match.start(), match.group(), lookup)
+        if stop is None or (source[stop - 1] == "'" and source.startswith("'", stop)):
+            continue
+        found_until = stop
+        yield match.start(), stop
 
 
-def english_name_spans(macros: list[Macro]) -> dict[str, list[tuple[int, int]]]:
-    """Per source, where a name needs no \\N: \\B, \\N and NAME_FREE_MACROS."""
-    spans: dict[str, list[tuple[int, int]]] = {}
+EMPH_BEFORE_PATTERN = re.compile(r"\\emph\s*\{\s*$")
+
+
+def bare_navi_places(macros: list[Macro]) -> Iterator[tuple[Macro, int, int, bool]]:
+    """Each Na'vi word bare in an entry's English text (ENGLISH_ARGUMENTS and
+    use labels), outside \\B, \\N, \\I and the macros the text holds, which
+    are read for themselves: the macro, the word's start and end, and whether
+    it is all an \\emph holds (an italic Na'vi word, \\N*)."""
+    words = navi_spellings(macros)
+    children = children_of(macros)
+    marked: dict[str, list[tuple[int, int]]] = {}
     for macro in macros:
-        if macro.source not in spans:
-            spans[macro.source] = list(bold_spans(macro.source))
-        if macro.name in NAME_FREE_MACROS:
-            spans[macro.source].append((macro.start, macro.end))
-    return spans
+        arguments = [macro.label] if macro.label is not None else []
+        index = ENGLISH_ARGUMENTS.get(macro.name)
+        if index is not None and index < len(macro.arguments):
+            arguments.append(macro.arguments[index])
+        if not arguments:
+            continue
+        if macro.source not in marked:
+            marked[macro.source] = list(bold_spans(macro.source)) + ipa_spans(macro.source, ())
+        for argument in arguments:
+            skip = marked[macro.source] + [
+                (child.start, child.end) for child in children[macro] if child.container is argument
+            ]
+            for start, end in bare_navi_words(macro.source, argument.start, argument.end, words, skip):
+                italic = (
+                    EMPH_BEFORE_PATTERN.search(macro.source, max(0, start - 12), start) is not None
+                    and re.match(r"\s*\}", macro.source[end:]) is not None
+                )
+                yield macro, start, end, italic
 
 
 def check_names(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """A name, or Na'vi, bare in English text: a translation, a derivative's
-    gloss or a literal reading. \\N sets it as Na'vi, hyphenated by the build's
-    rule, not by English patterns."""
-    names = name_spellings(macros)
-    navi = english_name_spans(macros)
-    seen: set[tuple[str, int]] = set()  # a \Literally in a translation
-    for macro in macros:
-        index = ENGLISH_ARGUMENTS.get(macro.name)
-        if index is None or index >= len(macro.arguments):
-            continue
-        argument = macro.arguments[index]
-        for start, end in bare_names(macro.source, argument.start, argument.end, names, navi[macro.source]):
-            if (macro.source, start) in seen:
-                continue
-            seen.add((macro.source, start))
-            word = macro.source[start:end]
-            yield macro, f"{word!r} bare in English text: Na'vi is written \\N{{{word}}}"
+    """A Na'vi word bare in an entry's English text: \\N sets it as Na'vi,
+    hyphenated by the build's rule, not by English patterns; \\N* in italics."""
+    for macro, start, end, italic in bare_navi_places(macros):
+        word = macro.source[start:end]
+        written = f"\\N*{{{word}}}" if italic else f"\\N{{{word}}}"
+        yield macro, f"{word!r} bare in English text: Na'vi is written {written}"
 
 
 def bracket_text(source: str, start: int) -> str:
@@ -3218,6 +3247,7 @@ def bold_notices(
             yield line, "bold phrase", f"\\B{{{text}}} with a gloss: write \\Phrase{{..}}{{..}}"
 
 
+# \emph{word}: one word in italics, no command in it.
 EMPH_WORD_PATTERN = re.compile(r"\\emph\s*\{\s*([^{}\s\\]+)\s*\}")
 
 
@@ -3231,17 +3261,19 @@ def entries_start(source: str, chapter: re.Match[str]) -> int:
 
 
 def italic_notices(path: Path, source: str, heads: set[str]) -> Iterator[tuple[Location, str, str]]:
-    """\\emph{word} in a letter's entries, the word spelled like a headword or
-    form: an italic Na'vi word, which \\N*{..} sets (English patterns break
-    a plain \\emph). heads holds the heads' spellings."""
+    """\\emph{word} in a letter's entries, the word an English one spelled
+    like a headword or form (ENGLISH_WORDS): maybe the Na'vi word in italics,
+    which \\N*{..} sets (the Na'vi words are errors, check_names). heads holds
+    the heads' spellings."""
     for chapter in CHAPTER_PATTERN.finditer(source):
         for match in EMPH_WORD_PATTERN.finditer(source, entries_start(source, chapter), chapter.end(1)):
             word = match.group(1)
-            if word in heads:
+            if word in heads and word.lower() in ENGLISH_WORDS:
                 yield (
                     Location(path, source.count("\n", 0, match.start()) + 1),
                     "italic Na'vi",
-                    f"\\emph{{{word}}} is spelled like a headword: an italic Na'vi word is \\N*{{{word}}}",
+                    f"\\emph{{{word}}} is spelled like a headword or form: if it is the Na'vi "
+                    f"word, write \\N*{{{word}}}",
                 )
 
 
