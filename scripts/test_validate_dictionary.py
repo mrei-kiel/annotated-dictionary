@@ -1930,13 +1930,16 @@ class SourceTests(unittest.TestCase):
         )
         messages = source_errors(
             post + other + thread
+            + r"\DefineSource[a]{b-w}{b}{https://naviteri.org/2026/01/w/}"
             + r"\DefineSource{b-x-1143}{b}{https://naviteri.org/2011/09/x/comment-page-1/#comment-1143}"
-            + r"\DefineSource{ln-t-msg56}{ln}{https://forum.learnnavi.org/language-updates/t/msg56/#msg56}",
-            cited + r"\Source{b-x-1143}\Source{ln-t-msg56}",
+            + r"\DefineSource{ln-t-msg56}{ln}{https://forum.learnnavi.org/language-updates/t/msg56/#msg56}"
+            + r"\DefineSource{b-x-9}{b}{https://naviteri.org/2026/01/w/#comment-9}",
+            cited + r"\Source{b-w}\Source{b-x-1143}\Source{ln-t-msg56}\Source{b-x-9}",
         )
-        self.assertEqual(len(messages), 2, messages)
+        self.assertEqual(len(messages), 3, messages)
         self.assertIn("'b-x-2-1143'", messages[0])
         self.assertIn("'ln-t-56'", messages[1])
+        self.assertIn("'b-w-9'", messages[2])
 
     def test_urls_not_shaped_as_their_sites_are_an_error(self) -> None:
         self.assertEqual(
@@ -1957,14 +1960,16 @@ class SourceTests(unittest.TestCase):
             r"\DefineSource{ln-u-56}{ln}{https://forum.learnnavi.org/language-updates/u/msg56}"
             r"\DefineSource{b-x}{b}{https://naviteri.org/2013/04/x/}"
             r"\DefineSource{b-x-7}{b}{https://naviteri.org/2013/04/x/#comment-7}"
-            r"\DefineSource{b-z}{b}{https://web.archive.org/web/2010/http://x.com:80/a}",
-            r"\Source{ln-t}\Source{ln-u-56}\Source{b-x}\Source{b-x-7}\Source{b-z}",
+            r"\DefineSource{b-z}{b}{https://web.archive.org/web/2010/http://x.com:80/a}"
+            r"\DefineSource{ln-v-57}{ln}{https://forum.learnnavi.org/language-updates/v/msg57/#msg578}",
+            r"\Source{ln-t}\Source{ln-u-56}\Source{b-x}\Source{b-x-7}\Source{b-z}\Source{ln-v-57}",
         )
-        self.assertEqual(len(messages), 4, messages)
+        self.assertEqual(len(messages), 5, messages)
         self.assertIn("ends in /", messages[0])
         self.assertIn("msg56/#msg56", messages[1])
         self.assertIn("comment-page-1/", messages[2])
         self.assertIn(":80", messages[3])
+        self.assertIn("msg57/#msg57", messages[4])
 
     def test_unsourced_copy_of_a_sourced_example_is_an_error(self) -> None:
         definition = r"\DefineSource{b-x}{b}{https://x/}"
@@ -1985,9 +1990,11 @@ class SourceTests(unittest.TestCase):
     def test_source_before_its_sentences_period_is_an_error(self) -> None:
         definition = r"\DefineSource{b-x}{b}{https://x/}"
         self.assertEqual(source_errors(definition, r"\Sense{every, all of. \Source{b-x}}"), [])
-        messages = source_errors(definition, r"\Sense{every, all of \Source{b-x}.}")
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("period", messages[0])
+        for body in (r"\Sense{every, all of \Source{b-x}.}", r"\Sense{every, all of \Source{b-x} .}"):
+            with self.subTest(body=body):
+                messages = source_errors(definition, body)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("period", messages[0])
 
 
 class ExampleTests(unittest.TestCase):

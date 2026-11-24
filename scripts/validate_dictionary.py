@@ -2664,51 +2664,69 @@ def check_entry_order(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
 
 FORUM_HOST = "forum.learnnavi.org"
 BLOG_HOST = "naviteri.org"
-# A forum message is linked as …/<board>/<topic>/msg56/#msg56, a blog comment
-# as …/<year>/<month>/<post>/comment-page-1/#comment-7 on the posts to 2016,
-# …/<post>/#comment-7 on the later ones: the page, then the id.
-FORUM_MESSAGE_PATTERN = re.compile(r"(?P<page>.*/)msg(?P<id>\d+)/?(?:#msg\d+)?")
-FORUM_MESSAGE_SHAPE = re.compile(r"/msg(\d+)/#msg\1")
-BLOG_COMMENT_PATTERN = re.compile(r"(?P<page>.*?/)(?:comment-page-1/)?#comment-(?P<id>\d+)")
-LAST_PAGED_COMMENTS = 2016
+LAST_PAGED_COMMENT_YEAR = 2016  # the blog links comments on posts to this year on comment-page-1/
 PORT_80_PATTERN = re.compile(r"://[^/]*:80(?=/|$)")
 
 
-def comment_of(url: str) -> tuple[str, str] | None:
-    """The post or topic a blog comment or forum message link points into,
-    without its closing slash, and the comment's or message's id."""
-    pattern = {BLOG_HOST: BLOG_COMMENT_PATTERN, FORUM_HOST: FORUM_MESSAGE_PATTERN}.get(
-        urlsplit(url).hostname or ""
-    )
-    match = pattern.fullmatch(url) if pattern else None
-    return (match["page"].rstrip("/"), match["id"]) if match else None
+@dataclass(frozen=True)
+class CommentLink:
+    """A link to a blog comment or forum message: its kind, the post's or
+    topic's URL without its closing slash, the id, and how the link should
+    have been written if it is not."""
+
+    kind: str
+    page: str
+    id: str
+    shape_error: str | None
+
+
+def comment_link(url: str) -> CommentLink | None:
+    """A forum message is linked as <topic>/msg56/#msg56; a blog comment as
+    <post>/comment-page-1/#comment-7 on the posts to 2016, <post>/#comment-7
+    on the later ones."""
+    host = urlsplit(url).hostname
+    if host == FORUM_HOST:
+        match = re.fullmatch(r"(?P<page>.*?)/msg(?P<id>\d+)(?P<rest>.*)", url)
+        if match is None:
+            return None
+        number = match["id"]
+        error = None if match["rest"] == f"/#msg{number}" else (
+            f"a forum message is linked as <topic>/msg{number}/#msg{number}"
+        )
+        return CommentLink("message", match["page"], number, error)
+    if host == BLOG_HOST:
+        match = re.fullmatch(r"(?P<page>.*?)/(?P<paged>comment-page-1/)?#comment-(?P<id>\d+)", url)
+        if match is None:
+            return None
+        year = re.search(rf"{re.escape(BLOG_HOST)}/(\d{{4}})/", url)
+        error = None
+        if year and int(year[1]) <= LAST_PAGED_COMMENT_YEAR and not match["paged"]:
+            error = (
+                f"a comment on a post to {LAST_PAGED_COMMENT_YEAR} is linked on comment-page-1/, "
+                "as the blog serves it"
+            )
+        return CommentLink("comment", match["page"], match["id"], error)
+    return None
 
 
 def check_url_shape(key: str, url: str) -> Iterator[str]:
-    """A link as its site writes the rest of its links: a forum topic ends in
-    /, a forum message is …/msgN/#msgN, a comment on a blog post to 2016 is on
-    comment-page-1/, and no host names port 80."""
+    """A link as its site writes the rest of its links: a comment or message
+    as comment_link reads it, a forum topic ending in /, no host naming port
+    80."""
     if PORT_80_PATTERN.search(url):
         yield f"source {key!r}: its URL names port :80; write the host without it"
+    link = comment_link(url)
+    if link is not None:
+        if link.shape_error:
+            yield f"source {key!r}: {link.shape_error}"
+        return
     parts = urlsplit(url)
-    if parts.hostname == FORUM_HOST and len(parts.path.strip("/").split("/")) >= 2:
-        if re.search(r"/msg\d", parts.path):
-            if not FORUM_MESSAGE_SHAPE.search(url):
-                number = re.search(r"/msg(\d+)", parts.path)[1]
-                yield f"source {key!r}: a forum message is linked as <topic>/msg{number}/#msg{number}"
-        elif not parts.path.endswith("/"):
-            yield f"source {key!r}: a forum topic's URL ends in /"
-    if parts.hostname == BLOG_HOST and parts.fragment.startswith("comment-"):
-        year = re.match(r"/(\d{4})/", parts.path)
-        if year and int(year[1]) <= LAST_PAGED_COMMENTS and not parts.path.endswith("/comment-page-1/"):
-            yield (
-                f"source {key!r}: a comment on a post to {LAST_PAGED_COMMENTS} is linked on "
-                "comment-page-1/, as the blog serves it"
-            )
+    if parts.hostname == FORUM_HOST and parts.path.count("/") >= 2 and not parts.path.endswith("/"):
+        yield f"source {key!r}: a forum topic's URL ends in /"
 
 
 def navi_words(text: str) -> str:
-    """A Na'vi field's words, to find one sentence quoted in two places: its
+    """A Na'vi field's words, to find one sentence cited in two places: its
     spelling lowercased, punctuation and brackets dropped."""
     return " ".join(re.sub(r"[^\w']+", " ", spelling(text).lower()).split())
 
@@ -2740,8 +2758,11 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
 
     defined: dict[str, Macro] = {}
     places: dict[tuple[str, str], str] = {}
-    pages: dict[str, str] = {}  # a URL defined without an origin, without its closing slash: its key
-    comments: list[tuple[Macro, str, str, str]] = []
+    # a page's URL without its closing slash: the key of its source, one
+    # without an origin before one with
+    plain_keys: dict[str, str] = {}
+    origin_keys: dict[str, str] = {}
+    definitions: list[tuple[Macro, str, str, str]] = []
     for macro in macros:
         if macro.name != "DefineSource":
             continue
@@ -2757,9 +2778,9 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield macro, f"source {key!r} has the site {site!r}: its key starts with {site + '-'!r}"
         for message in check_url_shape(key, url):
             yield macro, message
-        if url and not origin:
-            pages.setdefault(url.rstrip("/"), key)
-        comments.append((macro, key, url, origin))
+        if url:
+            (origin_keys if origin else plain_keys).setdefault(url.rstrip("/"), key)
+        definitions.append((macro, key, url, origin))
         escaped = re.search(r"\\[#%_&$~]", url)
         if escaped is not None:
             yield macro, (
@@ -2786,15 +2807,16 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
 
     # a comment's or message's key is its post's or topic's with the id, and
     # an origin's code after it where the key names one
-    for macro, key, url, origin in comments:
-        comment = comment_of(url)
-        if comment is None or comment[0] not in pages:
+    page_keys = origin_keys | plain_keys
+    for macro, key, url, origin in definitions:
+        link = comment_link(url)
+        if link is None or link.page not in page_keys:
             continue
-        wanted = f"{pages[comment[0]]}-{comment[1]}"
+        wanted = f"{page_keys[link.page]}-{link.id}"
         if key not in (wanted, f"{wanted}-{origin}" if origin else wanted):
             yield macro, (
-                f"source {key!r} links {'message' if '/msg' in url else 'comment'} {comment[1]} "
-                f"of {pages[comment[0]]!r}: its key is {wanted!r}"
+                f"source {key!r} links {link.kind} {link.id} of {page_keys[link.page]!r}: "
+                f"its key is {wanted!r}"
             )
 
     cited: set[str] = set()
@@ -2810,8 +2832,6 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield macro, f"\\{macro.name} source {key!r} is not defined"
         if macro.name == "Example":
             sourced[navi_words(macro.arguments[0].text)].add(key)
-        elif macro.source.startswith(".", macro.end):
-            yield macro, f"\\Source{{{key}}} stands before its sentence's period: it follows it"
     for key, macro in defined.items():
         if key not in cited:
             yield macro, f"source {key!r} is never cited"
@@ -2820,17 +2840,23 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         if keys:
             yield macro, (
                 f"\\Example* {spelling(macro.arguments[0].text)!r} is cited elsewhere from "
-                f"{', '.join(map(repr, sorted(keys)))}: it takes that key"
+                f"{', '.join(map(repr, sorted(keys)))}: it cites "
+                f"{'that key' if len(keys) == 1 else 'one of them'}"
             )
-    yield from check_head_sources(macros)
+    yield from check_source_places(macros)
 
 
-def check_head_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """A \\Source in a head stands after its last label (a name's: male name.
-    dh), or right after the variant it sources, a \\Note between allowed
-    (säyìm or coll. syìm b n.)."""
+def check_source_places(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """A \\Source in a sentence stands after its period. A \\Source in a head
+    stands after its last label (a name's: male name. dh), or right after the
+    variant it sources, a \\Note between allowed (säyìm or coll. syìm b n.)."""
     children = children_of(macros)
     for macro in macros:
+        if macro.name == "Source" and re.match(r"\s*\.", macro.source[macro.end:macro.end + 20]):
+            yield macro, (
+                f"\\Source{{{macro.arguments[-1].text.strip()}}} stands before its sentence's "
+                "period: a source follows the period"
+            )
         head = macro.parent
         if macro.name != "Source" or head is None or head.name not in ("Headword", FORM_MACRO):
             continue
