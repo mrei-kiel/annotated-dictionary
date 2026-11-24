@@ -25,7 +25,9 @@ from validate_dictionary import (
     check_heads,
     bold_notices,
     check_displays,
+    check_changelog,
     check_hand_markup,
+    check_leftovers,
     check_marks,
     check_names,
     check_anchors,
@@ -3202,6 +3204,87 @@ class HandMarkupTests(unittest.TestCase):
         self.assertIn("\\N*{new}", message)
 
 
+class FrontMatterTests(unittest.TestCase):
+    """Markup that prints wrong anywhere, leftovers in comments, and the
+    printed entries of the change log."""
+
+    def test_markup_that_prints_wrong_is_an_error(self) -> None:
+        for markup, expected in (
+            # the index's command: indents a paragraph, sets no item
+            (r"\begin{itemize}\item a \subitem b\end{itemize}", "\\subitem"),
+            # a line break ending the paragraph: an empty line, badness 10000
+            ("\\begin{tabular}{l}a\\end{tabular} \\\\\n\nNote", "\\end{tabular}"),
+            # the tie set over the bracket
+            (r"\I{\t{[ts}Un]}", "\\t{"),
+        ):
+            with self.subTest(markup=markup):
+                messages = check_hand_markup_messages(markup)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(expected, messages[0])
+
+    def test_the_same_written_right_passes(self) -> None:
+        for markup in (
+            r"\begin{itemize}\item a \begin{itemize}\item b\end{itemize}\end{itemize}",
+            "\\begin{tabular}{l}a \\\\\n\\end{tabular}\n\n\\medskip\nNote",
+            r"\I{[\t{ts}Un]}",
+        ):
+            with self.subTest(markup=markup):
+                self.assertEqual(check_hand_markup_messages(markup), [])
+
+    def test_a_commented_out_input_include_or_end_is_an_error(self) -> None:
+        source = "\n".join((
+            r"\input{06_a} % the letters",
+            r"% \include{01_intro}",
+            r"%\input{37_change}",
+            r"  % \end{document}",
+            r"\% \input{x}",
+            r"% the letters",
+        ))
+        found = list(check_leftovers(Path("00_dict.tex"), source))
+        self.assertEqual([location.line for location, _ in found], [2, 3, 4], found)
+        self.assertIn("leftover", found[0][1])
+
+    def changelog(self, entries: str) -> list[tuple[int, str]]:
+        source = "\\begin{list}{}{}\n" + entries + "\n\\end{list}\n"
+        return [(location.line - 1, message) for location, message in check_changelog(Path("c.tex"), source)]
+
+    def test_a_link_on_http_is_an_error(self) -> None:
+        found = self.changelog(r"\item[2014-08-31] presented on \LINK{http://forum.example.org/x/}{LN}.")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("https://", found[0][1])
+        self.assertEqual(self.changelog(r"\item[2014-08-31] on \LINK{https://forum.example.org/x/}{LN}."), [])
+
+    def test_a_link_followed_by_a_bracket_is_an_error(self) -> None:
+        found = self.changelog(r"\item[2026-07-29] corrected \HL{-ti}{\B{-ti}}(\emph{tsari irayo, ma Sìkxaw}).")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("space", found[0][1])
+
+    def test_links_of_a_list_are_separated_by_a_comma_and_a_space(self) -> None:
+        for separator in (" ", ",", " , "):
+            with self.subTest(separator=separator):
+                found = self.changelog(rf"\item[2026-07-29] to \HL{{hoet}}{{\B{{hoet}}}}{separator}\HL{{kame}}{{\B{{kame}}}}.")
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("', '", found[0][1])
+        for separator in (", ", ",\n", " and ", ", and ", "; "):
+            with self.subTest(separator=separator):
+                self.assertEqual(
+                    self.changelog(rf"\item[2026-07-29] to \HL{{hoet}}{{\B{{hoet}}}}{separator}\HL{{kame}}{{\B{{kame}}}}."),
+                    [],
+                )
+
+    def test_a_link_twice_in_one_list_is_an_error(self) -> None:
+        found = self.changelog(
+            "\\item[2026-07-29] to \\HL{zare'}{\\B{zare'}}, \\HL{sweyn}{\\B{sweyn}} (\\emph{a.}),\n"
+            "\\HL{zare'}{\\B{zare'}}; removed x from the \\HL{zare'}{\\B{zare'}} derivatives.\n\n"
+            "\\item[2026-06-06] to \\HL{zare'}{\\B{zare'}}, \\HL{tsun}{\\B{tsun}}, \\HL{tsun}{\\B{tsùn}}."
+        )
+        # the second zare' of the first list; a list ends at a semicolon and
+        # with its entry, and a link with another display (a Reef spelling)
+        # is another
+        self.assertEqual([line for line, _ in found], [2], found)
+        self.assertIn("twice in one list", found[0][1])
+
+
 class MainTests(unittest.TestCase):
     """A run over a repository's .tex files: the errors main reports itself,
     the notices switch and the abbreviations table."""
@@ -3214,9 +3297,13 @@ class MainTests(unittest.TestCase):
         {abbreviation_key(label) for label in GRAMMAR + CATEGORIES + VARIANT_LABELS} | set(LIST_SYMBOLS.values())
     )
 
-    def run_main(self, letter: str, *arguments: str, rows: frozenset[str] = ROWS) -> tuple[int, str]:
+    def run_main(
+        self, letter: str, *arguments: str, rows: frozenset[str] = ROWS, files: dict[str, str] | None = None
+    ) -> tuple[int, str]:
         with tempfile.TemporaryDirectory() as folder:
             repository = Path(folder)
+            for name, text in (files or {}).items():
+                (repository / name).write_text(text, encoding="utf-8")
             table = "".join(rf"{row} & = & x \\" + "\n" for row in sorted(rows))
             (repository / "05_abbr.tex").write_text(
                 "x\n" + r"\begin{tabular}{lcl}" + "\n" + table + r"\end{tabular}" + "\n", encoding="utf-8"
@@ -3261,6 +3348,15 @@ class MainTests(unittest.TestCase):
         self.assertEqual(status, 1, output)
         # reported at the table's start
         self.assertIn("05_abbr.tex:2: error: label 'dual' is missing", output)
+
+    def test_leftovers_and_the_change_log_are_checked(self) -> None:
+        status, output = self.run_main(self.ENTRY, files={
+            "00_dict.tex": "\\input{10_t}\n% \\end{document}\n",
+            "37_change.tex": "\\begin{list}{}{}\n\\item[2014-08-31] on \\LINK{http://x.org/}{LN}.\n\\end{list}\n",
+        })
+        self.assertEqual(status, 1, output)
+        self.assertIn("00_dict.tex:2: error: ", output)
+        self.assertIn("37_change.tex:2: error: ", output)
 
 
 if __name__ == "__main__":

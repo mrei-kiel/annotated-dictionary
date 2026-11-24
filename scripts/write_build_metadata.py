@@ -34,18 +34,17 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def main() -> None:
-    args = parse_args()
-    if any(character in args.url for character in "\r\n{}\\%#"):
-        raise ValueError("Build URL contains a character that is unsafe in LaTeX")
-
-    legacy_metadata_support = r"""
-% Supply release metadata to dictionary revisions from before these hooks existed.
+LEGACY_METADATA_SUPPORT = r"""
+% Supply release metadata to dictionary revisions from before these hooks
+% existed. A revision has them if it defines \DictionaryBuildFooter (first in
+% 00_dict.tex, then in the package) or \DictionaryMakeTitle (the package,
+% which now holds the footer itself).
 \makeatletter
 \newif\ifDictionaryLegacyMetadata
 \AddToHook{cmd/maketitle/before}{%
   \date{\DictionaryReleaseDate}%
-  \ifcsname DictionaryBuildFooter\endcsname
+  \ifcsname DictionaryMakeTitle\endcsname
+  \else\ifcsname DictionaryBuildFooter\endcsname
   \else
     \global\DictionaryLegacyMetadatatrue
     \definecolor{DictionaryBuildMetadata}{gray}{0.45}%
@@ -68,7 +67,7 @@ def main() -> None:
       \def\@oddfoot{\DictionaryBuildFooter}%
       \let\@evenfoot\@oddfoot
     }%
-  \fi
+  \fi\fi
 }
 \AddToHook{cmd/maketitle/after}{%
   \ifDictionaryLegacyMetadata
@@ -78,17 +77,26 @@ def main() -> None:
 \makeatother
 """.strip()
 
-    wrapper = "\n".join(
+
+def wrapper(date: str, identifier: str, url: str) -> str:
+    """The wrapper's text: the build's metadata, then the dictionary."""
+    if any(character in url for character in "\r\n{}\\%#"):
+        raise ValueError("Build URL contains a character that is unsafe in LaTeX")
+    return "\n".join(
         (
-            rf"\def\DictionaryReleaseDate{{{latex_escape(args.date)}}}",
-            rf"\def\DictionaryBuildIdentifier{{{latex_escape(args.identifier)}}}",
-            rf"\def\DictionaryBuildUrl{{{args.url}}}",
-            legacy_metadata_support,
+            rf"\def\DictionaryReleaseDate{{{latex_escape(date)}}}",
+            rf"\def\DictionaryBuildIdentifier{{{latex_escape(identifier)}}}",
+            rf"\def\DictionaryBuildUrl{{{url}}}",
+            LEGACY_METADATA_SUPPORT,
             r"\input{00_dict.tex}",
             "",
         )
     )
-    args.output.write_text(wrapper, encoding="utf-8", newline="\n")
+
+
+def main() -> None:
+    args = parse_args()
+    args.output.write_text(wrapper(args.date, args.identifier, args.url), encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

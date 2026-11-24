@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
@@ -2851,6 +2852,29 @@ REPLACED_MARKUP = (
         "write the reference plain",
     ),
 )
+# Markup that prints wrong wherever it stands, the chapters before the
+# letters included, which no closed list of commands covers.
+LAYOUT_MARKUP = (
+    (
+        re.compile(r"\\subitem(?![A-Za-z])"),
+        "\\subitem, the index's command, sets no item: a nested itemize sets a sub-point",
+    ),
+    (
+        re.compile(r"\\end\s*\{tabular\}\s*\\\\"),
+        "\\\\ after \\end{tabular} ends the paragraph with an empty line: drop it, \\medskip for space",
+    ),
+    (re.compile(r"\\t\s*\{\s*\["), "a bracket inside \\t{..}: the tie is set over it; write [\\t{ts}..]"),
+)
+# A file read, or the document's end, in a comment: left from building a part
+# of the book.
+LEFTOVER_PATTERN = re.compile(r"\\(?:input|include)\s*\{|\\end\s*\{document\}")
+# The change log: history as written, but for what prints wrong.
+CHANGELOG_FILE = "37_change.tex"
+HTTP_LINK_PATTERN = re.compile(r"\\LINK\s*\{\s*http://")
+# A list of an entry ends with its clause or the entry.
+LIST_END_PATTERN = re.compile(r"\\item(?![A-Za-z])|;")
+LINK_GAP_PATTERN = re.compile(r"[\s,]*")
+LINK_SEPARATOR_PATTERN = re.compile(r",\s+")
 
 
 @cache
@@ -2947,7 +2971,10 @@ ENTRY_COMMANDS = frozenset(
 )
 IPA_COMMANDS = frozenset({"textcorner", "t", "ae", "s", "~", "uU"})
 OWN_MESSAGE_COMMANDS = frozenset(
-    {"em", "cb", "See", "ding", "slash", "FormMark", "DialectForm", "\\", "textup", "textsuperscript", "frac", "HL"}
+    {
+        "em", "cb", "See", "ding", "slash", "FormMark", "DialectForm", "\\", "textup", "textsuperscript", "frac",
+        "HL", "subitem",
+    }
 )
 # \I{[..]}: IPA in free text.
 IPA_PATTERN = re.compile(r"\\I(?![A-Za-z])\s*(?=\{)")
@@ -3284,9 +3311,9 @@ def italic_notices(path: Path, source: str, heads: set[str]) -> Iterator[tuple[L
 
 def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]:
     """No \\-, \\mbox or \\hyp in Na'vi: the build hyphenates it (IPA keeps
-    its own check); no {\\em ..} or \\cb anywhere; no \\slash, \\FormMark,
-    \\DialectForm, other markup a macro sets, or usage note by hand in a
-    letter's entries."""
+    its own check); no {\\em ..}, \\cb or markup that prints wrong
+    (LAYOUT_MARKUP) anywhere; no \\slash, \\FormMark, \\DialectForm, other
+    markup a macro sets, or usage note by hand in a letter's entries."""
     macros = list(walk(source, path, 0, len(source)))
     spans = navi_spans(source, macros)
     found = []
@@ -3294,7 +3321,7 @@ def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]
         for match in pattern.finditer(source):
             if any(start <= match.start() < end for start, end in spans):
                 found.append((match.start(), message))
-    for pattern, message in REPLACED_MARKUP:
+    for pattern, message in REPLACED_MARKUP + LAYOUT_MARKUP:
         for match in pattern.finditer(source):
             found.append((match.start(), message))
     for chapter in CHAPTER_PATTERN.finditer(source):
@@ -3305,6 +3332,43 @@ def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]
         found.extend(unlisted_commands(source, body, chapter.end(1), ipa_spans(source, macros)))
         for position in hand_notes(source, macros, body, chapter.end(1)):
             found.append((position, "a usage note by hand, (\\emph{..}): write \\Note{..}"))
+    for position, message in sorted(found):
+        yield Location(path, source.count("\n", 0, position) + 1), message
+
+
+def check_leftovers(path: Path, source: str) -> Iterator[tuple[Location, str]]:
+    """A commented-out \\input, \\include or \\end{document}, left from
+    building a part of the book. source is the file as written."""
+    for number, (line, kept) in enumerate(zip(source.splitlines(), strip_comments(source).splitlines()), 1):
+        if LEFTOVER_PATTERN.search(line, len(kept)):
+            yield Location(path, number), (
+                "a commented-out \\input, \\include or \\end{document}: a leftover; delete it"
+            )
+
+
+def check_changelog(path: Path, source: str) -> Iterator[tuple[Location, str]]:
+    """The change log's printed entries, history as written, but no link on
+    http://, a space between a link and its bracket, the links of a list
+    separated by ', ', and no link twice in one list (up to a semicolon or
+    the next \\item)."""
+    found = [(match.start(), "a link on http://: write https://") for match in HTTP_LINK_PATTERN.finditer(source)]
+    links = sorted(
+        (macro for macro in walk(source, path, 0, len(source)) if macro.name == "HL" and macro.complete),
+        key=lambda macro: macro.start,
+    )
+    list_ends = [match.start() for match in LIST_END_PATTERN.finditer(source)]
+    seen: set[tuple[int, str, str]] = set()
+    for link, following in zip(links, links[1:] + [None]):
+        if source.startswith("(", link.end):
+            found.append((link.end, "a link and its bracket without a space between them"))
+        if following is not None:
+            gap = source[link.end:following.start]
+            if LINK_GAP_PATTERN.fullmatch(gap) and not LINK_SEPARATOR_PATTERN.fullmatch(gap):
+                found.append((following.start, "two links of a list without ', ' between them"))
+        key = (bisect_right(list_ends, link.start), link.arguments[0].text.strip(), link.arguments[1].text.strip())
+        if key in seen:
+            found.append((link.start, f"\\HL{{{key[1]}}}{{{key[2]}}} twice in one list: drop the second"))
+        seen.add(key)
     for position, message in sorted(found):
         yield Location(path, source.count("\n", 0, position) + 1), message
 
@@ -3486,9 +3550,15 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         errors += 1
 
     for path in source_files:
-        source = strip_comments(path.read_text(encoding="utf-8"))
+        written = path.read_text(encoding="utf-8")
+        source = strip_comments(written)
         relative = path.relative_to(repository)
-        for location, message in check_hand_markup(relative, source):
+        found_markup = chain(
+            check_hand_markup(relative, source),
+            check_leftovers(relative, written),
+            check_changelog(relative, source) if path.name == CHANGELOG_FILE else (),
+        )
+        for location, message in found_markup:
             report_error(location, message)
             errors += 1
 
