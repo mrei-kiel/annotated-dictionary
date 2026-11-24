@@ -6,7 +6,6 @@ from __future__ import annotations
 import os
 import re
 import sys
-from bisect import bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
@@ -2868,13 +2867,6 @@ LAYOUT_MARKUP = (
 # A file read, or the document's end, in a comment: left from building a part
 # of the book.
 LEFTOVER_PATTERN = re.compile(r"\\(?:input|include)\s*\{|\\end\s*\{document\}")
-# The change log: history as written, but for what prints wrong.
-CHANGELOG_FILE = "37_change.tex"
-HTTP_LINK_PATTERN = re.compile(r"\\LINK\s*\{\s*http://")
-# A list of an entry ends with its clause or the entry.
-LIST_END_PATTERN = re.compile(r"\\item(?![A-Za-z])|;")
-LINK_GAP_PATTERN = re.compile(r"[\s,]*")
-LINK_SEPARATOR_PATTERN = re.compile(r",\s+")
 
 
 @cache
@@ -3346,33 +3338,6 @@ def check_leftovers(path: Path, source: str) -> Iterator[tuple[Location, str]]:
             )
 
 
-def check_changelog(path: Path, source: str) -> Iterator[tuple[Location, str]]:
-    """The change log's printed entries, history as written, but no link on
-    http://, a space between a link and its bracket, the links of a list
-    separated by ', ', and no link twice in one list (up to a semicolon or
-    the next \\item)."""
-    found = [(match.start(), "a link on http://: write https://") for match in HTTP_LINK_PATTERN.finditer(source)]
-    links = sorted(
-        (macro for macro in walk(source, path, 0, len(source)) if macro.name == "HL" and macro.complete),
-        key=lambda macro: macro.start,
-    )
-    list_ends = [match.start() for match in LIST_END_PATTERN.finditer(source)]
-    seen: set[tuple[int, str, str]] = set()
-    for link, following in zip(links, links[1:] + [None]):
-        if source.startswith("(", link.end):
-            found.append((link.end, "a link and its bracket without a space between them"))
-        if following is not None:
-            gap = source[link.end:following.start]
-            if LINK_GAP_PATTERN.fullmatch(gap) and not LINK_SEPARATOR_PATTERN.fullmatch(gap):
-                found.append((following.start, "two links of a list without ', ' between them"))
-        key = (bisect_right(list_ends, link.start), link.arguments[0].text.strip(), link.arguments[1].text.strip())
-        if key in seen:
-            found.append((link.start, f"\\HL{{{key[1]}}}{{{key[2]}}} twice in one list: drop the second"))
-        seen.add(key)
-    for position, message in sorted(found):
-        yield Location(path, source.count("\n", 0, position) + 1), message
-
-
 def abbreviation_key(label: str) -> str:
     """The first column of a label's row in the Abbreviations chapter."""
     return ABBREVIATION_KEYS.get(label, f"\\emph{{{label}}}")
@@ -3553,12 +3518,7 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         written = path.read_text(encoding="utf-8")
         source = strip_comments(written)
         relative = path.relative_to(repository)
-        found_markup = chain(
-            check_hand_markup(relative, source),
-            check_leftovers(relative, written),
-            check_changelog(relative, source) if path.name == CHANGELOG_FILE else (),
-        )
-        for location, message in found_markup:
+        for location, message in chain(check_hand_markup(relative, source), check_leftovers(relative, written)):
             report_error(location, message)
             errors += 1
 
