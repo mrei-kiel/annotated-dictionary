@@ -590,6 +590,19 @@ class RelationTests(unittest.TestCase):
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         self.assertEqual([message for _, message in check_relations(macros)], [])
 
+    def test_word_with_an_affix_type_but_no_affix_mark_lists_its_derivatives(self) -> None:
+        # sì, conj. and suf., is spelled as a word: what is built with it is
+        # listed under it
+        head = r"\Headword{\B{sì}}{\I{[sI]} \Grammar{conj., suf.} and.BODY}" "\n"
+        word = r"\Headword{\B{saylahe}}{\I{[saj.\"la.hE]} \Grammar{adv.} etc. \Etymology{sì}}" "\n"
+        for body, wanted in (("", 1), (r" \Derivatives{\Derivative{saylahe}{et cetera}}", 0)):
+            with self.subTest(body=body):
+                source = head.replace("BODY", body) + word
+                macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+                errors = [message for _, message in check_relations(macros)]
+                self.assertEqual(len(errors), wanted, errors)
+        self.assertNotIn("sì", affix_entries(walk(head.replace("BODY", ""), Path("t.tex"), 0, 60)))
+
     def test_etymology_to_si_needs_no_derivative(self) -> None:
         source = (
             r"\Headword{\B{si}}{\I{[si]} \Grammar{v.} auxiliary.}" "\n"
@@ -1016,8 +1029,8 @@ class IpaNoticeTests(unittest.TestCase):
                 self.assertEqual(ipa_errors(ipa_entry(ipa)), [])
 
     def test_affix_needs_no_stress_and_may_lack_a_vowel(self) -> None:
-        self.assertEqual(shape_kinds(ipa_entry("al.m", grammar="inf.")), [])
-        self.assertEqual(ipa_errors(ipa_entry("al.m", grammar="inf.")), [])
+        self.assertEqual(shape_kinds(ipa_entry("al.m", display="<alm>", grammar="inf.")), [])
+        self.assertEqual(ipa_errors(ipa_entry("al.m", display="<alm>", grammar="inf.")), [])
 
     def test_length_mark_is_no_notice(self) -> None:
         self.assertEqual(shape_kinds(ipa_entry('"sa:')), [])

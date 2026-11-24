@@ -1083,17 +1083,22 @@ def relations(macros: list[Macro]) -> list[Relation]:
 
 
 def affix_entries(macros: Iterable[Macro]) -> set[str]:
-    """Headword anchors of entries with an affix among their word types, and
-    of the entries built into words like an affix. A \\Form's word type is its
-    own, not its headword's."""
+    """Headword anchors of the affixes, entries with an affix among their word
+    types whose headword carries an affix mark (-tsyìp, fì-, ay+, <eyk>), and
+    of the entries built into words like an affix (si). A word with an affix
+    type, spelled as a word (sì, conj. and suf.), is no affix. A \\Form's word
+    type is its own, not its headword's."""
     affixes: set[str] = set(AFFIX_LIKE_ENTRIES)
     for macro in macros:
         if macro.name != "Grammar" or enclosing_form(macro) is not None:
             continue
         entry = enclosing_headword(macro)
         types = {label.strip() for label in macro.arguments[0].text.split(",")}
-        if entry is not None and types & set(AFFIX_TYPES):
-            affixes.add(entry.arguments[0].text.strip())
+        if entry is None or not types & set(AFFIX_TYPES):
+            continue
+        anchor = entry.arguments[0].text.strip()
+        if anchor.startswith("-") or anchor.endswith(("-", "+")) or "<" in anchor:
+            affixes.add(anchor)
     return affixes
 
 
