@@ -1,4 +1,4 @@
-"""Na'vi hyphenation as the build sets it (dictionary.sty, \\Dictionary@navi).
+"""Na'vi hyphenation as the build sets it (dictionary.sty, \\__dictionary_navi:n).
 
 A word breaks only where a syllable starts. Nuclei are the vowels
 a ä e i ì o u ù é, the diphthongs aw ay ew ey (not before a vowel, ll or

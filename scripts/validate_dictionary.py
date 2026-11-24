@@ -84,7 +84,7 @@ SIGNATURES = {
 }
 # Macros whose last argument, a display, may be left out: \Ref{anchor} prints
 # its target's display. It is taken only straight after the target, as
-# \Dictionary@withdisplay in dictionary.sty takes it: \Ref{a} {b} has none.
+# \__dictionary_with_display:Nn in dictionary.sty takes it: \Ref{a} {b} has none.
 OPTIONAL_DISPLAY = ("Ref",)
 # The heads, whose display the macro sets in bold with its affix marks, and
 # the macros whose display argument (by index) is set the same way.
@@ -1569,7 +1569,7 @@ def homograph_key(display: str) -> str:
 
 
 def derived_anchor(display: str) -> str:
-    """The anchor of a head, as dictionary.sty's \\Dictionary@anchor derives it
+    """The anchor of a head, as dictionary.sty's \\__dictionary_anchor:nn derives it
     from the display: the spelling, letters and affix marks as written (ì, ä,
     capitals; -pe, pe+, <eyk>)."""
     return spelling(display).replace("‹", "<").replace("›", ">")

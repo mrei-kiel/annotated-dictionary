@@ -62,7 +62,7 @@ class Failure:
 
 
 def link_name(anchor: str) -> str:
-    """The PDF name of an anchor, as \\Dictionary@linkname writes it."""
+    """The PDF name of an anchor, as \\__dictionary_link_name:n writes it."""
     return "".join(f"@{byte:02x}" if byte > 127 else chr(byte) for byte in anchor.encode("utf-8"))
 
 
