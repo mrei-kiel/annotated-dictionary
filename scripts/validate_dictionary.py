@@ -7,7 +7,7 @@ import os
 import re
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from functools import cache
@@ -21,7 +21,7 @@ from navi_collation import (
     headword_word,
     main_ipa,
 )
-from navi_hyphenation import syllables
+from navi_hyphenation import hyphenate, syllables
 
 ANCHOR = "anchor"  # defines a hyperlink target
 TARGET = "target"  # links to a hyperlink target
@@ -229,7 +229,7 @@ CATEGORIES = (
     "prod.", "unprod.", "dual", "trial", "pl.",
     "flora", "fauna", "funga", "astr.", "text.", "military",
     "name", "male name", "female name", "family name", "clan name", "loan",
-    "coll.", "vulg.", "slang", "proverbial", "nfp.", "ofp.", "rn",
+    "coll.", "vulg.", "slang", "fig.", "proverbial", "nfp.", "ofp.", "rn",
 )
 # The number labels of a \Variant; only irregular number forms are given, so a
 # \Variant* (a regular form) prints under none of them.
@@ -245,9 +245,9 @@ VARIANT_LABELS = (
 HAND_PERIOD_PATTERN = re.compile(r"[ \t]*\.")
 # What a variant's body may hold besides spaces.
 VARIANT_BODY = ("Pronunciation", "Reef")
-# How a label is written in the Abbreviations chapter, where it is not \emph.
-ABBREVIATION_KEYS = {
-    "adp.+": r"\emph{adp.}\texttt{+}",
+# How a label prints where it is no italic word: the same markup typed by
+# hand after a label is an error.
+SIGN_MARKUP = {
     "flora": r"\ding{96}",
     "military": r"\ding{246}",
     "loan": r"\textsc{lw}",
@@ -255,8 +255,13 @@ ABBREVIATION_KEYS = {
     "perf": r"\textsc{perf}",
     "imperf": r"\textsc{imperf}",
 }
+# The Abbreviations chapter: \Abbreviation{label}{..} a label of the lists,
+# printed by the package as the entries print it; \Abbreviation*{text}{..} a
+# row printed as written, among them the relation lists' symbols and these:
+# a form's sign, lenition's and the literal reading's.
 ABBREVIATIONS_FILE = "05_abbr.tex"
-ABBREVIATION_ROW_PATTERN = re.compile(r"^\s*(\S.*?)\s*&\s*=\s*&", re.MULTILINE)
+ABBREVIATION_ROW_PATTERN = re.compile(r"\\Abbreviation(?P<written>\*?)\s*(?=\{)")
+SIGN_ROWS = (r"$\triangleright$", r"\texttt{+}", "lit.")
 LISTED_LABEL_PATTERN = re.compile(
     r"(?<![\w.])(?:"
     + "|".join(re.escape(label) for label in sorted(GRAMMAR + CATEGORIES, key=len, reverse=True))
@@ -265,7 +270,7 @@ LISTED_LABEL_PATTERN = re.compile(
 HAND_WRITTEN_LABEL_PATTERN = re.compile(r"[\s~]*\\emph\s*\{")
 HAND_WRITTEN_SIGN_PATTERN = re.compile(
     r"[\s~,{]*(?P<sign>"
-    + "|".join(re.escape(key) for key in ABBREVIATION_KEYS.values() if "emph" not in key)
+    + "|".join(re.escape(key) for key in SIGN_MARKUP.values())
     + ")"
 )
 # Infix positions: two syllable numbers, comma-separated so either may pass 9.
@@ -2875,6 +2880,24 @@ LAYOUT_MARKUP = (
 # A file read, or the document's end, in a comment: left from building a part
 # of the book.
 LEFTOVER_PATTERN = re.compile(r"\\(?:input|include)\s*\{|\\end\s*\{document\}")
+# Outside the letters (the front matter, the main file), markup a macro sets.
+FRONT_MATTER_MARKUP = (
+    (
+        re.compile(r"\\textsuperscript\s*\{\s*\\on(?![A-Za-z])"),
+        "a homograph number by hand: numbers are generated; \\Ref{..} prints its target's",
+    ),
+    (
+        re.compile(r"\\textsc\s*\{\s*rn\b"),
+        "a Reef mark by hand: write \\Reef{word}{IPA}, or Reef Na'vi in a sentence",
+    ),
+    (
+        re.compile(r"\\include(?![A-Za-z])"),
+        "\\include: read the file with \\input; a chapter starts its page itself (\\FrontChapter)",
+    ),
+)
+# A Na'vi word shown broken by hyphens, \B{ter-kup}: an example of the
+# hyphenation rule, unless a * marks it as a counter-example.
+HYPHENATED_EXAMPLE_PATTERN = re.compile(r"(?<!\*)\\B\s*\{([^{}\\\s-][^{}\\\s]*-[^{}\\\s]*[^{}\\\s-])\}")
 
 
 @cache
@@ -3324,6 +3347,17 @@ def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]
     for pattern, message in REPLACED_MARKUP + LAYOUT_MARKUP:
         for match in pattern.finditer(source):
             found.append((match.start(), message))
+    chapters = [chapter.span() for chapter in CHAPTER_PATTERN.finditer(source)]
+
+    def outside_letters(match: re.Match[str]) -> bool:
+        return not any(start <= match.start() < end for start, end in chapters)
+
+    for pattern, message in FRONT_MATTER_MARKUP:
+        found.extend((match.start(), message) for match in pattern.finditer(source) if outside_letters(match))
+    for match in filter(outside_letters, HYPHENATED_EXAMPLE_PATTERN.finditer(source)):
+        example = match.group(1)
+        if example != (broken := hyphenate(example.replace("-", ""))):
+            found.append((match.start(), f"{example!r} is not broken as the build breaks it: {broken!r}"))
     for chapter in CHAPTER_PATTERN.finditer(source):
         for pattern, message in CHAPTER_MARKUP:
             for match in pattern.finditer(source, chapter.start(1), chapter.end(1)):
@@ -3346,32 +3380,70 @@ def check_leftovers(path: Path, source: str) -> Iterator[tuple[Location, str]]:
             )
 
 
-def abbreviation_key(label: str) -> str:
-    """The first column of a label's row in the Abbreviations chapter."""
-    return ABBREVIATION_KEYS.get(label, f"\\emph{{{label}}}")
+def abbreviation_rows(source: str) -> tuple[dict[str, int], dict[str, int]]:
+    """The Abbreviations chapter's rows, each with its line: the labels
+    (\\Abbreviation) and the rows printed as written (\\Abbreviation*)."""
+    labels: dict[str, int] = {}
+    written: dict[str, int] = {}
+    for match in ABBREVIATION_ROW_PATTERN.finditer(source):
+        parsed = braced_argument(source, match.end())
+        if parsed is not None:
+            rows = written if match.group("written") else labels
+            rows[parsed[0].strip()] = source.count("\n", 0, match.start()) + 1
+    return labels, written
 
 
-def abbreviation_rows(source: str) -> set[str]:
-    return {
-        match.group(1) for match in ABBREVIATION_ROW_PATTERN.finditer(source)
-    }
-
-
-def check_abbreviations(rows: set[str]) -> list[str]:
-    """Every label on either list and every relation list's symbol has a row
-    in the Abbreviations chapter."""
-    missing = [
-        f"label {label!r} is missing from the Abbreviations chapter "
-        f"(a row starting {abbreviation_key(label)})"
-        for label in dict.fromkeys(GRAMMAR + CATEGORIES + VARIANT_LABELS)
-        if abbreviation_key(label) not in rows
+def check_abbreviations(labels: Collection[str], written: Collection[str]) -> list[str]:
+    """Every label on the lists has a row of its own, and only they: another
+    abbreviation is a row as written, as is every relation list's symbol, a
+    form's sign, lenition's and lit."""
+    listed = dict.fromkeys(GRAMMAR + CATEGORIES + VARIANT_LABELS)
+    errors = [
+        f"label {label!r} is missing from the Abbreviations chapter (a row \\Abbreviation{{{label}}}{{..}})"
+        for label in listed
+        if label not in labels
     ]
-    missing += [
-        f"\\{name} symbol is missing from the Abbreviations chapter (a row starting {symbol})"
+    errors += [
+        f"\\Abbreviation{{{label}}}: {label!r} is no label of the entries; a row for another "
+        "abbreviation is printed as written, \\Abbreviation*{..}{..}"
+        for label in labels
+        if label not in listed
+    ]
+    errors += [
+        f"\\{name} symbol is missing from the Abbreviations chapter (a row \\Abbreviation*{{{symbol}}}{{..}})"
         for name, symbol in LIST_SYMBOLS.items()
-        if symbol not in rows
+        if symbol not in written
     ]
-    return missing
+    errors += [
+        f"{sign!r} is missing from the Abbreviations chapter (a row \\Abbreviation*{{{sign}}}{{..}})"
+        for sign in SIGN_ROWS
+        if sign not in written
+    ]
+    return errors
+
+
+def label_items(macro: Macro) -> list[str]:
+    """The labels a macro gives: a word type's or category's, a variant's,
+    redirect's or use's."""
+    if macro.name in ("Grammar", "Category"):
+        text = macro.arguments[0].text
+    elif macro.name in VARIANTS + ("Redirect",) + LABELLED:
+        text = macro.option or ""
+    else:
+        return []
+    return [item.strip() for item in text.split(",") if item.strip()]
+
+
+def abbreviation_notices(
+    labels: dict[str, int], path: Path, macros: Iterable[Macro]
+) -> Iterator[tuple[Location, str, str]]:
+    """A row of the Abbreviations chapter whose label one entry uses, or none:
+    the label may be the slip."""
+    uses = Counter(item for macro in macros for item in label_items(macro))
+    for label, line in labels.items():
+        if uses[label] < 2:
+            how = "once" if uses[label] else "by no entry"
+            yield Location(path, line), "rarely used abbreviations", f"the label {label!r} is used {how}"
 
 
 def annotation_escape(value: str, *, property_value: bool = False) -> str:
@@ -3451,7 +3523,14 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
             head_spellings[spelling(macro.arguments[1].text)].append(anchor_of(macro))
     spellings = {text: anchors[0] for text, anchors in head_spellings.items() if len(anchors) == 1}
     letters = [path for path in source_files if CHAPTER_PATTERN.search(path.read_text(encoding="utf-8"))]
+    letter_paths = {path.relative_to(repository) for path in letters}
+    abbreviations = (repository / ABBREVIATIONS_FILE).relative_to(repository)
+    table = strip_comments((repository / abbreviations).read_text(encoding="utf-8"))
+    abbreviation_labels, abbreviation_written = abbreviation_rows(table)
     found_notices = chain(
+        abbreviation_notices(
+            abbreviation_labels, abbreviations, (macro for macro in macros if macro.path in letter_paths)
+        ),
         ((macro, "one-way \\SeeAlso links", message) for macro, message in relation_notices(macros)),
         ((macro, f"IPA {kind}", message) for macro, kind, message in ipa_notices(macros)),
         (
@@ -3530,12 +3609,10 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
             report_error(location, message)
             errors += 1
 
-    abbreviations = repository / ABBREVIATIONS_FILE
-    table = strip_comments(abbreviations.read_text(encoding="utf-8"))
     # A missing row is reported at the start of the table it belongs in.
-    table_line = table.count("\n", 0, max(table.find("\\begin{tabular}"), 0)) + 1
-    for message in check_abbreviations(abbreviation_rows(table)):
-        report_error(Location(abbreviations.relative_to(repository), table_line), message)
+    table_line = table.count("\n", 0, max(table.find("\\begin{AbbreviationTable}"), 0)) + 1
+    for message in check_abbreviations(abbreviation_labels, abbreviation_written):
+        report_error(Location(abbreviations, table_line), message)
         errors += 1
 
     derivatives = sum(macro.name == "Derivative" for macro in macros)

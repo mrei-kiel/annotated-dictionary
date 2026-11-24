@@ -13,8 +13,10 @@ from validate_dictionary import (
     CATEGORIES,
     GRAMMAR,
     LIST_SYMBOLS,
+    SIGN_ROWS,
     VARIANT_LABELS,
-    abbreviation_key,
+    abbreviation_notices,
+    abbreviation_rows,
     affix_entries,
     agrees,
     anchor_of,
@@ -54,6 +56,10 @@ from validate_dictionary import (
     walk,
 )
 from navi_hyphenation import hyphenate as hyphenated, rule_breaks, syllables
+
+# Every label of the lists and every sign the Abbreviations chapter explains.
+ALL_LABELS = tuple(dict.fromkeys(GRAMMAR + CATEGORIES + VARIANT_LABELS))
+ALL_SIGNS = tuple(LIST_SYMBOLS.values()) + SIGN_ROWS
 
 
 HEADWORDS = r"""
@@ -1664,14 +1670,45 @@ class LabelTests(unittest.TestCase):
                 self.assertEqual(label_errors(entry(head)), [])
 
     def test_label_missing_from_the_abbreviations_is_an_error(self) -> None:
-        rows = {abbreviation_key(label) for label in GRAMMAR + CATEGORIES + VARIANT_LABELS}
-        rows |= set(LIST_SYMBOLS.values())
-        self.assertEqual(check_abbreviations(rows), [])
-        rows -= {r"\emph{n.}", r"\ding{96}", r"\emph{adp.}\texttt{+}"}
-        messages = check_abbreviations(rows)
+        self.assertEqual(check_abbreviations(set(ALL_LABELS), set(ALL_SIGNS)), [])
+        messages = check_abbreviations(set(ALL_LABELS) - {"n.", "flora", "adp.+"}, set(ALL_SIGNS))
         self.assertEqual(len(messages), 3)
         for label in ("'n.'", "'flora'", "'adp.+'"):
             self.assertTrue(any(label in message for message in messages))
+
+    def test_a_row_for_a_label_the_entries_do_not_have_is_an_error(self) -> None:
+        # a label row names a label of the lists; s.o. and the signs are
+        # written rows, \Abbreviation*
+        messages = check_abbreviations(set(ALL_LABELS) | {"fn"}, set(ALL_SIGNS) | {"s.o."})
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'fn'", messages[0])
+        self.assertIn("\\Abbreviation*", messages[0])
+
+    def test_abbreviation_rows_are_read_as_labels_or_as_written(self) -> None:
+        labels, written = abbreviation_rows(
+            "\\begin{AbbreviationTable}{Labels}{2.9cm}\n"
+            "  \\Abbreviation{adj.}{adjective}\n"
+            "  \\Abbreviation{adp.+}{adposition that causes lenition}\n"
+            "  \\Abbreviation*{s.o.}{someone}\n"
+            "  \\Abbreviation* {\\ding{43}}{see \\dots}\n"
+            "\\end{AbbreviationTable}\n"
+        )
+        self.assertEqual(labels, {"adj.": 2, "adp.+": 3})
+        self.assertEqual(written, {"s.o.": 4, "\\ding{43}": 5})
+
+    def test_a_row_whose_label_one_entry_uses_is_a_notice(self) -> None:
+        source = "\n".join((
+            r"\Headword{kxu}{\Pronunciation{k'u} \Grammar{n.} \Category{slang} \Sense{harm.}}",
+            r"\Headword{ta}{\Pronunciation{ta} \Grammar{n.} \Sense{\Use[fig.]{from.} \Use[slang]{to.}}}",
+        ))
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        notices = list(abbreviation_notices({"n.": 1, "slang": 2, "fig.": 3, "vin.": 4}, Path("05_abbr.tex"), macros))
+        found = {message.split("'")[1]: location.line for location, _, message in notices}
+        # n. twice, slang twice (a category and a use label): none
+        self.assertEqual(found, {"fig.": 3, "vin.": 4})
+        self.assertEqual({kind for _, kind, _ in notices}, {"rarely used abbreviations"})
+        self.assertTrue(any("once" in message for _, _, message in notices))
+        self.assertTrue(any("no entry" in message for _, _, message in notices))
 
 
 CODES = r"""
@@ -2251,19 +2288,15 @@ class VariantTests(unittest.TestCase):
         self.assertEqual(run("short, agent.", "short, pat.", "short, pat.", "short, top."), [])
 
     def test_variant_label_missing_from_the_abbreviations_is_an_error(self) -> None:
-        rows = {abbreviation_key(label) for label in GRAMMAR + CATEGORIES + VARIANT_LABELS}
-        rows |= set(LIST_SYMBOLS.values())
-        self.assertEqual(check_abbreviations(rows), [])
-        rows -= {r"\emph{dual}", r"\textsc{perf}"}
-        messages = check_abbreviations(rows)
+        messages = check_abbreviations(set(ALL_LABELS) - {"dual", "perf"}, set(ALL_SIGNS))
         self.assertEqual(len(messages), 2)
 
-    def test_list_symbol_missing_from_the_abbreviations_is_an_error(self) -> None:
-        rows = {abbreviation_key(label) for label in GRAMMAR + CATEGORIES + VARIANT_LABELS}
-        rows |= set(LIST_SYMBOLS.values()) - {"<", "="}
-        messages = check_abbreviations(rows)
-        self.assertEqual(len(messages), 2)
+    def test_sign_missing_from_the_abbreviations_is_an_error(self) -> None:
+        # the relation lists' symbols, a form's, lenition's and lit.
+        messages = check_abbreviations(set(ALL_LABELS), set(ALL_SIGNS) - {"<", "=", r"$\triangleright$", "lit."})
+        self.assertEqual(len(messages), 4, messages)
         self.assertTrue(any(r"\Etymology" in message for message in messages))
+        self.assertTrue(any("lit." in message for message in messages))
 
 
 TSYIP = r"""\Headword{\B{\mbox{-tsyìp}}}{\Pronunciation{\t{ts}jIp} \Grammar{suf.} \Sense{diminutive.}}
@@ -3240,6 +3273,29 @@ class FrontMatterTests(unittest.TestCase):
             with self.subTest(markup=markup):
                 self.assertEqual(check_hand_markup_messages(markup), [])
 
+    def test_front_matter_markup_a_macro_sets_is_an_error(self) -> None:
+        for markup, expected in (
+            # numbers are generated; a reference prints its target's
+            (r"e.g. \B{pxen\textsuperscript{\on{2}}} \emph{trial}", "homograph number"),
+            (r"\B{pum} \I{[pum]} (\textsc{rn:} \B{pùm} \I{[pUm]})", "\\Reef"),
+            (r"\include{03_ipa}", "\\input"),
+        ):
+            with self.subTest(markup=markup):
+                messages = check_hand_markup_messages(markup)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(expected, messages[0])
+
+    def test_a_hyphenated_example_breaks_as_the_build_does(self) -> None:
+        source = (
+            r"\B{fayhilvanit} breaks as \B{fay-hil-van-it}, \B{ter-kup} as it should; "
+            r"*\B{ay-ya-yo-l} is a counter-example, \B{-ti} and \B{tì-} affixes."
+        )
+        messages = check_hand_markup_messages(source)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("fay-hil-va-nit", messages[0])
+        # a letter's entries are not examples of the rule
+        self.assertEqual(chapter_markup(r"\Sense{\Example{fay-hil-van-it}{x.}{k}}"), [])
+
     def test_a_commented_out_input_include_or_end_is_an_error(self) -> None:
         source = "\n".join((
             r"\input{06_a} % the letters",
@@ -3262,9 +3318,7 @@ class MainTests(unittest.TestCase):
         r"\Headword{kxu}{\Pronunciation{k'u} \Grammar{n.} \Sense{harm.}}",
         r"\Headword{ta}{\Pronunciation{ta} \Grammar{adp.} \Sense{from.} \SeeAlso{kxu}}",
     ))
-    ROWS = frozenset(
-        {abbreviation_key(label) for label in GRAMMAR + CATEGORIES + VARIANT_LABELS} | set(LIST_SYMBOLS.values())
-    )
+    ROWS = frozenset(ALL_LABELS)
 
     def run_main(
         self, letter: str, *arguments: str, rows: frozenset[str] = ROWS, files: dict[str, str] | None = None
@@ -3273,9 +3327,11 @@ class MainTests(unittest.TestCase):
             repository = Path(folder)
             for name, text in (files or {}).items():
                 (repository / name).write_text(text, encoding="utf-8")
-            table = "".join(rf"{row} & = & x \\" + "\n" for row in sorted(rows))
+            table = "".join(rf"\Abbreviation{{{row}}}{{x}}" + "\n" for row in sorted(rows))
+            table += "".join(rf"\Abbreviation*{{{sign}}}{{x}}" + "\n" for sign in sorted(ALL_SIGNS))
             (repository / "05_abbr.tex").write_text(
-                "x\n" + r"\begin{tabular}{lcl}" + "\n" + table + r"\end{tabular}" + "\n", encoding="utf-8"
+                "x\n" + r"\begin{AbbreviationTable}{Labels}{2cm}" + "\n" + table + r"\end{AbbreviationTable}" + "\n",
+                encoding="utf-8",
             )
             (repository / "10_t.tex").write_text(
                 r"\begin{Chapter}{T}{T}" + "\n" + letter + "\n" + r"\end{Chapter}" + "\n", encoding="utf-8"
@@ -3289,7 +3345,8 @@ class MainTests(unittest.TestCase):
         status, output = self.run_main(self.ENTRY)
         self.assertEqual(status, 0, output)
         self.assertIn("Dictionary validation passed", output)
-        self.assertIn(r"1 notice(s): 1 one-way \SeeAlso links; run with --notices", output)
+        # the fixture's table rows are labels no entry uses: notices too
+        self.assertIn(r"rarely used abbreviations, 1 one-way \SeeAlso links; run with --notices", output)
         self.assertNotIn("notice: ", output)
 
     def test_notices_switch_lists_each_notice(self) -> None:
@@ -3313,7 +3370,7 @@ class MainTests(unittest.TestCase):
         self.assertIn(r"10_t.tex:4: error: \Headword has an empty anchor", output)
 
     def test_label_missing_from_the_abbreviations_table_is_an_error(self) -> None:
-        status, output = self.run_main(self.ENTRY, rows=self.ROWS - {r"\emph{dual}"})
+        status, output = self.run_main(self.ENTRY, rows=self.ROWS - {"dual"})
         self.assertEqual(status, 1, output)
         # reported at the table's start
         self.assertIn("05_abbr.tex:2: error: label 'dual' is missing", output)

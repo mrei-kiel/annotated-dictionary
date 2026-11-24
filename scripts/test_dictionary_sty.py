@@ -106,6 +106,27 @@ class DictionaryStyTest(unittest.TestCase):
         self.assertGreater(len(heads), 4)
         self.assertEqual(heads[1][0], "tute")
         self.assertTrue(any(name.startswith("=") for head in heads for name in head))
+        # the guide words are shipped out after the text, so a link broken
+        # over the page boundary has ended before them (pdfTeX gives its rest
+        # to the page's first boxes of its depth)
+        for page in range(1, len(result.reader.pages) - 1):
+            top = float(result.reader.pages[page].mediabox.top) - check_build.TEXT_TOP_MARGIN
+            chunks = check_build.page_chunks(result.reader, page)
+            # the page number, in the foot, follows them
+            in_head = [chunk.y > top for chunk in chunks if not chunk.text.isdigit()]
+            with self.subTest(page=page + 1):
+                self.assertTrue(any(in_head))
+                self.assertEqual(in_head, sorted(in_head))
+
+    def test_abbreviation_tables(self) -> None:
+        built = build(self.directory, "abbreviations")
+        self.assertEqual(built.returncode, 0)
+        # rows break over columns and pages; none runs past the foot
+        self.assertNotIn("Overfull \\vbox", built.log)
+        self.assertGreater(len(pypdf.PdfReader(built.base.with_suffix(".pdf")).pages), 1)
+        self.assertIn("row 160", built.text())
+        self.assertIn("Abbreviation `far wider than its column' is wider", built.log_joined)
+        self.assertEqual(built.log_joined.count("is wider than its table's column"), 1)
 
     def test_letter_heading_never_ends_a_page(self) -> None:
         import check_build
@@ -307,8 +328,16 @@ class DictionaryStyTest(unittest.TestCase):
                 self.assertIn(printed.replace(" ", ""), solid)
 
     def test_title_page(self) -> None:
-        built = build(self.directory, "title_page")
+        built = build(self.directory, "title_page", before=r"\def\DictionaryReleaseDate{1 May 2026}")
         self.assertEqual(built.returncode, 0)
+        title, after = (page.extract_text() for page in pypdf.PdfReader(built.base.with_suffix(".pdf")).pages)
+        # the date and the licence note, marked by a symbol, from the package
+        self.assertIn("1 May 2026", title)
+        self.assertIn("ATitle∗", title.replace(" ", ""))
+        self.assertIn("∗This work is licensed under the Creative Commons", title)
+        # the symbols are the title's alone: the next note is numbered
+        self.assertIn("Text.1", after)
+        self.assertNotIn("∗", after)
         self.assertNotIn("destination with the same identifier", built.log_joined)
         reader = pypdf.PdfReader(built.base.with_suffix(".pdf"))
         self.assertEqual(reader.metadata.title, "An Annotated Na'vi Dictionary")

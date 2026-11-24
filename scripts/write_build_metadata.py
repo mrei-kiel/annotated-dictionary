@@ -42,10 +42,10 @@ LEGACY_METADATA_SUPPORT = r"""
 \makeatletter
 \newif\ifDictionaryLegacyMetadata
 \AddToHook{cmd/maketitle/before}{%
-  \date{\DictionaryReleaseDate}%
   \ifcsname DictionaryMakeTitle\endcsname
   \else\ifcsname DictionaryBuildFooter\endcsname
   \else
+    \date{\DictionaryReleaseDate}%
     \global\DictionaryLegacyMetadatatrue
     \definecolor{DictionaryBuildMetadata}{gray}{0.45}%
     \newcommand{\DictionaryBuildFooter}{%

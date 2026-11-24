@@ -57,16 +57,40 @@
 \NewMarkClass { dictionary-letters }
 \cs_new_protected:Npn \__dictionary_letters_mark:n #1
   { \Hy@SaveLastskip \InsertMark { dictionary-letters } {#1} \Hy@RestoreLastskip }
+% A chapter's heading, a letter's or the front matter's: bookmark #1 at the
+% top level, heading #2 centred.
+\cs_new_protected:Npn \__dictionary_heading:nn #1#2
+  {
+    \pdfbookmark [ 0 ] {#1} { \__dictionary_link_name:n {#1} }
+    \begin { center }
+      \section* {#2}
+    \end { center }
+  }
+% The front matter: \FrontChapter{On Pronunciation} starts a chapter on a new
+% page with a letter's heading; \FrontSection{Of Nouns} a section of it, its
+% bookmark a level below. The centred heading leaves LaTeX's flag of a
+% heading just set, which would take the space before the next section
+% away; at a page's top no break can follow the heading anyway.
+\NewDocumentCommand \FrontChapter { m }
+  {
+    \clearpage
+    \__dictionary_heading:nn {#1} {#1}
+    \legacy_if_set_false:n { @nobreak }
+  }
+\NewDocumentCommand \FrontSection { m }
+  {
+    \pdfbookmark [ 1 ] {#1} { \__dictionary_link_name:n {#1} }
+    \subsection* {#1}
+  }
 \NewDocumentEnvironment { Chapter } { m m }
   {
+    % where the letters begin, for the checks on the log (scripts/check_build.py)
+    \PackageInfo { dictionary } { Letter~#1 }
     \begin { multicols } { 2 }
       [
         {
           \__dictionary_letters_mark:n { in }
-          \pdfbookmark [ 0 ] {#1} { \__dictionary_link_name:n {#1} }
-          \begin { center }
-            \section* {#2}
-          \end { center }
+          \__dictionary_heading:nn {#1} {#2}
         }
       ]
       [ 8 \baselineskip ]
@@ -1998,7 +2022,7 @@
 % Codes, sources and examples. \DefineSite{b}{b}{description} and
 % \DefineOrigin{a3}{a\on{3}}{description} define a code: where a URL points,
 % or the work a line first appeared in. Each adds a row to \Codes, which the
-% Abbreviations chapter sets in a tabular. \DefineSource[origin]{key}{site}{url}
+% Abbreviations chapter sets in a table of its own. \DefineSource[origin]{key}{site}{url}
 % defines a source once; a source without a URL has an empty site. The URL is
 % read as it stands, # % _ & ~ unescaped (it is no argument of another
 % command: 05_sources.tex is read in the preamble). An unknown code, key or a
@@ -2012,7 +2036,7 @@
         \tl_const:cn { c__dictionary_code_#2_tl } {#3}
         \tl_const:cn { c__dictionary_kind_#2_tl } {#1}
         \tl_gput_right:Nn \g__dictionary_code_rows_tl
-          { \textsc { { \color { \c__dictionary_link_colour_tl } {#3} } } & = & \__dictionary_text:n {#4} \\ }
+          { \Abbreviation* { \textsc { { \color { \c__dictionary_link_colour_tl } {#3} } } } { \__dictionary_text:n {#4} } }
       }
   }
 \NewDocumentCommand { \DefineSite } { m m m }
@@ -2020,6 +2044,59 @@
 \NewDocumentCommand { \DefineOrigin } { m m m }
   { \__dictionary_define_code:nnnn { origin } {#1} {#2} {#3} }
 \cs_new:Npn \Codes { \g__dictionary_code_rows_tl }
+% The Abbreviations chapter: tables whose rows are paragraphs, so a row breaks
+% over lines and the columns of multicols as text does.
+% \begin{AbbreviationTable}{heading}{label width} .. \end{AbbreviationTable},
+% the heading kept with the first row. \Abbreviation{label}{meaning}: a label
+% written plain, as an entry writes it (adj., adp.+, flora, perf), printed as
+% the entries print it: a category's sign, perf and imperf in small capitals,
+% every other label in italics. \Abbreviation*{text}{meaning}: a first column
+% printed as written (s.o., a code, a sign). The first column is a box of the
+% table's width, then =, then the meaning, whose lines hang after both; a
+% first column wider than the box is reported.
+\dim_new:N \l__dictionary_abbreviation_width_dim
+\box_new:N \l__dictionary_abbreviation_box
+\NewDocumentEnvironment { AbbreviationTable } { m m }
+  {
+    \par \addvspace { \medskipamount }
+    \noindent \textbf {#1} \par \nobreak
+    \dim_set:Nn \l__dictionary_abbreviation_width_dim {#2}
+    \raggedright
+    % rows one line apart: no stretch for multicols to spread between them
+    \skip_zero:N \parskip
+  }
+  { \par }
+\cs_new_protected:Npn \__dictionary_abbreviation_label:n #1
+  {
+    \prop_get:NnNTF \c__dictionary_category_signs_prop {#1} \l__dictionary_sign_tl
+      { \l__dictionary_sign_tl }
+      {
+        \str_case:nnF {#1}
+          {
+            { perf } { \textsc { perf } }
+            { imperf } { \textsc { imperf } }
+          }
+          { \emph { \__dictionary_word_types:n {#1} } }
+      }
+  }
+\NewDocumentCommand \Abbreviation { s m m }
+  {
+    \par
+    \hbox_set:Nn \l__dictionary_abbreviation_box
+      { \IfBooleanTF {#1} {#2} { \__dictionary_abbreviation_label:n {#2} } }
+    \dim_compare:nNnT { \box_wd:N \l__dictionary_abbreviation_box } > { \l__dictionary_abbreviation_width_dim }
+      {
+        \PackageWarning { dictionary }
+          { Abbreviation~`\tl_to_str:n {#2}'~is~wider~than~its~table's~column }
+      }
+    \hangindent \dim_eval:n { \l__dictionary_abbreviation_width_dim + 1.5em }
+    \hangafter 1
+    \noindent
+    \hbox_to_wd:nn { \l__dictionary_abbreviation_width_dim }
+      { \box_use_drop:N \l__dictionary_abbreviation_box \hfil }
+    \hbox_to_wd:nn { 1.5em } { = \hfil }
+    #3 \par
+  }
 \cs_new_protected:Npn \__dictionary_check_code:nn #1#2
   {
     \tl_if_blank:nF {#2}
@@ -2300,8 +2377,17 @@
 %   space after the head itself, none before a body opening with a comma:
 %   \Category{clan name}\Sense{, one clan of ..}
 
-% Footnote presentation
-\cs_set:Npn \thefootnote { \fnsymbol { footnote } }
+% The licence, a note on the title: \title{\textbf{..}\DictionaryLicense ..},
+% marked by a symbol (\DictionaryMakeTitle).
+\NewDocumentCommand \DictionaryLicense { }
+  {
+    \thanks
+      {
+        This~work~is~licensed~under~the~Creative~Commons~Attribution-ShareAlike~License,~
+        version~3.0.~To~view~a~copy~of~this~license,~visit~
+        \url { https://creativecommons.org/licenses/by-sa/3.0/ }.
+      }
+  }
 
 % CI builds override these defaults through a temporary metadata wrapper.
 \providecommand \DictionaryReleaseDate { \today }
@@ -2314,7 +2400,8 @@
 % line starts on the page (the marks of \__dictionary_word_place:n hold their
 % anchors), printed as a reference with an empty display prints them and
 % linked to them; a word alone on its page, or continuing over it, once. A
-% page of the letters starts inside a letter or has one begin on it.
+% page of the letters starts inside a letter or has one begin on it. They
+% are set from the foot (\__dictionary_guide_head:).
 \cs_new_protected:Npn \__dictionary_guide_word:n #1 { \__dictionary_reference:nn {#1} { } }
 \cs_generate_variant:Nn \__dictionary_guide_word:n { e }
 \cs_new_protected:Npn \__dictionary_guide_words:
@@ -2329,12 +2416,29 @@
           { \__dictionary_guide_word:e { \mark_use_last:nn { page } { dictionary-guide } } }
       }
   }
+% The guide words are set from the foot, raised to the head's baseline (the
+% head separation, the text and the foot's skip above the foot's), so they
+% are shipped out after the text: a link broken over a page boundary goes on
+% at the next page's boxes of its depth until it ends (pdfTeX), and in the
+% head it would take a guide word's box.
+\box_new:N \l__dictionary_guide_box
+\cs_new_protected:Npn \__dictionary_guide_head:
+  {
+    \hbox_set:Nn \l__dictionary_guide_box
+      {
+        \box_move_up:nn { \headsep + \textheight + \footskip }
+          { \hbox_to_wd:nn { \textwidth } { \__dictionary_guide_words: } }
+      }
+    \box_set_ht:Nn \l__dictionary_guide_box { 0pt }
+    \box_set_dp:Nn \l__dictionary_guide_box { 0pt }
+    \hbox_overlap_right:n { \box_use_drop:N \l__dictionary_guide_box }
+  }
 \cs_new:Npn \ps@dictionary
   {
     \cs_set_eq:NN \@mkboth \use_none:nn
-    \cs_set:Npn \@oddhead { \__dictionary_guide_words: }
+    \cs_set_eq:NN \@oddhead \prg_do_nothing:
     \cs_set_eq:NN \@evenhead \@oddhead
-    \cs_set:Npn \@oddfoot { \hfil \thepage \hfil }
+    \cs_set:Npn \@oddfoot { \__dictionary_guide_head: \hfil \thepage \hfil }
     \cs_set_eq:NN \@evenfoot \@oddfoot
   }
 \pagestyle { dictionary }
@@ -2351,12 +2455,15 @@
     pdfdisplaydoctitle
   }
 
-% Give only the title page a footer, the build identifier, on the baseline
-% used by page numbers: \maketitle sets the title page in the empty style,
-% which \DictionaryMakeTitle changes for it alone. The title page has no page
+% The title page: the title and author the document gives, the release date
+% (\DictionaryReleaseDate), its notes marked by symbols, and only it with a
+% footer, the build identifier, on the baseline used by page numbers:
+% \maketitle sets the title page in the empty style, which
+% \DictionaryMakeTitle changes for it alone. The title page has no page
 % anchor: the first numbered page is page 1 too.
 \NewDocumentCommand \DictionaryMakeTitle { }
   {
+    \date { \DictionaryReleaseDate }
     \hypersetup { pageanchor = false }
     \cs_set_eq:NN \__dictionary_empty_page_style: \ps@empty
     \cs_set:Npn \ps@empty
@@ -2377,7 +2484,10 @@
           }
         \cs_set_eq:NN \@evenfoot \@oddfoot
       }
-    \maketitle
+    \group_begin:
+      \cs_set:Npn \thefootnote { \fnsymbol { footnote } }
+      \maketitle
+    \group_end:
     \hypersetup { pageanchor = true }
     \cs_set_eq:NN \ps@empty \__dictionary_empty_page_style:
   }

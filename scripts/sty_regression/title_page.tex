@@ -1,12 +1,12 @@
 % The title page: no second page 1 destination, and the PDF's title, author
-% and language set.
-\documentclass[a4paper,11pt]{report}
+% and language set; the release date and the licence note, marked by a
+% symbol, from the package; a footnote after the title numbered.
+\documentclass[11pt]{report}
 \usepackage{dictionary}
 \begin{document}
-\title{A Title}
+\title{A Title\DictionaryLicense}
 \author{An Author}
-\date{1 January 2026}
 \DictionaryMakeTitle
 \chapter*{After the title}
-Text.
+Text.\footnote{An ordinary note.}
 \end{document}

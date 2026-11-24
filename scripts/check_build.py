@@ -32,6 +32,11 @@ REGISTER_CEILING = 40
 
 TARGET_DISPLAY = re.compile(r"^\\Dictionary@targetdisplay ?\{([^{}]*)\}", re.MULTILINE)
 REGISTER = re.compile(r"\\[gl]__dictionary_[^=\\]*=\\count\d+|\\c@Dictionary\w*=\\count\d+")
+# The log line dictionary.sty writes where a letter begins; before the first,
+# the front matter.
+LETTERS_BEGIN = "Package dictionary Info: Letter"
+OVERFULL_PAGE = re.compile(r"^Overfull \\vbox \(([\d.]+)pt too high\)", re.MULTILINE)
+STRETCHED_LINE = re.compile(r"^Underfull \\hbox \(badness 10000\) in paragraph at lines (\S+)", re.MULTILINE)
 LOG_PHRASES = (
     "LaTeX Font Warning",
     "destination with the same identifier",
@@ -198,6 +203,19 @@ def check_overfull(build: Build) -> list[str]:
     return cases
 
 
+def check_overfull_pages(build: Build) -> list[str]:
+    """No page whose text runs past its foot, as a table multicols cannot
+    break does."""
+    return [f"{float(height):.1f}pt too high" for height in OVERFULL_PAGE.findall(build.log)]
+
+
+def check_front_matter_lines(build: Build) -> list[str]:
+    """No line before the letters stretched to badness 10000: a line break
+    ending a paragraph leaves one."""
+    front = build.log.split(LETTERS_BEGIN, 1)[0]
+    return [f"lines {lines}" for lines in STRETCHED_LINE.findall(front)]
+
+
 def check_fonts(build: Build) -> list[str]:
     """No bitmap (Type 3) font: every font scalable."""
     names = set()
@@ -243,6 +261,8 @@ CHECKS: dict[str, Callable[[Build], list[str]]] = {
     "letter heading at the foot of a page": check_headings,
     "guide words": check_guide_words,
     "overfull line": check_overfull,
+    "overfull page": check_overfull_pages,
+    "stretched line in the front matter": check_front_matter_lines,
     "Type 3 font": check_fonts,
     "PDF metadata missing": check_metadata,
     "log": check_log,
