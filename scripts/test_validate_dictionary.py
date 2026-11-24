@@ -27,6 +27,7 @@ from validate_dictionary import (
     check_displays,
     check_hand_markup,
     check_marks,
+    check_names,
     check_anchors,
     check_homographs,
     derived_anchor,
@@ -45,6 +46,7 @@ from validate_dictionary import (
     headword_keys,
     ipa_notices,
     ipa_words,
+    italic_notices,
     name_of,
     relation_notices,
     strip_comments,
@@ -1696,6 +1698,57 @@ def example_errors(body: str) -> list[str]:
     return [message for _, message in check_examples(macros)]
 
 
+NAMES = "\n".join((
+    r"\Headword{Rini}{\Pronunciation{\"Ri.ni} \Grammar{n.} \Category{female name}}",
+    r"\Headword{Sorewn}{\Pronunciation{\"so.REwn} \Grammar{n.} \Category{female name}}",
+))
+
+
+def name_errors(body: str) -> list[str]:
+    source = NAMES + "\n" + entry(body)
+    macros = [macro for macro in walk(source, Path("t.tex"), 0, len(source)) if macro.complete]
+    return [message for _, message in check_names(macros)]
+
+
+class NameTests(unittest.TestCase):
+    """Na'vi in English text is \\N{..}: a name headword's spelling, or Na'vi,
+    bare in a translation, a derivative gloss or a literal reading."""
+
+    def test_bare_names_in_english_text_are_errors(self) -> None:
+        for body, wanted in (
+            (r"\Sense{x. \Example{Rini new.}{Rini wants.}{k}}", r"\N{Rini}"),
+            (r"\Sense{x. \Example*{Rini.}{It is Rini's.}}", r"\N{Rini}"),
+            (r"\Sense{x. \Example{Newey Sorewn'ite.}{Newey, daughter of Sorewn.}{k}}", r"\N{Sorewn}"),
+            (r"\Sense{x. \Example{Oe.}{I am Sorewn'ite.}{k}}", r"\N{Sorewn'ite}"),
+            (r"\Sense{x. \Example{Oe.}{I speak Na'vi.}{k}}", r"\N{Na'vi}"),
+            (r"\Sense{x \Literally{Rini's way}.}", r"\N{Rini}"),
+            (r"\Sense{x.} \Derivatives{\Derivative{tute}{the Na'vi people}}", r"\N{Na'vi}"),
+            (r"\Sense{x. \Example{Oe.}{the \emph{Rini}.}{k}}", r"\N{Rini}"),
+        ):
+            with self.subTest(body=body):
+                messages = name_errors(body)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(wanted, messages[0])
+
+    def test_wrapped_names_and_na_vi_text_pass(self) -> None:
+        for body in (
+            r"\Sense{x. \Example{Rini new.}{\N{Rini} wants it; it is \N{Rini}'s.}{k}}",
+            r"\Sense{x. \Example{Oe.}{I am \N{Sorewn'ite}, I speak \N{Na'vi}.}{k}}",
+            r"\Sense{x. \Example{Oe.}{the language: \B{lì'fya leNa'vi}, \Ref{Rini}.}{k}}",
+            r"\Sense{Rini, a name; Na'vi.}",  # a gloss: not a translation
+            r"\Sense{x. \Example{Oe.}{Rinine and Rinis.}{k}}",  # other words
+            r"\Sense{x. \Example{Oe.}{He said `\N{Rini}'.}{k}}",
+            r"\Sense{x. \Example{Oe.}{Be my \N*{Rini}.}{k}}",
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(name_errors(body), [], body)
+
+    def test_a_closing_quote_is_no_ending(self) -> None:
+        messages = name_errors(r"\Sense{x. \Example{Oe.}{He said `Rini'.}{k}}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertTrue(messages[0].startswith("'Rini' bare"), messages)
+
+
 class SourceTests(unittest.TestCase):
     def test_cited_sources_pass(self) -> None:
         self.assertEqual(
@@ -3017,11 +3070,36 @@ class HandMarkupTests(unittest.TestCase):
             (r"\Use[\Control{+}]{taste.}", "\\Control"),
             (r"\Sense{`O, \emph{name}'.}", "\\Placeholder"),
             (r"\Sense{no (… \emph{noun}).}", "\\Placeholder"),
+            (r"\Example{Oe.}{the word \emph{\N{teylu}}.}{k}", "\\N*"),
+            (r"\Example{Oe.}{the words \emph{ \N{zìsìt} \N{amip}}.}{k}", "\\N*"),
         ):
             with self.subTest(markup=markup):
                 messages = chapter_markup(markup)
                 self.assertEqual(len(messages), 1, messages)
                 self.assertIn(expected, messages[0])
+
+    def test_pointer_after_with_is_an_error(self) -> None:
+        for markup in (
+            r"\Sense{force \Note{used with \See{\Ref{tsnì}}}.}",
+            r"\Sense{x \Use[with \See{\Ref{sre}}]{by.}}",
+            r"\Sense{x \Use[often with \See{\Ref{<äng>}}]{lonely.}}",
+            r"\Sense{say, together with~\See{\Ref{san}}.}",
+        ):
+            with self.subTest(markup=markup):
+                messages = chapter_markup(markup)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("plain reference", messages[0])
+        for markup in (
+            r"\Sense{force \Note{used with \Ref{tsnì}}.}",
+            r"\Sense{one. \Note{base: \See{\Ref{ki-}}, rest: \See{\Ref{-hin}}}}",
+            r"\Sense{purple \Note{the color \See{\Ref{'om}}}.}",
+        ):
+            with self.subTest(markup=markup):
+                self.assertEqual(chapter_markup(markup), [])
+
+    def test_italic_title_of_mixed_words_passes(self) -> None:
+        self.assertEqual(chapter_markup(r"\Example{Oe.}{Welcome to the \emph{\N{Na'viteri} blog}.}{k}"), [])
+        self.assertEqual(chapter_markup(r"\Example{Oe.}{the word \N*{teylu}.}{k}"), [])
 
     def test_marks_set_by_macros_pass(self) -> None:
         self.assertEqual(
@@ -3097,6 +3175,19 @@ class HandMarkupTests(unittest.TestCase):
         notices = [(kind, message) for _, kind, message in bold_notices(Path("t.tex"), source, {"trram": "trram", "ta": "ta"})]
         self.assertEqual([kind for kind, _ in notices], ["bold phrase", "bold mention"])
         self.assertIn("\\Ref{trram}", notices[1][1])
+
+    def test_italic_word_spelled_like_a_headword_is_noticed(self) -> None:
+        source = (
+            r"\begin{Chapter}{T}{T \I{[t]} (\emph{tìftang})}"
+            r"\Headword{ta}{\Pronunciation{ta} \Grammar{adp.} \Sense{from."
+            r" \Example{Oe.}{Be my \emph{ikran}, \N*{ikran}; \emph{really}.}{k}}}"
+            r"\end{Chapter}"
+        )
+        notices = list(italic_notices(Path("t.tex"), source, {"ikran", "ta", "tìftang"}))
+        self.assertEqual(len(notices), 1, notices)
+        _, kind, message = notices[0]
+        self.assertEqual(kind, "italic Na'vi")
+        self.assertIn("\\N*{ikran}", message)
 
 
 class MainTests(unittest.TestCase):

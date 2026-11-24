@@ -355,6 +355,8 @@ REFERENCE_PATTERN = re.compile(
 )
 LIST_SYMBOL_PATTERN = re.compile(r"\\ding\s*\{(?:43|214)\}")
 SEE_PATTERN = re.compile(r"\\See\s*\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}")
+# A \See right after "with" (\emph{used with} too).
+SEE_WITH_PATTERN = re.compile(r"\bwith\}?[\s~]*\\See\s*\{")
 LIST_PUNCTUATION_PATTERN = re.compile(r"[\s,;~‹›]")
 LIST_GAP_PATTERN = re.compile(r"[ \t]*(?:\r?\n[ \t]*)?")
 
@@ -2800,7 +2802,8 @@ NAVI_ARGUMENTS = {
     "Spoken": 0,
     "Phrase": 0,
 }
-NAVI_TEXT_PATTERN = re.compile(r"\\[BN](?![A-Za-z])\s*(?=\{)")
+# \B, \N, and \N*: an italic Na'vi word in English text
+NAVI_TEXT_PATTERN = re.compile(r"\\(?:B|N\*?)(?![A-Za-z])\s*(?=\{)")
 # Hand markup Na'vi takes none of: the build breaks Na'vi between syllables
 # only, and keeps an affix's hyphen (-ti, tì-) to its letters.
 NAVI_HAND_MARKUP = (
@@ -2909,6 +2912,17 @@ CHAPTER_MARKUP = (
         "two examples joined by hand: two \\Example, or one with its renderings separated by |",
     ),
     (LISTED_LABEL_EMPH_PATTERN, "a listed label in \\emph: write \\Grammar{..} or \\Category{..}, in a gloss too"),
+    (
+        # ☞ points to an entry to look at; a word the sentence uses is a
+        # plain reference: used with \Ref{tsnì}
+        SEE_WITH_PATTERN,
+        "\\See after with: a word the sentence uses is a plain reference; drop the \\See, keep its references",
+    ),
+    (
+        # \emph holding only Na'vi; a title of mixed words keeps its \emph
+        re.compile(r"\\emph\s*\{\s*(?:\\N(?![A-Za-z])\s*\{[^{}]*\}\s*)+\}"),
+        "an italic Na'vi word: write \\N*{..}, which sets the italics",
+    ),
 )
 CONTROL_MARKS = ("+", "-")
 INFIX_SLOT_PATTERN = re.compile(r"(?:pre-)?[1-9]")
@@ -2931,6 +2945,80 @@ def in_navi(macro: Macro) -> bool:
             return True
         child, parent = parent, parent.parent
     return any(start <= macro.start < end for start, end in bold_spans(macro.source))
+
+
+# Na'vi in English text is written \N{..}. The English arguments checked, by
+# index: a translation, a derivative's gloss, a literal reading.
+ENGLISH_ARGUMENTS = {"Example": 1, "Example*": 1, "Derivative": 2, "Literally": 0}
+# Na'vi words English text names besides the names: the language and people.
+NAVI_WORDS = ("Na'vi",)
+# Macros whose arguments a name may stand in without \N: Na'vi set otherwise,
+# or no text.
+NAME_FREE_MACROS = ("Ref", "HL", "Spoken", "Phrase", "Placeholder", "Source")
+
+
+def name_spellings(macros: Iterable[Macro]) -> frozenset[str]:
+    """The spellings of the headwords and forms whose \\Category holds a
+    name (male name, clan name, ..), and Na'vi."""
+    names = set(NAVI_WORDS)
+    for macro in macros:
+        if macro.name == "Category" and re.search(r"\bname\b", macro.arguments[0].text):
+            head = enclosing_form(macro) or enclosing_headword(macro)
+            if head is not None:
+                names.add(spelling(head.arguments[1].text))
+    return frozenset(names)
+
+
+@cache
+def name_pattern(names: frozenset[str]) -> re.Pattern[str]:
+    """A name as a word of its own, with a Na'vi ending it takes (Sorewn'ite)
+    or an English 's."""
+    alternatives = "|".join(re.escape(name) for name in sorted(names, key=len, reverse=True))
+    return re.compile(rf"(?<![\w'’\\])(?P<name>{alternatives})(?P<ending>['’][^\W\d_]+)?(?!\w)")
+
+
+def bare_names(
+    source: str, start: int, end: int, names: frozenset[str], navi: list[tuple[int, int]]
+) -> Iterator[tuple[int, int]]:
+    """Each name standing bare between start and end, outside the spans in
+    navi: its start and end, a Na'vi ending inside (\\N{Sorewn'ite}), an
+    English 's outside (\\N{Rini}'s)."""
+    for match in name_pattern(names).finditer(source, start, end):
+        if any(a <= match.start() < b for a, b in navi):
+            continue
+        ending = match.group("ending") or ""
+        yield match.start(), match.end("name") if ending in ("", "'s", "’s") else match.end()
+
+
+def english_name_spans(macros: list[Macro]) -> dict[str, list[tuple[int, int]]]:
+    """Per source, where a name needs no \\N: \\B, \\N and NAME_FREE_MACROS."""
+    spans: dict[str, list[tuple[int, int]]] = {}
+    for macro in macros:
+        if macro.source not in spans:
+            spans[macro.source] = list(bold_spans(macro.source))
+        if macro.name in NAME_FREE_MACROS:
+            spans[macro.source].append((macro.start, macro.end))
+    return spans
+
+
+def check_names(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """A name, or Na'vi, bare in English text: a translation, a derivative's
+    gloss or a literal reading. \\N sets it as Na'vi, hyphenated by the build's
+    rule, not by English patterns."""
+    names = name_spellings(macros)
+    navi = english_name_spans(macros)
+    seen: set[tuple[str, int]] = set()  # a \Literally in a translation
+    for macro in macros:
+        index = ENGLISH_ARGUMENTS.get(macro.name)
+        if index is None or index >= len(macro.arguments):
+            continue
+        argument = macro.arguments[index]
+        for start, end in bare_names(macro.source, argument.start, argument.end, names, navi[macro.source]):
+            if (macro.source, start) in seen:
+                continue
+            seen.add((macro.source, start))
+            word = macro.source[start:end]
+            yield macro, f"{word!r} bare in English text: Na'vi is written \\N{{{word}}}"
 
 
 def bracket_text(source: str, start: int) -> str:
@@ -3046,6 +3134,33 @@ def bold_notices(
             yield line, "bold phrase", f"\\B{{{text}}} with a gloss: write \\Phrase{{..}}{{..}}"
 
 
+EMPH_WORD_PATTERN = re.compile(r"\\emph\s*\{\s*([^{}\s\\]+)\s*\}")
+
+
+def entries_start(source: str, chapter: re.Match[str]) -> int:
+    """Where a letter's entries start: after its bookmark and heading."""
+    body = chapter.start(1)
+    for _ in range(2):
+        parsed = braced_argument(source, body) if source.startswith("{", body) else None
+        body = parsed[1] if parsed is not None else body
+    return body
+
+
+def italic_notices(path: Path, source: str, heads: set[str]) -> Iterator[tuple[Location, str, str]]:
+    """\\emph{word} in a letter's entries, the word spelled like a headword or
+    form: an italic Na'vi word, which \\N*{..} sets (English patterns break
+    a plain \\emph). heads holds the heads' spellings."""
+    for chapter in CHAPTER_PATTERN.finditer(source):
+        for match in EMPH_WORD_PATTERN.finditer(source, entries_start(source, chapter), chapter.end(1)):
+            word = match.group(1)
+            if word in heads:
+                yield (
+                    Location(path, source.count("\n", 0, match.start()) + 1),
+                    "italic Na'vi",
+                    f"\\emph{{{word}}} is spelled like a headword: an italic Na'vi word is \\N*{{{word}}}",
+                )
+
+
 def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]:
     """No \\-, \\mbox or \\hyp in Na'vi: the build hyphenates it (IPA keeps
     its own check); no {\\em ..} or \\cb anywhere; no \\slash, \\FormMark,
@@ -3065,11 +3180,7 @@ def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]
         for pattern, message in CHAPTER_MARKUP:
             for match in pattern.finditer(source, chapter.start(1), chapter.end(1)):
                 found.append((match.start(), message))
-        # the entries, after the letter's name and heading
-        body = chapter.start(1)
-        for _ in range(2):
-            parsed = braced_argument(source, body) if source.startswith("{", body) else None
-            body = parsed[1] if parsed is not None else body
+        body = entries_start(source, chapter)
         for position in hand_notes(source, macros, body, chapter.end(1)):
             found.append((position, "a usage note by hand, (\\emph{..}): write \\Note{..}"))
     for position, message in sorted(found):
@@ -3191,6 +3302,13 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
                 path.relative_to(repository), strip_comments(path.read_text(encoding="utf-8")), spellings
             )
         ),
+        (
+            (location, kind, message)
+            for path in letters
+            for location, kind, message in italic_notices(
+                path.relative_to(repository), strip_comments(path.read_text(encoding="utf-8")), set(head_spellings)
+            )
+        ),
     )
     for macro, kind, message in found_notices:
         if show_notices:
@@ -3218,6 +3336,10 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         errors += 1
 
     for macro, message in check_marks(macros):
+        report_error(macro, message)
+        errors += 1
+
+    for macro, message in check_names(macros):
         report_error(macro, message)
         errors += 1
 

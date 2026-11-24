@@ -707,7 +707,10 @@
       { \tl_put_right:Nn \l__dictionary_navi_breaks_tl { #1 , } }
   }
 \cs_generate_variant:Nn \__dictionary_navi_put:n { e }
-\NewDocumentCommand \N { m } { \__dictionary_navi:n {#1} }
+% \N{Neytiri}: Na'vi in English text, upright and hyphenated as Na'vi;
+% \N*{teylu} the same in italics, a Na'vi word named in English.
+\NewDocumentCommand \N { s m }
+  { \IfBooleanTF {#1} { \emph { \__dictionary_navi:n {#2} } } { \__dictionary_navi:n {#2} } }
 
 % Dictionary entry commands. Bold Na'vi, \B and every bold Na'vi a macro
 % sets, is \__dictionary_bold:n.
@@ -2159,7 +2162,10 @@
 %   every word breaking by the syllable rules alone (ho-e-ta, swi-za-wit), an
 %   affix's hyphen kept to its letters (-ti, tì-), a plain - between pieces; Na'vi in
 %   English text, a name in a gloss or translation, is written \N{Neytiri}, or \B{..}
-%   in bold; English keeps English hyphenation, and \- where it needs one
+%   in bold, a Na'vi word named in italics \N*{teylu}, never \emph{teylu}; a name
+%   headword or Na'vi bare in a translation, a derivative gloss or \Literally is an
+%   error (an English 's outside, \N{Rini}'s, a Na'vi ending inside,
+%   \N{Sorewn'ite}); English keeps English hyphenation, and \- where it needs one
 % \Example{Oe new kivä. | Oel new futa kivä.}{I want to go.}{ln-frommerian-email}
 %   for an example citing a source key from 05_sources.tex; | between renderings,
 %   {|} for a verse break; \Example*{..}{..} when deliberately unsourced;
@@ -2194,9 +2200,11 @@
 %   in one list of an entry: not in \Synonym and \Opposite both, nor in \SeeAlso
 %   beside \Etymology, \Derivatives, \Synonym or \Opposite;
 %   a repeated \SeeAlso adds a ;-group; \See{\Ref{..}, \Ref{..}} for ☞ before
-%   references within a sentence, holding the whole list (glosses, and, or, ;
-%   with it: \See{\Ref{hu}, with s.o.}), never \ding{43} by hand; references
-%   alone after the gloss are a \SeeAlso
+%   references a sentence points the reader to (base: \See{\Ref{ki-}}, the color
+%   \See{\Ref{'om}}), holding the whole list (glosses, and, or, ; with it:
+%   \See{\Ref{hu}, with s.o.}), never \ding{43} by hand; a word the sentence
+%   uses is a plain reference, never a \See after with (used with \Ref{tsnì});
+%   references alone after the gloss are a \SeeAlso
 % \Derivatives{\Derivative{anchor}{gloss, no final period}}, last in the entry; the
 %   target's display prints, with its homograph number; \Derivative{anchor}[display]{..}
 %   only where the display differs, \Derivative[form]{..}[..]{..} as on \Ref
