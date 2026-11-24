@@ -21,6 +21,7 @@ from navi_collation import (
     headword_word,
     main_ipa,
 )
+from navi_hyphenation import syllables
 
 ANCHOR = "anchor"  # defines a hyperlink target
 TARGET = "target"  # links to a hyperlink target
@@ -174,15 +175,16 @@ HEAD_MACROS = (
 # What follows an entry's senses: its forms, lists and derivatives.
 ENTRY_TAIL = (FORM_MACRO,) + LISTS + ("Derivatives",)
 
-UNSORTED = "unsorted"
 FORM = "form"
 COLLOQUIAL = "coll."
+# A word of one piece, which the syllable notice reads.
+ONE_PIECE_PATTERN = re.compile(r"[A-Za-zäìÄÌé']+")
 # A pronunciation whose stress no source gives.
 STRESS_UNKNOWN = "stress unknown"
 # Macros taking a [bracketed] option before their braced arguments, and the
 # options each accepts.
 OPTIONS = {
-    "Derivatives": UNSORTED,
+    "Derivatives": None,  # none: read so check_derivatives_order reports it
     "Ref": FORM,
     "Derivative": FORM,
     "Pronunciation": (COLLOQUIAL, STRESS_UNKNOWN),
@@ -714,22 +716,16 @@ def headword_keys(macros: Iterable[Macro]) -> dict[str, CollationKey]:
 def check_derivatives_order(
     macro: Macro, items: list[Macro], headwords: dict[str, CollationKey]
 ) -> Iterator[tuple[Macro, str]]:
-    if macro.option is not None and macro.option != UNSORTED:
-        yield macro, f"\\Derivatives option {macro.option!r} must be [{UNSORTED}]"
-        return
+    if macro.option is not None:
+        yield macro, f"\\Derivatives [{macro.option}]: \\Derivatives takes no option; drop {macro.option!r}"
 
     anchors = [item.arguments[0].text.strip() for item in items]
     if not all(anchor in headwords for anchor in anchors):
         return  # check_derivative_item reports the missing headword
-    if macro.option == UNSORTED:
-        return
     for item, anchor, previous in zip(items[1:], anchors[1:], anchors):
         if headwords[anchor] >= headwords[previous]:
             continue
-        yield item, (
-            f"\\Derivative {anchor!r} is out of order; it belongs before "
-            f"{previous!r}, or mark the list \\Derivatives[{UNSORTED}]"
-        )
+        yield item, f"\\Derivative {anchor!r} is out of order; it belongs before {previous!r}"
 
 
 def optional_letter_forms(text: str) -> Iterator[str]:
@@ -1886,15 +1882,19 @@ def in_affix(macro: Macro, affixes: set[str]) -> bool:
 
 def ipa_words(ipa: str) -> Iterator[str]:
     """The words of an IPA spelling, split where a space is set: a space
-    swallowed by a command does not split."""
+    swallowed by a command does not split. The last word ends the spelling,
+    though a control word closing it (\\textcorner, \\ae) takes the spaces
+    after it."""
     start = None
-    for token in IPA_TOKEN_PATTERN.finditer(ipa + " "):
+    for token in IPA_TOKEN_PATTERN.finditer(ipa):
         if token.lastgroup == "boundary" and token[0].isspace():
             if start is not None:
                 yield ipa[start : token.start()]
             start = None
         elif start is None:
             start = token.start()
+    if start is not None:
+        yield ipa[start:].rstrip()
 
 
 def is_vowel(sound: str) -> bool:
@@ -2006,9 +2006,43 @@ def spelling_notice(display: str, ipa: str, reef: bool) -> str | None:
     return None
 
 
+def ipa_syllable_sounds(ipa: str) -> list[list[str]]:
+    """The sounds of each syllable of one IPA word, split at its dots and its
+    stress marks (ni"{}\\ae); \\uU read as u, as spelling_as_ipa reads the
+    letter."""
+    found: list[list[str]] = [[]]
+    for token in IPA_TOKEN_PATTERN.finditer(ipa.strip()):
+        if token.lastgroup == "boundary":
+            if token[0] in '."':
+                found.append([])
+        elif token.lastgroup != "silent" and (sound := ipa_sound(token)) != r"\textcorner":
+            found[-1].append("u" if sound == FOREST_U else sound)
+    return [sounds for sounds in found if sounds]
+
+
+def syllable_notice(display: str, ipa: str) -> str | None:
+    """Where a word of one piece has its IPA's syllable dots elsewhere than
+    the syllable rule of the build's hyphenation (navi_hyphenation) breaks its
+    spelling: the word, the rule's syllables and the IPA. A spelling whose
+    sounds differ from the IPA's is the spelling notice's."""
+    word = spelling(display)
+    if not ONE_PIECE_PATTERN.fullmatch(word) or "-" in ipa or len(list(ipa_words(ipa))) != 1:
+        return None
+    rule = syllables(word)
+    wanted = [
+        ["u" if sound == FOREST_U else sound for sound in spelling_as_ipa(syllable, SPELLING_SOUNDS)]
+        for syllable in rule
+    ]
+    have = ipa_syllable_sounds(ipa)
+    if wanted == have or list(chain(*wanted)) != list(chain(*have)):
+        return None
+    return f"{word!r}: the syllable rule breaks it {'.'.join(rule)}, its IPA {ipa.strip()!r} elsewhere"
+
+
 def ipa_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
     """Notices on the IPA, each with its kind: stress, unusual marks, vowels,
-    and a spelling its IPA does not spell out. A headword, form or variant is
+    a spelling its IPA does not spell out, and a headword's or form's syllable
+    dots against the hyphenation's syllables. A headword, form or variant is
     compared with its first \\Pronunciation, a \\Reef form with its own IPA."""
     affixes = affix_entries(macros)
     for macro in macros:
@@ -2032,6 +2066,10 @@ def ipa_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
         message = spelling_notice(display, ipa, reef)
         if message is not None:
             yield macro, "spelling", f"\\{macro.name} {message}"
+        if macro.name in ("Headword", FORM_MACRO):
+            message = syllable_notice(display, ipa)
+            if message is not None:
+                yield macro, "syllables", f"\\{macro.name} {message}"
 
 
 def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:

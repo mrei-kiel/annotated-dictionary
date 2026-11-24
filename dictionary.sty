@@ -98,7 +98,8 @@
 % Na'vi is read in \B, \N (Na'vi in English text, not bold), example
 % renderings and the displays of heads, forms, variants, redirects, Reef
 % forms and references. scripts/navi_hyphenation.py breaks words the same
-% way, for the validator.
+% way, for the validator, which notices a word whose IPA sets its syllable
+% dots elsewhere.
 \newlanguage \c__dictionary_navi_language_int
 \quark_new:N \q__dictionary_navi_stop
 \quark_new:N \q__dictionary_navi_close
@@ -847,11 +848,11 @@
   }
 
 \int_new:N \g__dictionary_derivative_int
-\NewDocumentCommand \Derivatives { O{} m }
+\NewDocumentCommand \Derivatives { m }
   {
     \\ \textsc { Derivatives } :
     \int_gzero:N \g__dictionary_derivative_int
-    #2 \unskip
+    #1 \unskip
   }
 \bool_new:N \l__dictionary_sentence_end_bool
 % \Derivative[form]{anchor}[display]{gloss}: the display, in brackets, only
@@ -2199,7 +2200,7 @@
 % \Derivatives{\Derivative{anchor}{gloss, no final period}}, last in the entry; the
 %   target's display prints, with its homograph number; \Derivative{anchor}[display]{..}
 %   only where the display differs, \Derivative[form]{..}[..]{..} as on \Ref
-%   items in grapheme order of their targets; \Derivatives[unsorted]{...} keeps a paradigm's order;
+%   items in grapheme order of their targets;
 %   grapheme order counts kx px tx ts ng ll rr as one letter each, and aw ay ew
 %   ey only where the head's first IPA has no syllable dot inside the pair
 %   (txawew ["t'a.wEw] before txaw)

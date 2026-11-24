@@ -45,8 +45,9 @@ def parts(word: str) -> list[tuple[str, int, str]]:
     return result
 
 
-def rule_breaks(word: str) -> tuple[int, ...]:
-    """Break positions in one word (no hyphens)."""
+def syllable_starts(word: str) -> tuple[int, ...]:
+    """Where each syllable after the first starts in one word (no hyphens),
+    by the rule, before the shortest side is applied."""
     word = word.lower()
     breaks: list[int] = []
     cluster: list[tuple[int, str]] = []
@@ -66,7 +67,22 @@ def rule_breaks(word: str) -> tuple[int, ...]:
                 breaks.append(cluster[-1][0])
         seen_nucleus = True
         cluster = []
-    return tuple(b for b in breaks if SHORTEST_SIDE <= b <= len(word) - SHORTEST_SIDE)
+    return tuple(breaks)
+
+
+def syllables(word: str) -> list[str]:
+    """The syllables of one word (no hyphens), lower case: syllables("ula")
+    -> ["u", "la"], though no break is set there."""
+    word = word.lower()
+    starts = syllable_starts(word)
+    return [word[a:b] for a, b in zip((0, *starts), (*starts, len(word)))]
+
+
+def rule_breaks(word: str) -> tuple[int, ...]:
+    """Break positions in one word (no hyphens): the syllable starts that
+    leave at least SHORTEST_SIDE letters on each side."""
+    word = word.lower()
+    return tuple(b for b in syllable_starts(word) if SHORTEST_SIDE <= b <= len(word) - SHORTEST_SIDE)
 
 
 def hyphenate(word: str) -> str:

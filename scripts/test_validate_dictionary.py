@@ -44,12 +44,13 @@ from validate_dictionary import (
     headword_displays,
     headword_keys,
     ipa_notices,
+    ipa_words,
     name_of,
     relation_notices,
     strip_comments,
     walk,
 )
-from navi_hyphenation import hyphenate as hyphenated, rule_breaks
+from navi_hyphenation import hyphenate as hyphenated, rule_breaks, syllables
 
 
 HEADWORDS = r"""
@@ -90,20 +91,18 @@ class DerivativeOrderTests(unittest.TestCase):
             len(errors(r"\Derivatives{" + items("txaw", "txawew") + "}")), 1
         )
 
-    def test_unsorted_list_keeps_its_order(self) -> None:
-        self.assertEqual(
-            errors(r"\Derivatives[unsorted]{" + items("tsun", "kxu") + "}"), []
-        )
+    def test_out_of_order_message_offers_no_option(self) -> None:
+        messages = errors(r"\Derivatives{" + items("tsun", "kxu") + "}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertNotIn("unsorted", messages[0])
 
-    def test_unsorted_mark_on_a_sorted_list_passes(self) -> None:
-        self.assertEqual(
-            errors(r"\Derivatives[unsorted]{" + items("kxu", "tsun") + "}"), []
-        )
-
-    def test_unknown_option_is_an_error(self) -> None:
-        messages = errors(r"\Derivatives[sorted]{" + items("kxu", "tsun") + "}")
-        self.assertEqual(len(messages), 1)
-        self.assertIn("'sorted'", messages[0])
+    def test_an_option_is_an_error(self) -> None:
+        for option in ("unsorted", "sorted"):
+            with self.subTest(option=option):
+                messages = errors(rf"\Derivatives[{option}]{{" + items("kxu", "tsun") + "}")
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(f"'{option}'", messages[0])
+                self.assertIn("no option", messages[0])
 
 
 class DerivativeItemTests(unittest.TestCase):
@@ -965,6 +964,15 @@ class IpaStressTests(unittest.TestCase):
         entry = ipa_entry('"ka.ma', body=r'\Pronunciation[coll.]{"k\~{a}.ma} ')
         self.assertEqual(len(ipa_errors(entry)), 1)
 
+    def test_last_word_ending_in_a_control_word_is_checked(self) -> None:
+        # the command swallows the space ipa_words split on
+        for ipa in (r"aR.vok\textcorner", r'"{}swo.tu waj.\ae'):
+            with self.subTest(ipa=ipa):
+                messages = ipa_errors(ipa_entry(ipa))
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("no stress", messages[0])
+        self.assertEqual(list(ipa_words(r'"{}swo.tu "waj.\ae')), ['"{}swo.tu', r'"waj.\ae'])
+
 
 class IpaSpaceTests(unittest.TestCase):
     def test_space_swallowed_by_a_command_is_an_error(self) -> None:
@@ -1055,6 +1063,51 @@ class IpaNoticeTests(unittest.TestCase):
 
     def test_syllabic_consonants_are_vowels(self) -> None:
         self.assertEqual(shape_kinds(ipa_entry(r'"t\s{r}.t\s{l}')), [])
+
+
+class IpaSyllableTests(unittest.TestCase):
+    """The syllable dots of a one-piece word's IPA against the syllables the
+    build's hyphenation rule gives its spelling."""
+
+    def test_dots_where_the_rule_breaks_pass(self) -> None:
+        for display, ipa in (
+            ("tswayon", r'"\t{ts}wa.jon'),
+            ("ikran", r'"ik.Ran'),
+            ("pastu", r'"pa.stu'),
+            ("txawew", '"t\'a.wEw'),
+            ("kelku", r'"kEl.k\uU'),
+            ("tute", '"tu.tE'),
+            ("niä", r'ni"{}\ae'),  # a stress mark starts a syllable too
+        ):
+            with self.subTest(display=display):
+                self.assertNotIn("syllables", ipa_kinds(ipa_entry(ipa, display=display)))
+
+    def test_dots_elsewhere_are_noticed(self) -> None:
+        for display, ipa, rule in (
+            ("tswayon", r'"\t{ts}waj.on', "tswa.yon"),
+            ("rangal", '"RaN.al', "ra.ngal"),
+            ("pamuvan", '"pam.u.van', "pa.mu.van"),
+        ):
+            with self.subTest(display=display):
+                findings = [m for kind, m in ipa_findings(ipa_entry(ipa, display=display)) if kind == "syllables"]
+                self.assertEqual(len(findings), 1, findings)
+                self.assertIn(rule, findings[0])
+
+    def test_words_the_rule_does_not_read_are_left_alone(self) -> None:
+        for display, ipa in (
+            ("tìng mikyun", r'tIN "mi.kj\uU n'),  # two words
+            ("-tsyìp", r".\t{ts}jIp\textcorner"),  # an affix
+            ("saa", '"sa:'),  # a long sound the spelling writes twice
+            ("x", '"ka.ma'),  # sounds the spelling does not spell
+        ):
+            with self.subTest(display=display):
+                self.assertNotIn("syllables", ipa_kinds(ipa_entry(ipa, display=display)))
+
+    def test_rule_syllables_have_no_shortest_side(self) -> None:
+        self.assertEqual(syllables("ikran"), ["ik", "ran"])
+        self.assertEqual(syllables("ayngal"), ["ay", "ngal"])
+        self.assertEqual(syllables("ula"), ["u", "la"])
+        self.assertEqual(rule_breaks("ula"), ())
 
 
 class IpaSpellingTests(unittest.TestCase):
