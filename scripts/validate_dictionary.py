@@ -81,6 +81,7 @@ SIGNATURES = {
     "Numeral": (TEXT,),
     "Spoken": (TEXT, TEXT),
     "Phrase": (TEXT, TEXT),
+    "Placeholder": (TEXT,),
 }
 # Macros whose last argument, a display, may be left out: \Ref{anchor} prints
 # its target's display. It is taken only straight after the target, as
@@ -220,6 +221,8 @@ GRAMMAR = (
     "adp.", "adp.+", "conj.", "part.", "intj.", "onom.", "conv.",
     "pref.", "suf.", "inf.", "circumfix", "ph.", "idiom",
 )
+# The word types of a verb, which takes infixes.
+VERB_TYPES = {"v.", "vtr.", "vin.", "modal"}
 CATEGORIES = (
     "prod.", "unprod.", "dual", "trial", "pl.",
     "flora", "fauna", "funga", "astr.", "text.", "military",
@@ -2111,7 +2114,11 @@ def check_label_list(
         previous = max(previous, allowed.index(label))
 
 
-def check_infix_positions(macro: Macro, ipa: str | None) -> Iterator[tuple[Macro, str]]:
+def check_infix_positions(
+    macro: Macro, ipa: str | None, reef: str | None = None
+) -> Iterator[tuple[Macro, str]]:
+    """\\InfixPositions names two syllables, the syllables the * stand in in
+    the entry's first \\Pronunciation and in its \\Reef (a verb of one word)."""
     positions = macro.arguments[0].text.strip()
     match = INFIX_POSITIONS_PATTERN.fullmatch(positions)
     if match is None:
@@ -2125,12 +2132,15 @@ def check_infix_positions(macro: Macro, ipa: str | None) -> Iterator[tuple[Macro
     if len(list(ipa_words(ipa))) > 1:
         return  # a verb of two words counts the positions in one of them
     wanted = sorted({int(match.group("first")), int(match.group("second"))})
-    dotted = [syllable for syllable, _ in infix_dots(ipa)]
-    if dotted != wanted:
-        yield macro, (
-            f"\\InfixPositions {positions} names the syllables {wanted}, the entry's "
-            f"first \\Pronunciation {ipa.strip()!r} has its {INFIX_DOT} in {dotted}"
-        )
+    for name, spelled in (("first \\Pronunciation", ipa), ("\\Reef", reef)):
+        if spelled is None or len(list(ipa_words(spelled))) > 1:
+            continue
+        dotted = [syllable for syllable, _ in infix_dots(spelled)]
+        if dotted != wanted:
+            yield macro, (
+                f"\\InfixPositions {positions} names the syllables {wanted}, the entry's "
+                f"{name} {spelled.strip()!r} has its {INFIX_DOT} in {dotted}"
+            )
 
 
 def infix_dots(ipa: str) -> list[tuple[int, bool]]:
@@ -2196,15 +2206,38 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     grammar_ends = {
         (macro.path, macro.end) for macro in macros if macro.name == "Grammar"
     }
+    # each headword's and form's first pronunciation and Reef form in its
+    # head, whether a word type is a verb's, and whether it has positions
     first_ipa: dict[Macro, str] = {}
+    first_reef: dict[Macro, str] = {}
+    verbs: set[Macro] = set()
+    positioned: set[Macro] = set()
     for macro in macros:
-        if macro.name == "Pronunciation":
-            entry = enclosing_headword(macro)
-            if entry is not None and in_head(macro) and not in_variant(macro):
-                first_ipa.setdefault(entry, macro.arguments[0].text)
+        entry = enclosing_form(macro) or enclosing_headword(macro)
+        if macro.name in ("Pronunciation", "Reef") and not in_variant(macro):
+            heads = first_ipa if macro.name == "Pronunciation" else first_reef
+            if enclosing_headword(macro) is not None and in_head(macro):
+                heads.setdefault(enclosing_headword(macro), macro.arguments[-1].text)
             form = enclosing_form(macro)
-            if form is not None and enclosing_part(macro) is None and not in_variant(macro):
-                first_ipa.setdefault(form, macro.arguments[0].text)
+            if form is not None and enclosing_part(macro) is None:
+                heads.setdefault(form, macro.arguments[-1].text)
+        elif macro.name == "Grammar" and entry is not None:
+            if VERB_TYPES & {label.strip() for label in macro.arguments[0].text.split(",")}:
+                verbs.add(entry)
+        elif macro.name == "InfixPositions" and entry is not None:
+            positioned.add(entry)
+    for entry in sorted(verbs - positioned, key=lambda m: (str(m.path), m.start)):
+        ipa = first_ipa.get(entry)
+        if (
+            ipa is not None
+            and infix_dots(ipa)
+            and len(list(ipa_words(ipa))) == 1
+            and ipa.strip() not in IRREGULAR_INFIXES
+        ):
+            yield entry, (
+                f"verb {anchor_of(entry)!r} with {INFIX_DOT} in its \\Pronunciation {ipa.strip()!r} "
+                "has no \\InfixPositions: name the two syllables, \\InfixPositions{2,3}"
+            )
 
     for macro in macros:
         if macro.name in ("Grammar", "Category") and macro.source.startswith(".", macro.end):
@@ -2233,7 +2266,9 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         elif macro.name == "InfixPositions":
             entry = enclosing_form(macro) or enclosing_headword(macro)
             yield from check_infix_positions(
-                macro, first_ipa.get(entry) if entry is not None else None
+                macro,
+                first_ipa.get(entry) if entry is not None else None,
+                first_reef.get(entry) if entry is not None else None,
             )
         if macro.name in ("Pronunciation", "Reef", "Grammar"):
             text = hand_written_label(macro)
@@ -2722,6 +2757,13 @@ def navi_spans(source: str, macros: Iterable[Macro]) -> list[tuple[int, int]]:
     return spans
 
 
+# A listed label set in \emph by hand ((\emph{name}) only in brackets: 'O,
+# \emph{name}' stands for a name).
+LISTED_LABEL_EMPH_PATTERN = re.compile(
+    r"\\emph\s*\{\s*(?:"
+    + "|".join(re.escape(label) for label in sorted(set(GRAMMAR + CATEGORIES) - {"name"}, key=len, reverse=True))
+    + r")\s*\}|\(\s*\\emph\s*\{\s*name\s*\}\s*\)"
+)
 # Markup replaced inside a letter's Chapter environment, where / is active.
 CHAPTER_MARKUP = (
     (re.compile(r"\\slash(?![A-Za-z])"), "\\slash in an entry: write /, which is set as \\slash"),
@@ -2751,22 +2793,63 @@ CHAPTER_MARKUP = (
         re.compile(r"\}\s*(?:\\emph\s*\{\s*or\s*\}|/)\s*\\Example(?![A-Za-z])"),
         "two examples joined by hand: two \\Example, or one with its renderings separated by |",
     ),
-    (
-        re.compile(
-            r"\\emph\s*\{\s*(?:"
-            + "|".join(re.escape(label) for label in sorted(set(GRAMMAR + CATEGORIES) - {"name"}, key=len, reverse=True))
-            + r")\s*\}|\(\s*\\emph\s*\{\s*name\s*\}\s*\)"
-        ),
-        "a listed label in \\emph: write \\Grammar{..} or \\Category{..}, in a gloss too",
-    ),
+    (LISTED_LABEL_EMPH_PATTERN, "a listed label in \\emph: write \\Grammar{..} or \\Category{..}, in a gloss too"),
 )
 CONTROL_MARKS = ("+", "-")
 INFIX_SLOT_PATTERN = re.compile(r"(?:pre-)?[1-9]")
+# A usage note typed by hand, an \emph opening a bracket: \Note{..} sets it.
+HAND_NOTE_PATTERN = re.compile(r"\(\s*(?=\\emph\s*\{)")
+
+
+def in_phrase(macro: Macro) -> bool:
+    parent = macro.parent
+    while parent is not None:
+        if parent.name == "Phrase":
+            return True
+        parent = parent.parent
+    return False
+
+
+def bracket_text(source: str, start: int) -> str:
+    """The bracket opening at start, up to its closing bracket."""
+    depth = 0
+    for index in range(start, len(source)):
+        if source[index] == "(":
+            depth += 1
+        elif source[index] == ")":
+            depth -= 1
+            if depth == 0:
+                return source[start : index + 1]
+    return source[start:]
+
+
+def hand_notes(source: str, macros: list[Macro], start: int, end: int) -> Iterator[int]:
+    """Where a usage note is typed by hand between start and end: not in an
+    example (an "or" in a translation is another matter), not round
+    variants (tsa'u's short forms), not round a listed label alone, which
+    has its own message."""
+    examples = [
+        (argument.start, argument.end)
+        for macro in macros
+        if macro.name in ("Example", "Example*")
+        for argument in macro.arguments
+    ]
+    for match in HAND_NOTE_PATTERN.finditer(source, start, end):
+        if any(a <= match.start() < b for a, b in examples):
+            continue
+        if re.search(r"\\Variant", bracket_text(source, match.start())):
+            continue
+        if LISTED_LABEL_EMPH_PATTERN.match(source, match.start()) or LISTED_LABEL_EMPH_PATTERN.match(
+            source, match.end()
+        ):
+            continue
+        yield match.start()
 
 
 def check_marks(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """The arguments of the macros that set a mark, a use label's attention
-    marks and a derivative gloss holding a reference."""
+    """The arguments of the macros that set a mark, a placeholder outside a
+    phrase, a use label's attention marks and a derivative gloss holding a
+    reference."""
     for macro in macros:
         argument = macro.arguments[0].text.strip() if macro.arguments else ""
         if macro.name == "Control" and argument not in CONTROL_MARKS:
@@ -2787,6 +2870,11 @@ def check_marks(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield from check_ipa_sounds(macro, macro.arguments[1].text, "Na'vi", REEF_SOUNDS)
             yield from check_swallowed_space(macro, macro.arguments[1].text)
             yield from check_infix_dots(macro, macro.arguments[1].text)
+        elif macro.name == "Placeholder" and not in_phrase(macro):
+            yield macro, (
+                f"\\Placeholder {argument!r} outside a phrase: it stands for a word in a "
+                "\\Phrase or its gloss"
+            )
         elif macro.name in LABELLED and macro.option and "!" in macro.option:
             yield macro, f"\\{macro.name} label {macro.option!r}: no ! in a label; say it in words"
         elif macro.name == "Derivative" and re.search(r"\\Ref(?![A-Za-z])", macro.arguments[2].text):
@@ -2837,8 +2925,9 @@ def bold_notices(
 
 def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]:
     """No \\-, \\mbox or \\hyp in Na'vi: the build hyphenates it (IPA keeps
-    its own check); no {\\em ..} or \\cb anywhere; no \\slash, \\FormMark or
-    \\DialectForm in a letter's entries."""
+    its own check); no {\\em ..} or \\cb anywhere; no \\slash, \\FormMark,
+    \\DialectForm, other markup a macro sets, or usage note by hand in a
+    letter's entries."""
     macros = list(walk(source, path, 0, len(source)))
     spans = navi_spans(source, macros)
     found = []
@@ -2853,6 +2942,13 @@ def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]
         for pattern, message in CHAPTER_MARKUP:
             for match in pattern.finditer(source, chapter.start(1), chapter.end(1)):
                 found.append((match.start(), message))
+        # the entries, after the letter's name and heading
+        body = chapter.start(1)
+        for _ in range(2):
+            parsed = braced_argument(source, body) if source.startswith("{", body) else None
+            body = parsed[1] if parsed is not None else body
+        for position in hand_notes(source, macros, body, chapter.end(1)):
+            found.append((position, "a usage note by hand, (\\emph{..}): write \\Note{..}"))
     for position, message in sorted(found):
         yield Location(path, source.count("\n", 0, position) + 1), message
 

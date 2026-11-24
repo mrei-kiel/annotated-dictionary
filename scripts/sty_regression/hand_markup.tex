@@ -1,6 +1,7 @@
 % The macros for markup once typed by hand: \Control, \Note, \Scientific,
-% \Ordinal, \Fraction, \Numeral, \Spoken, \Phrase, \InfixSlot; labels in a
-% gloss and a translation; a use label's signs. Built twice.
+% \Ordinal, \Fraction, \Numeral, \Spoken, \Phrase, \Placeholder, \InfixSlot;
+% labels in a gloss and a translation; a use label's signs; a note in a head,
+% its IPA upright. Built twice.
 \documentclass[a4paper,11pt]{report}
 \usepackage{dictionary}
 \DefineSite{b}{b}{blog}
@@ -23,6 +24,9 @@
 \Headword{aw}{\Pronunciation{aw} \Grammar{num.}
   \Sense{one, \Ordinal{1}, \Ordinal{2}, \Ordinal{3}, \Ordinal{4}, \Ordinal{11}, \Ordinal{12}, \Ordinal{23},
     \Fraction{1}{7}; \Numeral{56}; \Numeral{512}; \Numeral{4096}; \Spoken{\cp{ki}vol}{"ki.vol}.}}
+
+\Headword{oe}{\Pronunciation{"{}o.E} \Variant[pl.]{ay\cp{oe}}{} \Note{coll. pronounced as: \I{["wE-]}} \Grammar{pn.}
+  \Sense{I. \Phrase{lu fkoru tìkin a \Placeholder{verb}}{need to \Placeholder{verb}}.}}
 
 \Headword{<alm>}{\Pronunciation{al.m} \Grammar{inf.} \InfixSlot{1} \Sense{\emph{to form the perfective past}.}}
 

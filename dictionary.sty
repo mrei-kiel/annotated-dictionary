@@ -117,7 +117,7 @@
 \tl_const:Nn \c__dictionary_navi_opaque_tl
   {
     \I \Ref \HL \on \ding \mbox \texttt \textsuperscript \color
-    \textcolor \hspace \label \href \LINK \Source \textipa
+    \textcolor \hspace \label \href \LINK \Source \textipa \Placeholder
   }
 % #1 set with its Na'vi words hyphenated. Text without commands or braces,
 % the most, goes word by word, each word
@@ -1211,6 +1211,7 @@
 \bool_new:N \g__dictionary_in_list_bool
 \bool_new:N \l__dictionary_first_item_bool
 \tl_new:N \g__dictionary_list_symbol_tl
+\tl_new:N \l__dictionary_symbol_tl
 % The lookahead of lists, pronunciations and variants: #2 if the next token,
 % past spaces, is one of the commands #1; else #3, and a space if one stood
 % before it.
@@ -1451,11 +1452,15 @@
         \__dictionary_variant_next:
       }
   }
+% A variant's word: its display bold, then its body (\Pronunciation, \Reef)
+% after a space.
 \cs_new_protected:Npn \__dictionary_variant_word:nn #1#2
   {
     \__dictionary_display:n {#1}
     \tl_if_blank:nF {#2} { \c_space_tl\ignorespaces#2\unskip }
   }
+% After a variant: nothing if another \Variant follows; else the head's
+% bracket of variants closed and the labels forgotten.
 \cs_new_protected:Npn \__dictionary_variant_next:
   {
     \__dictionary_next_in:nnn { \Variant } { }
@@ -1643,7 +1648,7 @@
 % (+control).
 \NewDocumentCommand \Control { m } { ( \texttt {#1} \emph { control } ) }
 % \Note{used with \Ref{tsnì}}: a usage note, in italics and brackets; a
-% reference, \B and \Spoken in it upright, as in a use label.
+% reference, \B, \Spoken and IPA in it upright, as in a use label.
 \NewDocumentCommand \Note { m }
   {
     (
@@ -1651,6 +1656,7 @@
       \cs_set_eq:NN \Ref \__dictionary_label_ref:w
       \cs_set_eq:NN \B \__dictionary_label_bold:n
       \cs_set_eq:NN \Spoken \__dictionary_label_spoken:nn
+      \cs_set_eq:NN \I \__dictionary_label_ipa:n
       \emph {#1}
     \group_end:
     )
@@ -1682,12 +1688,11 @@
     \on { \__dictionary_digits:e { \int_eval:n {#1} } } ~ (decimal), ~
     \on { \__dictionary_digits:e { \int_to_oct:n {#1} } } ~ (octal)
   }
+% #1, digits, with commas between thousands from five digits on: 4096,
+% 32,768.
 \cs_new:Npn \__dictionary_digits:n #1
-  {
-    \int_compare:nNnTF { \str_count:n {#1} } > { 4 }
-      { \__dictionary_thousands:e { \str_range:nnn {#1} { 1 } { -4 } } , \str_range:nnn {#1} { -3 } { -1 } }
-      {#1}
-  }
+  { \int_compare:nNnTF { \str_count:n {#1} } > { 4 } { \__dictionary_thousands:n {#1} } {#1} }
+% #1 with a comma before each group of three digits from the right.
 \cs_new:Npn \__dictionary_thousands:n #1
   {
     \int_compare:nNnTF { \str_count:n {#1} } > { 3 }
@@ -1701,6 +1706,7 @@
 \cs_new_protected:Npn \__dictionary_spoken:nn #1#2 { \__dictionary_bold:n {#1} \c_space_tl \__dictionary_set_ipa:n {#2} }
 \NewDocumentCommand \Spoken { m m } { \__dictionary_spoken:nn {#1} {#2} }
 \cs_new_protected:Npn \__dictionary_label_spoken:nn #1#2 { \textup { \__dictionary_spoken:nn {#1} {#2} } }
+\cs_new_protected:Npn \__dictionary_label_ipa:n #1 { \textup { \textipa {#1} } }
 % \Phrase{lu fkoru yayayr}{to be confused}: a set phrase and its gloss, the
 % phrase bold, a comma after it unless it ends a sentence; renderings of it
 % separated by |, as in an example: \Phrase{fya'o a | a fya'o}{how}.
@@ -1711,6 +1717,10 @@
     \bool_if:NF \l__dictionary_sentence_end_bool { , }
     \c_space_tl \__dictionary_text:n {#2}
   }
+% \Placeholder{verb}: where a word of a kind goes in a phrase or its gloss,
+% \Phrase{lu fkoru tìkin a \Placeholder{verb}}{need to \Placeholder{verb}}:
+% in italics, not bold; the hyphenation leaves it alone.
+\NewDocumentCommand \Placeholder { m } { \textmd { \textit {#1} } }
 
 % Parts of an entry. \Sense{body} is a meaning that stands apart from the
 % word's others; every headword and form with a gloss, examples or uses
@@ -2077,6 +2087,8 @@
         \bool_set_true:N \l__dictionary_later_rendering_bool
       }
   }
+% A later rendering opening with a label, [coll.] mrrve: "or coll." and the
+% rendering bold.
 \cs_new_protected:Npn \__dictionary_labelled_rendering:w [ #1 ] #2 \q_stop
   {
     \c_space_tl \emph { or ~ #1 } \c_space_tl
@@ -2165,10 +2177,9 @@
 %   numbers are generated, never typed: tute prints tute¹, and \Ref{tute2} tute²; a form
 %   or inflected mention prints as it stands; an anchor's digit is only an ID;
 %   \HL{}{} only outside entries
-% \ding{96}  botany, flora
-% \ding{214} opposite of
-% \ding{43}  see or compare with entry
-% \ding{246} military, combat, archery
+% Signs come from macros, never \ding by hand: \Category{flora} (botany, flora)
+%   and \Category{military} (military, combat, archery) print their sign, as
+%   \Use[flora] does; \SeeAlso and \See print ☞, \Opposite ⇔
 % \Etymology{tìng, nari} \Synonym{..} \SeeAlso{..} \Opposite{..} for a bracket holding
 %   only references: a comma list of anchors, \Ref only for an item with a display
 %   (\Ref[form]{tsenge}{tseng}, the form the word holds); a display names a form only
@@ -2192,8 +2203,8 @@
 %   {} after a command before a space: \textcorner{} si, but "sR\uU N; a line may
 %   break after a syllable dot, so a long IPA needs no break by hand; * for an
 %   infix's place, right before the nucleus of its syllable ("P*aw.nIm), in a verb
-%   of one word in the syllables its \InfixPositions name; + between a circumfix's
-%   parts (tI. + u.s)
+%   of one word in the syllables its \InfixPositions name, which it then has, in
+%   its \Reef's IPA too; + between a circumfix's parts (tI. + u.s)
 % \Reef{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]); \Category{rn} after the word type
 %   of a word used only in Reef
 % \Variant[pl.]{ay'llngo}{} for another form of the headword, in its entry: in the head,
@@ -2228,11 +2239,14 @@
 %   \Use[idiom, conv.], the macro setting a category's sign
 % Marks a macro sets, one shape each: \Control{+} or \Control{-} before a perception
 %   verb's gloss (in a use label \Use[\Control{+}]); \Note{used with \Ref{tsnì}} for a
-%   usage note, (\emph{..}) by hand no more; \Scientific{equidirus hoplites}, the genus
+%   usage note, in a head too (after a variant: \Note{no short plural}), (\emph{..})
+%   by hand no more; \Scientific{equidirus hoplites}, the genus
 %   capitalised by the macro; \Ordinal{3}; \Fraction{1}{7}; \Numeral{56}, both bases;
 %   \Spoken{\cp{ki}vol}{"ki.vol} for a word and its IPA in free text;
 %   \Phrase{lu fkoru yayayr}{to be confused} for a set phrase and its gloss, its
-%   renderings with |: \Phrase{fya'o a | a fya'o}{how}; in an \Example a rendering
+%   renderings with |: \Phrase{fya'o a | a fya'o}{how}; \Placeholder{verb} where a
+%   word of a kind goes in a phrase or its gloss, only there: \Phrase{lu fkoru
+%   tìkin a \Placeholder{verb}}{need to \Placeholder{verb}}; in an \Example a rendering
 %   may open with a label: \Example{trrpxì amrrve | [coll.] mrrve}{..}{key};
 %   \textsc{see} for the spiritual See; no \ding, \\, \textup, \textsuperscript,
 %   \frac or (decimal) by hand, no ! in a label

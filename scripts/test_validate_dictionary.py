@@ -1467,6 +1467,34 @@ class LabelTests(unittest.TestCase):
         )
         self.assertEqual(messages, [])
 
+    def test_dotted_verb_of_one_word_without_positions_is_an_error(self) -> None:
+        messages = label_errors(r"""\Headword{x}{\Pronunciation{sNEj."k*\ae.P*i} \Grammar{vtr.} x.}""")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("\\InfixPositions", messages[0])
+        self.assertEqual(
+            label_errors(
+                r"""\Headword{x}{\Pronunciation{"z*EN*.kE} \Grammar{vin., modal} x.}""",
+                r"""\Headword{x}{\Pronunciation{lEw s\ae."p*i} \Grammar{vin.} x.}""",
+                r"""\Headword{x}{\Pronunciation{t*a.ron} \Grammar{n.} x.}""",
+            ),
+            [],
+        )
+
+    def test_reef_dots_stand_in_the_positions(self) -> None:
+        for reef, wanted in (
+            (r"""k\ae."m*U.N*E""", 0),
+            (r"""k\ae."mU.NE""", 1),
+            (r"""k*\ae."mU.N*E""", 1),
+        ):
+            with self.subTest(reef=reef):
+                messages = label_errors(
+                    r"""\Headword{x}{\Pronunciation{k\ae."m*u.N*E} \Reef{x}{""" + reef + "}"
+                    r" \Grammar{vtr.} \InfixPositions{2,3} x.}"
+                )
+                self.assertEqual(len(messages), wanted, messages)
+                if wanted:
+                    self.assertIn("\\Reef", messages[0])
+
     def test_infix_positions_not_two_numbers_with_a_comma_are_an_error(self) -> None:
         for positions in ("12", "1", "1,2,3", "1,a", "1, 2", "0,1", ",", ""):
             with self.subTest(positions=positions):
@@ -2672,9 +2700,8 @@ def display_errors(source: str) -> list[str]:
 
 
 class SignatureTests(unittest.TestCase):
-    """The signatures of ticket 36: displays without \\B or hand-set affix
-    marks, \\Derivative's bracketed display, markup an entry no longer
-    takes."""
+    """Entry signatures: displays without \\B or hand-set affix marks,
+    \\Derivative's bracketed display, markup an entry no longer takes."""
 
     def test_head_display_without_bold_and_marks_passes(self) -> None:
         self.assertEqual(
@@ -2761,14 +2788,17 @@ def mark_errors(source: str) -> list[str]:
     return [message for _, message in check_marks(macros)]
 
 
-def chapter_markup(markup: str) -> list[str]:
-    source = r"\begin{Chapter}{T}{T}" + markup + r"\end{Chapter}"
+def check_hand_markup_messages(source: str) -> list[str]:
     return [message for _, message in check_hand_markup(Path("t.tex"), source)]
 
 
+def chapter_markup(markup: str) -> list[str]:
+    return check_hand_markup_messages(r"\begin{Chapter}{T}{T}" + markup + r"\end{Chapter}")
+
+
 class HandMarkupTests(unittest.TestCase):
-    """Marks a macro sets (ticket 36): typed by hand they are errors; the
-    macros' arguments are checked."""
+    """Marks a macro sets: typed by hand they are errors; the macros'
+    arguments are checked."""
 
     def test_marks_typed_by_hand_are_errors(self) -> None:
         for markup, expected in (
@@ -2786,6 +2816,9 @@ class HandMarkupTests(unittest.TestCase):
             (r"\Derivative{mawkrra}{after (\emph{conj.})}", "listed label"),
             (r"\Sense{Grace (\emph{name}).}", "listed label"),
             (r"\Pronunciation{kE.} \emph{prod.} \Grammar{pref.}", "listed label"),
+            (r"\Sense{\textup{x}.}", "\\textup"),
+            (r"\Sense{be afraid (\emph{with the topical} for what of).}", "\\Note"),
+            (r"\Pronunciation{o.E} (\emph{coll. pronounced as:} \I{[wE-]}) \Grammar{pn.}", "\\Note"),
         ):
             with self.subTest(markup=markup):
                 messages = chapter_markup(markup)
@@ -2802,6 +2835,27 @@ class HandMarkupTests(unittest.TestCase):
             ),
             [],
         )
+
+    def test_notes_by_hand_left_to_other_tickets_pass(self) -> None:
+        # "or" in a translation; a bracket of variants; a letter's heading
+        self.assertEqual(
+            chapter_markup(
+                r"\Example{A.}{B (\emph{or}: C).}{k}"
+                r" (\emph{forms:} \Variant[short, agent.]{tsal}{\Pronunciation{\t{ts}al}})"
+            ),
+            [],
+        )
+        self.assertEqual(
+            check_hand_markup_messages(r"\begin{Chapter}{K}{K \I{[k]} (\emph{KeK})}\end{Chapter}"), []
+        )
+
+    def test_placeholder_stands_in_a_phrase(self) -> None:
+        self.assertEqual(
+            mark_errors(r"\Phrase{lu fkoru tìkin a \Placeholder{verb}}{need to \Placeholder{verb}}"), []
+        )
+        messages = mark_errors(r"\Sense{need to \Placeholder{verb}.}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("\\Phrase", messages[0])
 
     def test_macro_arguments_are_checked(self) -> None:
         for source, expected in (

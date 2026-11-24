@@ -299,6 +299,8 @@ class DictionaryStyTest(unittest.TestCase):
             ("an octal of four digits unseparated", "512(decimal),1000(octal)"),
             ("thousands of five digits", "4096(decimal),10,000(octal)"),
             ("a word with its IPA", "kivol[\"ki.vol]"),
+            ("a note in a head after a variant", "(pl.ayoe)(coll.pronouncedas:["),
+            ("a phrase with a placeholder, in its gloss too", "lufkorutìkinaverb,needtoverb."),
             ("an infix's slot", "inf.in‹1›tofo"),
             ("a slot before the first position", "inf.in‹pre-1›causative."),
         ):
