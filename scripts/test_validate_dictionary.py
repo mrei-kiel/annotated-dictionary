@@ -1718,10 +1718,10 @@ class LabelTests(unittest.TestCase):
 
 
 CODES = r"""
-\DefineSite{b}{b}{blog}
-\DefineSite{ln}{ln}{forum}
 \DefineOrigin{a}{a}{film}
+\DefineSite{b}{b}{blog}
 \DefineOrigin{dh}{dh}{comics}
+\DefineSite{ln}{ln}{forum}
 """
 
 
@@ -1830,7 +1830,7 @@ class SourceTests(unittest.TestCase):
                 r"\DefineSource[a]{b-x-a}{b}{https://x/}"
                 r"\DefineSource[dh]{dh}{}{}",
                 r"\Example{Kaltxì.}{Hello.}{b-x} \Example{Kaltxì.}{Hello.}{b-x-a}"
-                r" \Source{dh} \Example*{Kaltxì.}{Hello.}",
+                r" \Source{dh} \Example*{Kaltxì ma tsmuke.}{Hello sister.}",
             ),
             [],
         )
@@ -1893,6 +1893,101 @@ class SourceTests(unittest.TestCase):
         self.assertIn("no URL", messages[0])
         self.assertIn("neither", messages[1])
         self.assertIn("no site", messages[2])
+
+    def test_codes_out_of_alphabetical_order_are_an_error(self) -> None:
+        messages = source_errors(r"\DefineOrigin{vf}{vf}{magazine}\DefineOrigin{ugo}{ugo}{blog}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'ugo'", messages[0])
+        self.assertIn("'vf'", messages[0])
+        self.assertEqual(source_errors(r"\DefineOrigin{ugo}{ugo}{blog}\DefineOrigin{vf}{vf}{magazine}"), [])
+
+    def test_key_not_starting_with_its_site_is_an_error(self) -> None:
+        messages = source_errors(
+            r"\DefineSource{ln-x}{b}{https://naviteri.org/2011/01/x/}"
+            r"\DefineSource{b-y}{b}{https://naviteri.org/2011/01/y/}"
+            r"\DefineSource[dh]{dh}{}{}",
+            r"\Source{ln-x}\Source{b-y}\Source{dh}",
+        )
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'ln-x'", messages[0])
+        self.assertIn("b-", messages[0])
+
+    def test_comment_key_is_its_posts_key_with_the_id(self) -> None:
+        post = r"\DefineSource{b-x}{b}{https://naviteri.org/2011/05/x/}"
+        other = r"\DefineSource{b-x-2}{b}{https://naviteri.org/2011/09/x/}"
+        thread = r"\DefineSource{ln-t}{ln}{https://forum.learnnavi.org/language-updates/t/}"
+        cited = r"\Source{b-x}\Source{b-x-2}\Source{ln-t}"
+        self.assertEqual(
+            source_errors(
+                post + other + thread
+                + r"\DefineSource{b-x-2-1143}{b}{https://naviteri.org/2011/09/x/comment-page-1/#comment-1143}"
+                + r"\DefineSource[a]{b-x-2-1144-a}{b}{https://naviteri.org/2011/09/x/comment-page-1/#comment-1144}"
+                + r"\DefineSource{ln-t-56}{ln}{https://forum.learnnavi.org/language-updates/t/msg56/#msg56}"
+                + r"\DefineSource{ln-u-57}{ln}{https://forum.learnnavi.org/language-updates/u/msg57/#msg57}",
+                cited + r"\Source{b-x-2-1143}\Source{b-x-2-1144-a}\Source{ln-t-56}\Source{ln-u-57}",
+            ),
+            [],
+        )
+        messages = source_errors(
+            post + other + thread
+            + r"\DefineSource{b-x-1143}{b}{https://naviteri.org/2011/09/x/comment-page-1/#comment-1143}"
+            + r"\DefineSource{ln-t-msg56}{ln}{https://forum.learnnavi.org/language-updates/t/msg56/#msg56}",
+            cited + r"\Source{b-x-1143}\Source{ln-t-msg56}",
+        )
+        self.assertEqual(len(messages), 2, messages)
+        self.assertIn("'b-x-2-1143'", messages[0])
+        self.assertIn("'ln-t-56'", messages[1])
+
+    def test_urls_not_shaped_as_their_sites_are_an_error(self) -> None:
+        self.assertEqual(
+            source_errors(
+                r"\DefineSource{ln-t}{ln}{https://forum.learnnavi.org/language-updates/t/}"
+                r"\DefineSource{ln-t-56}{ln}{https://forum.learnnavi.org/language-updates/t/msg56/#msg56}"
+                r"\DefineSource{b-x}{b}{https://naviteri.org/2016/05/x/}"
+                r"\DefineSource{b-x-7}{b}{https://naviteri.org/2016/05/x/comment-page-1/#comment-7}"
+                r"\DefineSource{b-y}{b}{https://naviteri.org/2017/05/y/}"
+                r"\DefineSource{b-y-8}{b}{https://naviteri.org/2017/05/y/#comment-8}"
+                r"\DefineSource{b-z}{b}{https://web.archive.org/web/2010/http://x.com/a}",
+                r"\Source{ln-t}\Source{ln-t-56}\Source{b-x}\Source{b-x-7}\Source{b-y}\Source{b-y-8}\Source{b-z}",
+            ),
+            [],
+        )
+        messages = source_errors(
+            r"\DefineSource{ln-t}{ln}{https://forum.learnnavi.org/language-updates/t}"
+            r"\DefineSource{ln-u-56}{ln}{https://forum.learnnavi.org/language-updates/u/msg56}"
+            r"\DefineSource{b-x}{b}{https://naviteri.org/2013/04/x/}"
+            r"\DefineSource{b-x-7}{b}{https://naviteri.org/2013/04/x/#comment-7}"
+            r"\DefineSource{b-z}{b}{https://web.archive.org/web/2010/http://x.com:80/a}",
+            r"\Source{ln-t}\Source{ln-u-56}\Source{b-x}\Source{b-x-7}\Source{b-z}",
+        )
+        self.assertEqual(len(messages), 4, messages)
+        self.assertIn("ends in /", messages[0])
+        self.assertIn("msg56/#msg56", messages[1])
+        self.assertIn("comment-page-1/", messages[2])
+        self.assertIn(":80", messages[3])
+
+    def test_unsourced_copy_of_a_sourced_example_is_an_error(self) -> None:
+        definition = r"\DefineSource{b-x}{b}{https://x/}"
+        self.assertEqual(
+            source_errors(definition, r"\Example{Kaltxì.}{Hello.}{b-x} \Example*{Kaltxì ma tsmuke.}{Hello sister.}"),
+            [],
+        )
+        messages = source_errors(
+            definition,
+            r"\Example{Tìran hufwe.}{It's breezy.}{b-x} \Example*{tìran hufwe}{it's breezy.}"
+            r" \Example*{Srake srätx (ngat) txo \ldots?}{Would you mind?}"
+            r" \Example{Srake srätx (ngat) txo \ldots?}{Would you mind?}{b-x}",
+        )
+        self.assertEqual(len(messages), 2, messages)
+        for message in messages:
+            self.assertIn("'b-x'", message)
+
+    def test_source_before_its_sentences_period_is_an_error(self) -> None:
+        definition = r"\DefineSource{b-x}{b}{https://x/}"
+        self.assertEqual(source_errors(definition, r"\Sense{every, all of. \Source{b-x}}"), [])
+        messages = source_errors(definition, r"\Sense{every, all of \Source{b-x}.}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("period", messages[0])
 
 
 class ExampleTests(unittest.TestCase):
