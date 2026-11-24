@@ -1,0 +1,15 @@
+% A redirect with a written anchor, \Redirect[short pl.][fil2]{fil}[pil]: a
+% link target of that name, which \Ref links to, printing the redirect's
+% generated homograph number; a redirect without one keeps its running
+% target (=N). Built twice, so the numbers are known.
+\documentclass[11pt]{report}
+\usepackage{dictionary}
+\begin{document}
+\begin{Chapter}{P}{P}
+\Headword{fil}{\Pronunciation{fil} \Grammar{n.} \Sense{toy.}}
+\Redirect[short pl.][fil2]{fil}[pil]
+\Headword{pil}{\Pronunciation{pil} \Grammar{n.} \Sense{stripe.}}
+\Redirect[pl.]{aypil}[pil]
+\end{Chapter}
+See \Ref{fil2} and \Ref{fil}.
+\end{document}

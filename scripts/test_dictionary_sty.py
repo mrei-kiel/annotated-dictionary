@@ -118,6 +118,27 @@ class DictionaryStyTest(unittest.TestCase):
                 self.assertTrue(any(in_head))
                 self.assertEqual(in_head, sorted(in_head))
 
+    def test_a_redirect_with_a_written_anchor_is_linked(self) -> None:
+        import check_build
+
+        built = build(self.directory, "redirect_anchor", passes=2)
+        self.assertEqual(built.returncode, 0)
+        warnings = re.findall(r"Package dictionary Warning: [^.]*", built.log_joined)
+        self.assertEqual(warnings, [])
+        reader = pypdf.PdfReader(built.base.with_suffix(".pdf"))
+        # the redirect's target is its anchor; the other redirect's a running one
+        self.assertIn(check_build.link_name("fil2"), reader.named_destinations)
+        self.assertTrue(any(name.startswith("=") for name in reader.named_destinations))
+        # the reference prints the redirect's number, the headword's its own
+        self.assertIn("Seefil2andfil1.", built.text().replace(" ", "").replace("\n", ""))
+        links = [
+            str(annotation.get_object()["/A"].get("/D"))
+            for page in reader.pages
+            for annotation in page.get("/Annots", [])
+            if "/A" in annotation.get_object()
+        ]
+        self.assertIn("fil2", links)
+
     def test_abbreviation_tables(self) -> None:
         built = build(self.directory, "abbreviations")
         self.assertEqual(built.returncode, 0)
