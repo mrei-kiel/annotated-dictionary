@@ -4,14 +4,15 @@
 \usepackage{dictionary}
 \DefineSite{b}{b}{blog}
 \DefineOrigin{a3}{a\on{3}}{an origin with a figure in small capitals}
-\DefineSource[a3]{k}{b}{https://example.org/}
+\DefineSource{k}{b}{https://example.org/}
 \begin{document}
 \begin{Chapter}{T}{T}
 
-% a source code with a figure, set in small capitals: no font warning
+% a source code with a figure, set in small capitals: no font warning; the
+% origin named at the citation, before the key
 \Headword{aaa}{
   \Pronunciation{a} \Grammar{n.}
-  \Sense{first gloss. \Example{Aaa.}{A cited example.}{k}}
+  \Sense{first gloss. \Example{Aaa.}{A cited example.} [a3]{k}}
 }
 
 % a lone unlabelled use prints no empty bracket

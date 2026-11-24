@@ -181,6 +181,8 @@ class DictionaryStyTest(unittest.TestCase):
             self.assertNotIn("Ã", text)
         with self.subTest("a figure in small capitals"):
             self.assertNotIn("Font Warning", built.log_joined)
+        with self.subTest("the origin named at the citation"):
+            self.assertIn(".a3/b", solid)
         with self.subTest("scalable fonts and links without a border"):
             import check_build
 

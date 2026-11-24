@@ -2035,11 +2035,13 @@
 % Codes, sources and examples. \DefineSite{b}{b}{description} and
 % \DefineOrigin{a3}{a\on{3}}{description} define a code: where a URL points,
 % or the work a line first appeared in. Each adds a row to \Codes, which the
-% Abbreviations chapter sets in a table of its own. \DefineSource[origin]{key}{site}{url}
-% defines a source once; a source without a URL has an empty site. The URL is
-% read as it stands, # % _ & ~ unescaped (it is no argument of another
-% command: 05_sources.tex is read in the preamble). An unknown code, key or a
-% key defined twice stops the build.
+% Abbreviations chapter sets in a table of its own. \DefineSource{key}{site}{url}
+% defines a source once, one per URL; a citation names the origin of its line,
+% \Example{..}{..}[ac]{key}, \Source[ac]{key}. Print and film without a URL
+% give theirs in the definition, with an empty site: \DefineSource[dh]{dh}{}{}.
+% The URL is read as it stands, # % _ & ~ unescaped (it is no argument of
+% another command: 05_sources.tex is read in the preamble). An unknown code,
+% key or a key defined twice stops the build.
 \tl_new:N \g__dictionary_code_rows_tl
 \cs_new_protected:Npn \__dictionary_define_code:nnnn #1#2#3#4
   {
@@ -2119,12 +2121,8 @@
         \__dictionary_check_code:nn { origin } {#1}
         \__dictionary_check_code:nn { site } {#3}
         \tl_const:cn { c__dictionary_url_#2_tl } {#4}
-        \tl_const:ce { c__dictionary_mark_#2_tl }
-          {
-            \__dictionary_code:n {#1}
-            \tl_if_blank:nF {#1} { \tl_if_blank:nF {#3} { \exp_not:N \slash } }
-            \__dictionary_code:n {#3}
-          }
+        \tl_const:ce { c__dictionary_origin_#2_tl } { \tl_trim_spaces:n {#1} }
+        \tl_const:ce { c__dictionary_site_#2_tl } { \tl_trim_spaces:n {#3} }
       }
   }
 % A code's printed form, or nothing for an empty or unknown code.
@@ -2133,19 +2131,31 @@
     \tl_if_blank:nF {#1}
       { \cs_if_exist:cT { c__dictionary_code_#1_tl } { \exp_not:v { c__dictionary_code_#1_tl } } }
   }
-% A source's code, origin/site, in blue, as a link when it has a URL.
-\cs_new_protected:Npn \__dictionary_cite:n #1
+\cs_generate_variant:Nn \__dictionary_code:n { V , v }
+% A citation's code, origin/site, in blue, as a link when its source has a
+% URL: #1 the citation's origin, else the source's (print and film), #2 the key.
+\tl_new:N \l__dictionary_origin_tl
+\tl_new:N \l__dictionary_mark_tl
+\cs_new_protected:Npn \__dictionary_cite:nn #1#2
   {
-    \cs_if_exist:cTF { c__dictionary_url_#1_tl }
+    \cs_if_exist:cTF { c__dictionary_url_#2_tl }
       {
-        \tl_if_empty:cTF { c__dictionary_url_#1_tl }
-          { { \color { \c__dictionary_link_colour_tl } { \textsc { \tl_use:c { c__dictionary_mark_#1_tl } } } } }
+        \__dictionary_check_code:nn { origin } {#1}
+        \tl_set:Ne \l__dictionary_origin_tl { \tl_trim_spaces:n {#1} }
+        \tl_if_empty:NT \l__dictionary_origin_tl
+          { \tl_set_eq:Nc \l__dictionary_origin_tl { c__dictionary_origin_#2_tl } }
+        \tl_set:Ne \l__dictionary_mark_tl
           {
-            \exp_args:Nv \LINK { c__dictionary_url_#1_tl }
-              { \tl_use:c { c__dictionary_mark_#1_tl } }
+            \__dictionary_code:V \l__dictionary_origin_tl
+            \tl_if_empty:NF \l__dictionary_origin_tl
+              { \tl_if_empty:cF { c__dictionary_site_#2_tl } { \exp_not:N \slash } }
+            \__dictionary_code:v { c__dictionary_site_#2_tl }
           }
+        \tl_if_empty:cTF { c__dictionary_url_#2_tl }
+          { { \color { \c__dictionary_link_colour_tl } { \textsc { \l__dictionary_mark_tl } } } }
+          { \exp_args:Nv \LINK { c__dictionary_url_#2_tl } { \l__dictionary_mark_tl } }
       }
-      { \PackageError { dictionary } { Unknown~source~#1 } { } }
+      { \PackageError { dictionary } { Unknown~source~#2 } { } }
   }
 % \Example{na'vi}{english}{key}: renderings of the Na'vi separated by | are
 % set in bold with "or" between them; a | inside braces is left alone; a
@@ -2195,32 +2205,39 @@
     \IfBooleanTF {#1}
       { \__dictionary_example:nn {#2} {#3} }
       {
-        \peek_catcode_ignore_spaces:NTF \c_group_begin_token
-          { \__dictionary_example_cited:nnn {#2} {#3} }
+        \peek_charcode_ignore_spaces:NTF [
+          { \__dictionary_example_origin:nnw {#2} {#3} }
           {
-            \PackageError { dictionary }
-              { \iow_char:N \\Example~without~a~source~key }
+            \peek_catcode_ignore_spaces:NTF \c_group_begin_token
+              { \__dictionary_example_cited:nnnn {#2} {#3} { } }
               {
-                Give~the~key~as~the~third~argument,~or~write~
-                \iow_char:N \\Example*~for~an~example~without~a~source.
+                \PackageError { dictionary }
+                  { \iow_char:N \\Example~without~a~source~key }
+                  {
+                    Give~the~key~as~the~third~argument,~or~write~
+                    \iow_char:N \\Example*~for~an~example~without~a~source.
+                  }
+                \__dictionary_example:nn {#2} {#3}
               }
-            \__dictionary_example:nn {#2} {#3}
           }
       }
   }
-\cs_new_protected:Npn \__dictionary_example_cited:nnn #1#2#3
+% \Example{..}{..}[ac]{key}: the origin of the line before its key.
+\cs_new_protected:Npn \__dictionary_example_origin:nnw #1#2 [ #3 ] #4
+  { \__dictionary_example_cited:nnnn {#1} {#2} {#3} {#4} }
+\cs_new_protected:Npn \__dictionary_example_cited:nnnn #1#2#3#4
   {
     \__dictionary_example:nn {#1} {#2}
     \nobreakspace
-    \__dictionary_cite:n {#3}
+    \__dictionary_cite:nn {#3} {#4}
   }
-% \Source{key}: a source that attests the word or a note, not an example.
-% Straight after the head's labels it closes the head (male name. dh).
-\NewDocumentCommand { \Source } { m }
+% \Source[origin]{key}: a source that attests the word or a note, not an
+% example. Straight after the head's labels it closes the head (male name. dh).
+\NewDocumentCommand { \Source } { O{} m }
   {
     \unskip
     \int_compare:nNnT { \g__dictionary_sense_int } = { 0 } { \__dictionary_close_head: }
-    \nobreakspace \__dictionary_cite:n {#1}
+    \nobreakspace \__dictionary_cite:nn {#1} {#2}
   }
 % Whether the Na'vi ends a sentence: in . ? or !, also before a closing
 % quote. An ellipsis does not, so a comma follows it.
@@ -2253,12 +2270,14 @@
 %   one (to, a, way, new, ..: ENGLISH_WORDS in scripts/validate_dictionary.py);
 %   English keeps English hyphenation, and \- where it needs one
 % \Example{Oe new kivä. | Oel new futa kivä.}{I want to go.}{ln-frommerian-email}
-%   for an example citing a source key from 05_sources.tex; | between renderings,
-%   {|} for a verse break; \Example*{..}{..} when deliberately unsourced, never for
-%   Na'vi an \Example cites elsewhere (it takes that key);
-%   \Source{key} for a source of the word or a note, in a head after its last label
-%   or right after the variant it sources, its \Note between them
-%   (\Variant[coll.]{syìm}{..} \Source{..}), in a sentence after its period;
+%   for an example citing a source key from 05_sources.tex, the origin of a line
+%   from a film or game before the key (\Example{Tsun tivam.}{..}[a]{wiki-..});
+%   | between renderings, {|} for a verse break; \Example*{..}{..} when
+%   deliberately unsourced, never for Na'vi an \Example cites elsewhere (it takes
+%   that key); \Source[origin]{key} for a source of the word or a note, in a head
+%   after its last label or right after the variant it sources, its \Note between
+%   them (\Variant[coll.]{syìm}{..} \Source{..}), in a sentence after its period,
+%   never in a sense whose examples cite its key;
 %   \Literally{..} for [lit. ..]
 % \Headword{t\cp{ì}n}{..}: the macro sets the display bold; its anchor is tìn, the
 %   spelling of the display: commands and braces dropped, letters as written (ì, ä,

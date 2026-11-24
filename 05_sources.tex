@@ -5,38 +5,38 @@
 % Each code is a row of the Abbreviations chapter, in the order written here:
 % alphabetical.
 %
-% \DefineSource[origin]{key}{site}{url}: one source per URL and origin, cited
-% by key in \Example{na'vi}{english}{key} and \Source{key}. Keys are
+% \DefineSource{key}{site}{url}: one source per URL, cited by key in
+% \Example{na'vi}{english}{key} and \Source{key}. A line from a film or game
+% names its origin at the citation, \Example{..}{..}[ac]{key}, \Source[ac]{key},
+% wherever it is quoted. Print and film without a URL leave site and URL empty
+% and give the origin in the definition: \DefineSource[dh]{dh}{}{}. Keys are
 % <site>-<slug from the URL>; a blog comment's or forum message's key is its
-% post's or topic's key and the id, where that is defined (b-barter-exchange-2612);
-% a URL defined with and without an origin adds -<origin> to the key of the one
-% with it. Print and film without a URL leave site and URL empty and give the
-% origin. A URL is written as its site writes its links: a forum topic ends in
-% /, a forum message is <topic>/msgN/#msgN, a comment on a blog post to 2016 is
-% <post>/comment-page-1/#comment-N, and no host names port :80.
+% post's or topic's key and the id, where that is defined (b-barter-exchange-2612).
+% A URL is written as its site writes its links: on the site's host, a forum
+% topic ending in /, a forum message <topic>/msgN/#msgN, a comment on a blog post
+% to 2016 <post>/comment-page-1/#comment-N, ( ) ' in a forum URL as %28 %29 %27,
+% and no host naming port :80.
 
-\DefineOrigin{a}{a}{line appears in the movie \emph{Avatar} (\on{2009})}
-\DefineOrigin{a2}{a\on{2}}{line appears in the movie \emph{Avatar: The Way of Water} (\on{2022})}
-\DefineOrigin{a3}{a\on{3}}{line appears in the movie \emph{Avatar: Fire and Ash} (\on{2025})}
-\DefineOrigin{ac}{a\textsuperscript{c}}{a line that was cut from the movie}
+\DefineOrigin{a}{a}{a line from the film \emph{Avatar} (\on{2009})}
+\DefineOrigin{a2}{a\on{2}}{a line from the film \emph{Avatar: The Way of Water} (\on{2022})}
+\DefineOrigin{a3}{a\on{3}}{a line from the film \emph{Avatar: Fire and Ash} (\on{2025})}
+\DefineOrigin{ac}{a\textsuperscript{c}}{a line cut from the film \emph{Avatar} (\on{2009})}
 \DefineSite{b}{b}{link to \href{https://naviteri.org/}{\texttt{Na'viteri}} by Dr.~Frommer}
-\DefineOrigin{dh}{dh}{word or line appeared in \emph{Dark Horse Comics} (\on{2019})}
+\DefineOrigin{dh}{dh}{a word or line from \emph{Dark Horse Comics} (\on{2019})}
 \DefineOrigin{fop}{fop}{a line from the game \emph{Avatar: Frontiers of Pandora} (\on{2023})}
 \DefineOrigin{g}{g}{a line from \emph{Avatar: The Game} (\on{2009})}
-\DefineSite{ld}{ld}{link to \href{https://web.archive.org/web/20210305190047/http://lemondrop.com/}{\texttt{Lemondrop}}}
+\DefineSite{ld}{ld}{link to the archived \href{https://web.archive.org/web/20210305190047/http://lemondrop.com/}{\texttt{Lemondrop}}}
+\DefineSite{lingw}{lingw}{link to the archived \href{https://web.archive.org/web/20220411132033/http://www.lingweenie.org/}{\texttt{lingweenie.org}}}
 \DefineSite{ll}{ll}{link to \href{https://languagelog.ldc.upenn.edu/}{\texttt{The Language Log}}}
 \DefineSite{ln}{ln}{link to the \href{https://forum.learnnavi.org/}{\texttt{LearnNa'vi forums}}}
 \DefineSite{lnf}{lnf}{link to a document in the \href{https://files.learnnavi.org/}{\texttt{LearnNa'vi files}}}
 \DefineSite{nova}{nova}{link to \href{https://www.pbs.org/wgbh/nova/}{\texttt{PBS NOVA}}}
-\DefineOrigin{ny}{ny}{a line from \emph{The New York Times}}
 \DefineSite{pp}{pp}{link to the archived \href{https://web.archive.org/web/20160315090625/http://www.pandorapedia.com/}{\texttt{Pandorapedia}}}
 \DefineSite{pr}{pr}{link to \href{https://thereadinginpublicproject.blogspot.com/}{\texttt{Reading In Public}}}
 \DefineSite{script}{script}{link to the archived \href{https://web.archive.org/web/20100215105628/http://www.foxscreenings.com/media/pdf/JamesCameronAVATAR.pdf}{\texttt{Avatar script}} (\on{2007})}
 \DefineSite{sempul}{sempul}{link to the archived \href{https://web.archive.org/web/20120529012440/http://masempul.org/}{\texttt{masempul.org}}}
-\DefineSite{tn}{tn}{link to \href{https://web.archive.org/web/20100330062243/http://www.whyisthisnight.com/}{\texttt{Why is this night…?}}}
-\DefineOrigin{ugo}{ugo}{a line from the \emph{UGO} movie blog}
-\DefineOrigin{vf}{vf}{a line from \emph{Vanity Fair}}
-\DefineSite{wiki}{wiki}{link to the \href{https://wiki.learnnavi.org/}{\texttt{LearnNa'vi Wiki}}}
+\DefineSite{tn}{tn}{link to the archived \href{https://web.archive.org/web/20100330062243/http://www.whyisthisnight.com/}{\texttt{Why is this night…?}}}
+\DefineSite{wiki}{wiki}{link to the \href{https://wiki.learnnavi.org/}{\texttt{LearnNa'vi wiki}}}
 \DefineSite{yt}{yt}{link to a \href{https://www.youtube.com/}{\texttt{YouTube video}}}
 
 \DefineSource{b-100a-liu-amip-64-new}{b}{https://naviteri.org/2018/03/100a-liu-amip-64-new-words-part-1/}
@@ -100,12 +100,11 @@
 \DefineSource{b-fmawn-fkol-kilmulat-this-just-2478}{b}{https://naviteri.org/2013/08/fmawn-a-fkol-kilmulat-this-just-in/comment-page-1/#comment-2478}
 \DefineSource{b-fmawn-fkol-kilmulat-this-just-2479}{b}{https://naviteri.org/2013/08/fmawn-a-fkol-kilmulat-this-just-in/comment-page-1/#comment-2479}
 \DefineSource{b-fmawnti-stolawm-srak-have-you}{b}{https://naviteri.org/2018/08/fmawnti-stolawm-srak-have-you-heard-the-news/}
-\DefineSource[a3]{b-follow-up-txep-si-txeva}{b}{https://naviteri.org/2026/01/follow-up-to-txep-si-txeva/}
+\DefineSource{b-follow-up-txep-si-txeva}{b}{https://naviteri.org/2026/01/follow-up-to-txep-si-txeva/}
 \DefineSource{b-getting-know-you-part-1}{b}{https://naviteri.org/2010/09/getting-to-know-you-part-1/}
 \DefineSource{b-getting-know-you-part-1-293}{b}{https://naviteri.org/2010/09/getting-to-know-you-part-1/comment-page-1/#comment-293}
 \DefineSource{b-getting-know-you-part-1-294}{b}{https://naviteri.org/2010/09/getting-to-know-you-part-1/comment-page-1/#comment-294}
 \DefineSource{b-getting-know-you-part-1-296}{b}{https://naviteri.org/2010/09/getting-to-know-you-part-1/comment-page-1/#comment-296}
-\DefineSource[a]{b-getting-know-you-part-1-296-a}{b}{https://naviteri.org/2010/09/getting-to-know-you-part-1/comment-page-1/#comment-296}
 \DefineSource{b-getting-know-you-part-1-297}{b}{https://naviteri.org/2010/09/getting-to-know-you-part-1/comment-page-1/#comment-297}
 \DefineSource{b-getting-know-you-part-2}{b}{https://naviteri.org/2010/09/getting-to-know-you-part-2/}
 \DefineSource{b-getting-know-you-part-2-347}{b}{https://naviteri.org/2010/09/getting-to-know-you-part-2/comment-page-1/#comment-347}
@@ -152,7 +151,6 @@
 \DefineSource{b-miscellaneous-vocabulary}{b}{https://naviteri.org/2011/05/some-miscellaneous-vocabulary/}
 \DefineSource{b-miscellaneous-vocabulary-2}{b}{https://naviteri.org/2011/09/miscellaneous-vocabulary/}
 \DefineSource{b-miscellaneous-vocabulary-2-1143}{b}{https://naviteri.org/2011/09/miscellaneous-vocabulary/comment-page-1/#comment-1143}
-\DefineSource[g]{b-miscellaneous-vocabulary-g}{b}{https://naviteri.org/2011/05/some-miscellaneous-vocabulary/}
 \DefineSource{b-mrra-tipangkxotsyip-five-little-discussions}{b}{https://naviteri.org/2020/12/mrra-tipangkxotsyip-five-little-discussions/}
 \DefineSource{b-mrrvola-lifyavi-amip-forty-new}{b}{https://naviteri.org/2016/06/mrrvola-lifyavi-amip-forty-new-expressions/}
 \DefineSource{b-mrrvola-lifyavi-amip-forty-new-30185}{b}{https://naviteri.org/2016/06/mrrvola-lifyavi-amip-forty-new-expressions/comment-page-1/#comment-30185}
@@ -178,7 +176,7 @@
 \DefineSource{b-new-words-may-day-19872}{b}{https://naviteri.org/2015/04/some-new-words-for-may-day/comment-page-1/#comment-19872}
 \DefineSource{b-new-year-new-vocabulary}{b}{https://naviteri.org/2011/01/new-year-new-vocabulary/}
 \DefineSource{b-new-year-new-vocabulary-499}{b}{https://naviteri.org/2011/01/new-year-new-vocabulary/comment-page-1/#comment-499}
-\DefineSource[a2]{b-neytiriya-waytelem-neytiris-song-cord}{b}{https://naviteri.org/2022/12/neytiriya-waytelem-neytiris-song-cord/}
+\DefineSource{b-neytiriya-waytelem-neytiris-song-cord}{b}{https://naviteri.org/2022/12/neytiriya-waytelem-neytiris-song-cord/}
 \DefineSource{b-note-word-yoratu}{b}{https://naviteri.org/2011/12/a-note-on-the-word-%E2%80%9Cyora%E2%80%99tu%E2%80%9D/}
 \DefineSource{b-number-navi}{b}{https://naviteri.org/2011/07/number-in-na%E2%80%99vi/}
 \DefineSource{b-odds-ends}{b}{https://naviteri.org/2024/12/odds-and-ends/}
@@ -270,7 +268,6 @@
 \DefineSource{b-vocabulary-update-95}{b}{https://naviteri.org/2010/07/vocabulary-update/comment-page-1/#comment-95}
 \DefineSource{b-vomuna-liu-amip-ten-new}{b}{https://naviteri.org/2015/11/vomuna-liu-amip-ten-new-words/}
 \DefineSource{b-vomuna-liu-amip-ten-new-22792}{b}{https://naviteri.org/2015/11/vomuna-liu-amip-ten-new-words/comment-page-1/#comment-22792}
-\DefineSource[g]{b-vomuna-liu-amip-ten-new-22792-g}{b}{https://naviteri.org/2015/11/vomuna-liu-amip-ten-new-words/comment-page-1/#comment-22792}
 \DefineSource{b-vospikin-lefpom-happy-july}{b}{https://naviteri.org/2025/06/vospikin-lefpom-happy-july/}
 \DefineSource{b-vospikin-lefpom-happy-july-54817}{b}{https://naviteri.org/2025/06/vospikin-lefpom-happy-july/#comment-54817}
 \DefineSource{b-vospxi-ayol-posti-apup-short}{b}{https://naviteri.org/2013/02/vospxi-ayol-posti-apup-short-post-for-a-short-month/}
@@ -283,7 +280,6 @@
 \DefineSource{b-vurway-alor-beautiful-narrative-poem-2}{b}{https://naviteri.org/2019/10/vurway-alor-a-beautiful-narrative-poem-2/}
 \DefineSource{b-way-sarentua-yolora-sarentu-song}{b}{https://naviteri.org/2024/12/way-sarentua-yolora-the-sarentu-song-wins/}
 \DefineSource{b-way-tilalima-windtrader-song}{b}{https://naviteri.org/2026/02/way-tilalima-the-windtrader-song/}
-\DefineSource[a3]{b-way-tilalima-windtrader-song-a3}{b}{https://naviteri.org/2026/02/way-tilalima-the-windtrader-song/}
 \DefineSource{b-way-tiretua-shamans-song}{b}{https://naviteri.org/2017/07/way-tiretua-the-shamans-song/}
 \DefineSource{b-way-what-you-reading}{b}{https://naviteri.org/2011/09/%E2%80%9Cby-the-way-what-are-you-reading%E2%80%9D/}
 \DefineSource{b-way-what-you-reading-1092}{b}{https://naviteri.org/2011/09/%E2%80%9Cby-the-way-what-are-you-reading%E2%80%9D/comment-page-1/#comment-1092}
@@ -295,7 +291,6 @@
 \DefineSource{b-wheres-bathroom-useful-things}{b}{https://naviteri.org/2013/04/wheres-the-bathroom-and-other-useful-things/}
 \DefineSource{b-whoever-whatever-whenever}{b}{https://naviteri.org/2013/03/whoever-whatever-whenever/}
 \DefineSource{b-whoever-whatever-whenever-2237}{b}{https://naviteri.org/2013/03/whoever-whatever-whenever/comment-page-1/#comment-2237}
-\DefineSource[ac]{b-whoever-whatever-whenever-ac}{b}{https://naviteri.org/2013/03/whoever-whatever-whenever/}
 \DefineSource{b-wina-sawasultsyip-ahii-quick-little}{b}{https://naviteri.org/2012/10/wina-sawasultsyip-ahii-a-quick-little-contest/}
 \DefineSource{b-word-order-case-marking-modals}{b}{https://naviteri.org/2011/03/word-order-and-case-marking-with-modals/}
 \DefineSource{b-word-order-case-marking-modals-581}{b}{https://naviteri.org/2011/03/word-order-and-case-marking-with-modals/comment-page-1/#comment-581}
@@ -313,8 +308,8 @@
 \DefineSource{b-zun-zel-counterfactual-conditionals-2363}{b}{https://naviteri.org/2013/04/zun-zel-counterfactual-conditionals/comment-page-1/#comment-2363}
 \DefineSource[dh]{dh}{}{}
 \DefineSource{ld-lemondrop-pick-up-lines}{ld}{https://web.archive.org/web/20100130180253/http://www.lemondrop.com/2010/01/26/avatar-pick-up-lines-talk-dirty-in-Navi}
+\DefineSource{lingw-coyotestars}{lingw}{https://web.archive.org/web/20220411132033/http://www.lingweenie.org/docs/CoyoteStars.pdf}
 \DefineSource{ll-p-1977}{ll}{https://languagelog.ldc.upenn.edu/nll/?p=1977}
-\DefineSource[a]{ll-p-1977-a}{ll}{https://languagelog.ldc.upenn.edu/nll/?p=1977}
 \DefineSource{ln-affective-obligation-zenke}{ln}{https://forum.learnnavi.org/language-updates/affective-obligation-%28zenke%29/}
 \DefineSource{ln-all-adpositions-137792}{ln}{https://forum.learnnavi.org/language-updates/all-adpositions/msg137792/#msg137792}
 \DefineSource{ln-allergies}{ln}{https://forum.learnnavi.org/language-updates/allergies/}
@@ -325,28 +320,24 @@
 \DefineSource{ln-audio-message-pawl-670815}{ln}{https://forum.learnnavi.org/projects/an-audio-message-for-pawl/msg670815/#msg670815}
 \DefineSource{ln-auxilary-verb-si-possessive-dative}{ln}{https://forum.learnnavi.org/language-updates/auxilary-verb-si-possessive-dative-krr/}
 \DefineSource{ln-ayliu-niul-ta-karyu-pawl}{ln}{https://forum.learnnavi.org/language-updates/ayliu-niul-ta-karyu-pawl/}
-\DefineSource[ac]{ln-capturing-avatar}{ln}{https://forum.learnnavi.org/language-updates/capturing-avatar/}
+\DefineSource{ln-capturing-avatar}{ln}{https://forum.learnnavi.org/language-updates/capturing-avatar/}
 \DefineSource{ln-cardinal-zam-vozam-zazam}{ln}{https://forum.learnnavi.org/language-updates/cardinal-zam-vozam-and-zazam/}
 \DefineSource{ln-christmas-song-ninavi-youtube}{ln}{https://forum.learnnavi.org/news-announcements/christmas-song-ninavi-on-youtube/}
 \DefineSource{ln-clarification-use-awpo}{ln}{https://forum.learnnavi.org/language-updates/clarification-on-the-use-of-awpo/}
 \DefineSource{ln-collection}{ln}{https://forum.learnnavi.org/language-updates/a-collection/}
-\DefineSource[a]{ln-collection-a}{ln}{https://forum.learnnavi.org/language-updates/a-collection/}
-\DefineSource[ac]{ln-collection-ac}{ln}{https://forum.learnnavi.org/language-updates/a-collection/}
 \DefineSource{ln-collection-questions-answered}{ln}{https://forum.learnnavi.org/language-updates/a-collection-of-questions-answered/}
 \DefineSource{ln-collection-questions-answered-679687}{ln}{https://forum.learnnavi.org/language-updates/a-collection-of-questions-answered/msg679687/#msg679687}
 \DefineSource{ln-combined-answers-1-feb-16}{ln}{https://forum.learnnavi.org/language-updates/combined-answers-1-%28feb-16%29/}
 \DefineSource{ln-conceptual-adjectives}{ln}{https://forum.learnnavi.org/language-updates/conceptual-adjectives/}
-\DefineSource[g]{ln-concerning-tup}{ln}{https://forum.learnnavi.org/language-updates/concerning-tup/}
+\DefineSource{ln-concerning-tup}{ln}{https://forum.learnnavi.org/language-updates/concerning-tup/}
 \DefineSource{ln-confirmation-kurakx-eytukan-line-toitslan}{ln}{https://forum.learnnavi.org/language-updates/confirmation-on-kurakx-eytukan-line-and-toitslan/}
-\DefineSource[ac]{ln-confirmation-kurakx-eytukan-line-toitslan-ac}{ln}{https://forum.learnnavi.org/language-updates/confirmation-on-kurakx-eytukan-line-and-toitslan/}
 \DefineSource{ln-confirmations-comparisons-gerund}{ln}{https://forum.learnnavi.org/language-updates/confirmations-%28comparisons-gerund%29/}
 \DefineSource{ln-contrasting-nominalized-phrases-futa-vs}{ln}{https://forum.learnnavi.org/language-updates/contrasting-nominalized-phrases-futa-vs-tsata/}
 \DefineSource{ln-correspondence-karyu-pawl}{ln}{https://forum.learnnavi.org/language-updates/correspondence-with-karyu-pawl/}
-\DefineSource{ln-count-wa-sequential-genitive-discussion}{ln}{https://forum.learnnavi.org/language-updates/'count-to'-wa-and-sequential-genitive-(discussion)/}
-\DefineSource{ln-coyotestars-pdf}{ln}{https://web.archive.org/web/20220411132033/http://www.lingweenie.org/docs/CoyoteStars.pdf}
+\DefineSource{ln-count-wa-sequential-genitive-discussion}{ln}{https://forum.learnnavi.org/language-updates/%27count-to%27-wa-and-sequential-genitive-%28discussion%29/}
 \DefineSource{ln-double-negatives-not-optional}{ln}{https://forum.learnnavi.org/language-updates/double-negatives-not-optional/}
 \DefineSource{ln-duration-jesus-loan-word}{ln}{https://forum.learnnavi.org/language-updates/for-%28duration%29-jesus-loan-word/}
-\DefineSource[g]{ln-duration-jesus-loan-word-372740}{ln}{https://forum.learnnavi.org/language-updates/for-%28duration%29-jesus-loan-word/msg372740/#msg372740}
+\DefineSource{ln-duration-jesus-loan-word-372740}{ln}{https://forum.learnnavi.org/language-updates/for-%28duration%29-jesus-loan-word/msg372740/#msg372740}
 \DefineSource{ln-eana-reliri-leiam-nga-sayrip}{ln}{https://forum.learnnavi.org/language-updates/eana-reliri-leiam-nga-sayrip-nitxan-nang!/}
 \DefineSource{ln-eapressions-like-we}{ln}{https://forum.learnnavi.org/language-updates/eapressions-of-%27like-we%27/}
 \DefineSource{ln-email-frommer-re-numbers-or}{ln}{https://forum.learnnavi.org/language-updates/email-from-frommer-re-numbers-%28or-the-full-number-chart!%29/}
@@ -354,20 +345,19 @@
 \DefineSource{ln-evidential-last-106055}{ln}{https://forum.learnnavi.org/language-updates/the-evidential-at-last/msg106055/#msg106055}
 \DefineSource{ln-ewll}{ln}{https://forum.learnnavi.org/language-updates/ewll/}
 \DefineSource{ln-ewll-254889}{ln}{https://forum.learnnavi.org/language-updates/ewll/msg254889/#msg254889}
-\DefineSource{ln-expansion-flora-fauna-places-valley}{ln}{https://forum.learnnavi.org/language-updates/expansion-to-flora-fauna-and-places-from-the-valley-of-mo'ara/}
+\DefineSource{ln-expansion-flora-fauna-places-valley}{ln}{https://forum.learnnavi.org/language-updates/expansion-to-flora-fauna-and-places-from-the-valley-of-mo%27ara/}
 \DefineSource{ln-few-small-things-299949}{ln}{https://forum.learnnavi.org/language-updates/a-few-small-things/msg299949/#msg299949}
 \DefineSource{ln-fmawno}{ln}{https://forum.learnnavi.org/language-updates/fmawno/}
 \DefineSource{ln-fmawno-293595}{ln}{https://forum.learnnavi.org/language-updates/fmawno/msg293595/#msg293595}
-\DefineSource[ac]{ln-fmetok-pofo}{ln}{https://forum.learnnavi.org/language-updates/about-fmetok-and-pofo/}
+\DefineSource{ln-fmetok-pofo}{ln}{https://forum.learnnavi.org/language-updates/about-fmetok-and-pofo/}
 \DefineSource{ln-fnetxum-ke-582570}{ln}{https://forum.learnnavi.org/language-updates/fnetxum-ke/msg582570/#msg582570}
 \DefineSource{ln-frommerian-email}{ln}{https://forum.learnnavi.org/language-updates/frommerian-email/}
 \DefineSource{ln-frommerian-email-56711}{ln}{https://forum.learnnavi.org/language-updates/frommerian-email/msg56711/#msg56711}
 \DefineSource{ln-frommerian-words-nytimes-6442}{ln}{https://forum.learnnavi.org/language-updates/frommerian-words-from-nytimes-6442/}
 \DefineSource{ln-ftarpa-skienpa-added-dict-570362}{ln}{https://forum.learnnavi.org/language-updates/ftarpa-and-skienpa-added-to-dict/msg570362/#msg570362}
-\DefineSource[ac]{ln-ftarpa-skienpa-added-dict-570362-ac}{ln}{https://forum.learnnavi.org/language-updates/ftarpa-and-skienpa-added-to-dict/msg570362/#msg570362}
 \DefineSource{ln-fula-short-form-fiul-tsal}{ln}{https://forum.learnnavi.org/language-updates/fula-short-form-of-fiul-a-and-tsal-oeti-steyki-nitram/}
 \DefineSource{ln-good-luck-this-one}{ln}{https://forum.learnnavi.org/language-updates/good-luck-with-this-one!/}
-\DefineSource[a]{ln-grammatical-tidbits}{ln}{https://forum.learnnavi.org/language-updates/more-grammatical-tidbits/}
+\DefineSource{ln-grammatical-tidbits}{ln}{https://forum.learnnavi.org/language-updates/more-grammatical-tidbits/}
 \DefineSource{ln-grid-tidbits}{ln}{https://forum.learnnavi.org/language-updates/grid-tidbits/}
 \DefineSource{ln-happy-birthday-karyu-pawl-556899}{ln}{https://forum.learnnavi.org/news-announcements/happy-birthday-to-karyu-pawl/msg556899/#msg556899}
 \DefineSource{ln-how-form-negativeopposite-adjectivesadverbs}{ln}{https://forum.learnnavi.org/language-updates/how-to-form-negativeopposite-adjectivesadverbs/}
@@ -386,54 +376,48 @@
 \DefineSource{ln-learnings-siatlla-song-translations-473566}{ln}{https://forum.learnnavi.org/language-updates/learnings-from-the-siatlla-song-translations/msg473566/#msg473566}
 \DefineSource{ln-learnings-siatlla-song-translations-475008}{ln}{https://forum.learnnavi.org/language-updates/learnings-from-the-siatlla-song-translations/msg475008/#msg475008}
 \DefineSource{ln-life-death-gerunds}{ln}{https://forum.learnnavi.org/language-updates/life-death-and-gerunds/}
-\DefineSource[fop]{ln-limangmoot-afop-dialogue}{ln}{https://forum.learnnavi.org/language-updates/limangmoot-from-afop-dialogue/}
+\DefineSource{ln-limangmoot-afop-dialogue}{ln}{https://forum.learnnavi.org/language-updates/limangmoot-from-afop-dialogue/}
 \DefineSource{ln-little-confirmation-takuk}{ln}{https://forum.learnnavi.org/language-updates/little-confirmation-on-takuk/}
 \DefineSource{ln-little-confirmation-teach-insult}{ln}{https://forum.learnnavi.org/language-updates/little-confirmation-on-teach-and-insult/}
 \DefineSource{ln-little-confirmation-titxen-si}{ln}{https://forum.learnnavi.org/language-updates/little-confirmation-titxen-si/}
 \DefineSource{ln-long-answer-quick-question}{ln}{https://forum.learnnavi.org/language-updates/a-long-answer-to-a-quick-question/}
 \DefineSource{ln-long-answer-quick-question-155104}{ln}{https://forum.learnnavi.org/language-updates/a-long-answer-to-a-quick-question/msg155104/#msg155104}
-\DefineSource[g]{ln-ltasygt-ke-nga}{ln}{https://forum.learnnavi.org/language-updates/ltasygt-with-ke-and-nga/}
+\DefineSource{ln-ltasygt-ke-nga}{ln}{https://forum.learnnavi.org/language-updates/ltasygt-with-ke-and-nga/}
 \DefineSource{ln-luke-kxu-without-harm}{ln}{https://forum.learnnavi.org/language-updates/luke-kxu-without-harm/}
 \DefineSource{ln-luke-kxu-without-harm-132308}{ln}{https://forum.learnnavi.org/language-updates/luke-kxu-without-harm/msg132308/#msg132308}
 \DefineSource{ln-makto-zong}{ln}{https://forum.learnnavi.org/language-updates/makto-zong!/}
 \DefineSource{ln-minor-confirmation-uvan-si}{ln}{https://forum.learnnavi.org/language-updates/minor-confirmation-uvan-si/}
-\DefineSource[ac]{ln-misc-answers}{ln}{https://forum.learnnavi.org/language-updates/misc-answers/}
-\DefineSource{ln-msg278856}{ln}{https://forum.learnnavi.org/?msg=278856}
+\DefineSource{ln-misc-answers}{ln}{https://forum.learnnavi.org/language-updates/misc-answers/}
 \DefineSource{ln-my-dictionary-263252}{ln}{https://forum.learnnavi.org/intermediate/my-dictionary/msg263252/#msg263252}
 \DefineSource{ln-navi-details-avatarmeet-2013}{ln}{https://forum.learnnavi.org/language-updates/navi-details-from-avatarmeet-2013/}
 \DefineSource{ln-navi-equivalent-ah-698116}{ln}{https://forum.learnnavi.org/language-updates/navi-equivalent-for-ah/msg698116/#msg698116}
 \DefineSource{ln-navi-proverbs-582576}{ln}{https://forum.learnnavi.org/navi-customs-and-culture/navi-proverbs/msg582576/#msg582576}
-\DefineSource[a]{ln-naviya-vocative}{ln}{https://forum.learnnavi.org/language-updates/naviya-the-other-vocative/}
+\DefineSource{ln-naviya-vocative}{ln}{https://forum.learnnavi.org/language-updates/naviya-the-other-vocative/}
 \DefineSource{ln-near-distant-irregular-adverbs}{ln}{https://forum.learnnavi.org/language-updates/near-distant-and-irregular-adverbs/}
-\DefineSource[a]{ln-near-distant-irregular-adverbs-a}{ln}{https://forum.learnnavi.org/language-updates/near-distant-and-irregular-adverbs/}
 \DefineSource{ln-new-object}{ln}{https://forum.learnnavi.org/language-updates/new-object/}
-\DefineSource{ln-new-participle-infix-awn}{ln}{https://forum.learnnavi.org/language-updates/a-new-participle-infix-awn/}
 \DefineSource{ln-new-participle-infix-awn-140685}{ln}{https://forum.learnnavi.org/language-updates/a-new-participle-infix-awn/msg140685/#msg140685}
 \DefineSource{ln-new-vocabulary-clothing-19454-482699}{ln}{https://forum.learnnavi.org/naviteri/new-vocabulary-clothing-19454/msg482699/#msg482699}
 \DefineSource{ln-new-words-2012-avatarmeet-navi-551479}{ln}{https://forum.learnnavi.org/language-updates/new-words-from-the-2012-avatarmeet-navi-class/msg551479/#msg551479}
 \DefineSource{ln-new-words-fart-fart}{ln}{https://forum.learnnavi.org/language-updates/new-words-fart-to-fart/}
-\DefineSource{ln-new-words-leftxoza-celebratory-poston}{ln}{https://forum.learnnavi.org/language-updates/new-words-leftxoza-(celebratory)-poston-(boston)-kelni-(koln-cologne)/}
+\DefineSource{ln-new-words-leftxoza-celebratory-poston}{ln}{https://forum.learnnavi.org/language-updates/new-words-leftxoza-%28celebratory%29-poston-%28boston%29-kelni-%28koln-cologne%29/}
 \DefineSource{ln-news-berlin}{ln}{https://forum.learnnavi.org/language-updates/some-news-from-berlin/}
 \DefineSource{ln-news-berlin-585072}{ln}{https://forum.learnnavi.org/language-updates/some-news-from-berlin/msg585072/#msg585072}
-\DefineSource{ln-ok-we-got-ok}{ln}{https://forum.learnnavi.org/language-updates/ok!-we-got-ok/}
 \DefineSource{ln-open-close}{ln}{https://forum.learnnavi.org/language-updates/open-close/}
-\DefineSource[ac]{ln-ordinals-nume}{ln}{https://forum.learnnavi.org/language-updates/ordinals-nume/}
+\DefineSource{ln-ordinals-nume}{ln}{https://forum.learnnavi.org/language-updates/ordinals-nume/}
 \DefineSource{ln-over-under-quickly}{ln}{https://forum.learnnavi.org/language-updates/over-under-and-quickly/}
-\DefineSource[ac]{ln-panuting}{ln}{https://forum.learnnavi.org/language-updates/panuting/}
+\DefineSource{ln-panuting}{ln}{https://forum.learnnavi.org/language-updates/panuting/}
 \DefineSource{ln-participles}{ln}{https://forum.learnnavi.org/language-updates/participles/}
-\DefineSource[ac]{ln-participles-ac}{ln}{https://forum.learnnavi.org/language-updates/participles/}
 \DefineSource{ln-paul-frommer-grid-2010}{ln}{https://forum.learnnavi.org/news-announcements/paul-frommer-at-grid-2010/}
 \DefineSource{ln-prefer-x-y-24474}{ln}{https://forum.learnnavi.org/language-updates/prefer-x-to-y-24474/}
 \DefineSource{ln-prrwll-moss-comparative-construct}{ln}{https://forum.learnnavi.org/language-updates/prrwll-moss-the-comparative-to-construct/}
 \DefineSource{ln-pseudo-canon-bd-live-content}{ln}{https://forum.learnnavi.org/language-updates/pseudo-canon-from-bd-live-content/}
 \DefineSource{ln-pseudo-canon-bd-live-content-350756}{ln}{https://forum.learnnavi.org/language-updates/pseudo-canon-from-bd-live-content/msg350756/#msg350756}
-\DefineSource[ac]{ln-pseudo-canon-bd-live-content-ac}{ln}{https://forum.learnnavi.org/language-updates/pseudo-canon-from-bd-live-content/}
 \DefineSource{ln-question-pawm-323238}{ln}{https://forum.learnnavi.org/intermediate/question-about-pawm/msg323238/#msg323238}
 \DefineSource{ln-reflexive-frommer-email}{ln}{https://forum.learnnavi.org/language-updates/the-reflexive-%28from-a-frommer-email!!!!%29/}
 \DefineSource{ln-response-paul-frommer}{ln}{https://forum.learnnavi.org/news-announcements/a-response-from-paul-frommer!/}
 \DefineSource{ln-score-1-verb-use-2}{ln}{https://forum.learnnavi.org/language-updates/score!-%281%29-the-verb-to-use-%282%29-more-detail-on-teya-si/}
 \DefineSource{ln-si-verbs-modification}{ln}{https://forum.learnnavi.org/language-updates/si-verbs-modification/}
-\DefineSource[a]{ln-sieyng-ftu-naring-3-proverbs-327513}{ln}{https://forum.learnnavi.org/language-updates/sieyng-a-ftu-naring-3-proverbs-what-we-asked-for-and-some-vocabulary/msg327513/#msg327513}
+\DefineSource{ln-sieyng-ftu-naring-3-proverbs-327513}{ln}{https://forum.learnnavi.org/language-updates/sieyng-a-ftu-naring-3-proverbs-what-we-asked-for-and-some-vocabulary/msg327513/#msg327513}
 \DefineSource{ln-sieyng-ftu-naring-7-multiple-331027}{ln}{https://forum.learnnavi.org/language-updates/sieyng-a-ftu-naring-7-multiple-attributive-adjectives-gerunds-nations/msg331027/#msg331027}
 \DefineSource{ln-sieyng-ftu-naring-8-participles}{ln}{https://forum.learnnavi.org/language-updates/sieyng-a-ftu-naring-8-participles-causatives-and-reflexives-oh-my!/}
 \DefineSource{ln-sto-has-same-syntax-new}{ln}{https://forum.learnnavi.org/language-updates/sto-has-the-same-syntax-as-new/}
@@ -452,7 +436,6 @@
 \DefineSource{ln-txantsana-pxesisung-kefyak-123484}{ln}{https://forum.learnnavi.org/language-updates/txantsana-pxesisung-kefyak/msg123484/#msg123484}
 \DefineSource{ln-txelanit-hivawl}{ln}{https://forum.learnnavi.org/language-updates/txelanit-hivawl/}
 \DefineSource{ln-txing-hum}{ln}{https://forum.learnnavi.org/language-updates/txing-and-hum/}
-\DefineSource[ac]{ln-txing-hum-ac}{ln}{https://forum.learnnavi.org/language-updates/txing-and-hum/}
 \DefineSource{ln-ungendered-form-itan-ite}{ln}{https://forum.learnnavi.org/language-updates/the-ungendered-form-of-itan-ite/}
 \DefineSource{ln-update-counting}{ln}{https://forum.learnnavi.org/language-updates/update-on-counting/}
 \DefineSource{ln-verb-tseng-compounds-informal-speech}{ln}{https://forum.learnnavi.org/language-updates/verb-tseng-compounds-in-informal-speech/}
@@ -464,7 +447,7 @@
 \DefineSource{ln-why-this-night-153533}{ln}{https://forum.learnnavi.org/language-updates/why-is-this-night/msg153533/#msg153533}
 \DefineSource{ln-why-this-night-154875}{ln}{https://forum.learnnavi.org/language-updates/why-is-this-night/msg154875/#msg154875}
 \DefineSource{ln-windtraders-new-dialect}{ln}{https://forum.learnnavi.org/language-updates/windtraders-have-a-new-dialect/}
-\DefineSource{ln-words-disney-cast-members-training}{ln}{https://forum.learnnavi.org/vocab-phrases/words-from-the-disney-cast-members-training-on-the-na'vi-language/}
+\DefineSource{ln-words-disney-cast-members-training}{ln}{https://forum.learnnavi.org/vocab-phrases/words-from-the-disney-cast-members-training-on-the-na%27vi-language/}
 \DefineSource{ln-x-y-keep-keepin}{ln}{https://forum.learnnavi.org/language-updates/as-x-as-y-keep-on-keepin-on/}
 \DefineSource{lnf-horen-lenavi}{lnf}{https://files.learnnavi.org/docs/horen-lenavi.pdf}
 \DefineSource{nova-learn-navi-avatars-paul-frommer}{nova}{https://www.pbs.org/wgbh/nova/article/learn-navi-with-avatars-paul-frommer/}
@@ -478,44 +461,37 @@
 \DefineSource{wiki-canon-attributive}{wiki}{https://wiki.learnnavi.org/index.php?title=Canon#Attributive_a}
 \DefineSource{wiki-canon-extracts-various-emails}{wiki}{https://wiki.learnnavi.org/index.php?title=Canon#Extracts_from_various_emails}
 \DefineSource{wiki-canon-extracts-various-emails-2}{wiki}{https://wiki.learnnavi.org/index.php?title=Canon#More_extracts_from_various_emails}
-\DefineSource{wiki-canon-participles}{wiki}{https://wiki.learnnavi.org/index.php?title=Canon#Participles}
-\DefineSource{wiki-corpus-bbc-radio}{wiki}{https://wiki.learnnavi.org/index.php?title=Corpus#BBC_Radio}
 \DefineSource{wiki-corpus-behind-scenes}{wiki}{https://wiki.learnnavi.org/index.php?title=Corpus#Behind_the_Scenes}
-\DefineSource[a]{wiki-corpus-behind-scenes-a}{wiki}{https://wiki.learnnavi.org/index.php?title=Corpus#Behind_the_Scenes}
-\DefineSource[ac]{wiki-corpus-behind-scenes-ac}{wiki}{https://wiki.learnnavi.org/index.php?title=Corpus#Behind_the_Scenes}
 \DefineSource{wiki-corpus-earth-day-message}{wiki}{https://wiki.learnnavi.org/index.php?title=Corpus#Earth_Day_Message}
 \DefineSource{wiki-corpus-good-morning-america}{wiki}{https://wiki.learnnavi.org/index.php?title=Corpus#Good_Morning_America}
 \DefineSource{wiki-corpus-msnbc}{wiki}{https://wiki.learnnavi.org/index.php?title=Corpus#MSNBC}
-\DefineSource[ny]{wiki-corpus-new-york-times}{wiki}{https://wiki.learnnavi.org/index.php?title=Corpus#New_York_Times}
+\DefineSource{wiki-corpus-new-york-times}{wiki}{https://wiki.learnnavi.org/index.php?title=Corpus#New_York_Times}
 \DefineSource{wiki-corpus-out-office-autoreply}{wiki}{https://wiki.learnnavi.org/index.php?title=Corpus#Out_of_Office_AutoReply}
 \DefineSource{wiki-corpus-science-magazine}{wiki}{https://wiki.learnnavi.org/index.php?title=Corpus#Science_Magazine}
 \DefineSource{wiki-corpus-times-online}{wiki}{https://wiki.learnnavi.org/index.php?title=Corpus#Times_Online}
-\DefineSource[a]{wiki-corpus-times-online-a}{wiki}{https://wiki.learnnavi.org/index.php?title=Corpus#Times_Online}
-\DefineSource[ugo]{wiki-corpus-ugo-movie-blog}{wiki}{https://wiki.learnnavi.org/index.php?title=Corpus#UGO_Movie_Blog}
-\DefineSource[ugo]{wiki-corpus-ugo-movie-blog-twitter-questions}{wiki}{https://wiki.learnnavi.org/index.php?title=Corpus#UGO_Movie_Blog_.28Twitter_Questions.29}
+\DefineSource{wiki-corpus-ugo-movie-blog}{wiki}{https://wiki.learnnavi.org/index.php?title=Corpus#UGO_Movie_Blog}
+\DefineSource{wiki-corpus-ugo-movie-blog-twitter-questions}{wiki}{https://wiki.learnnavi.org/index.php?title=Corpus#UGO_Movie_Blog_.28Twitter_Questions.29}
 \DefineSource{wiki-corpus-vanity-fair}{wiki}{https://wiki.learnnavi.org/index.php?title=Corpus#Vanity_Fair}
-\DefineSource{wiki-hunting-song}{wiki}{https://wiki.learnnavi.org/index.php?title=Hunting_Song}
-\DefineSource[a]{wiki-navi-avatar-movie-a}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie}
-\DefineSource[ac]{wiki-navi-avatar-movie-ac}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie}
-\DefineSource[a]{wiki-navi-avatar-movie-attack-hometree}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Attack_on_hometree}
-\DefineSource[ac]{wiki-navi-avatar-movie-becoming-one-navi}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Becoming_one_of_the_Na.27vi}
-\DefineSource[a]{wiki-navi-avatar-movie-direhorse}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#With_Direhorse}
-\DefineSource[a]{wiki-navi-avatar-movie-eytukans-death}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Eytukan.27s_Death}
-\DefineSource[a]{wiki-navi-avatar-movie-grace-norm-link-room}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Grace_and_Norm_in_the_Link_room}
-\DefineSource[ac]{wiki-navi-avatar-movie-iknimaya}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Iknimaya}
-\DefineSource[a]{wiki-navi-avatar-movie-jake-back-hometree}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Jake_back_at_hometree}
-\DefineSource[a]{wiki-navi-avatar-movie-jake-honest-betrayal}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Jake.2C_honest_about_betrayal}
-\DefineSource[a]{wiki-navi-avatar-movie-jakes-final-kill}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Jake.27s_final_kill}
-\DefineSource[a]{wiki-navi-avatar-movie-neytiri-shows-off-ikran}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Neytiri_shows_off_her_ikran}
-\DefineSource[a]{wiki-navi-avatar-movie-neytiri-talking-jake}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Neytiri_talking_to_Jake}
-\DefineSource[a]{wiki-navi-avatar-movie-neytiri-talking-tsutey}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Neytiri_talking_to_Tsu.27tey}
-\DefineSource[a]{wiki-navi-avatar-movie-preparing-war-party}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Preparing_the_war_party}
-\DefineSource[a]{wiki-navi-avatar-movie-scene-hometree}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Scene_in_Hometree}
-\DefineSource[a]{wiki-navi-avatar-movie-toruk-makto}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Toruk_Makto}
-\DefineSource[a]{wiki-navi-avatar-movie-tsutey-attacks-jake}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Tsu.27tey_attacks_Jake}
-\DefineSource[ac]{wiki-navi-avatar-movie-wutso-hometree}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Wutso_in_Hometree}
+\DefineSource{wiki-navi-avatar-movie}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie}
+\DefineSource{wiki-navi-avatar-movie-attack-hometree}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Attack_on_hometree}
+\DefineSource{wiki-navi-avatar-movie-becoming-one-navi}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Becoming_one_of_the_Na.27vi}
+\DefineSource{wiki-navi-avatar-movie-direhorse}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#With_Direhorse}
+\DefineSource{wiki-navi-avatar-movie-eytukans-death}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Eytukan.27s_Death}
+\DefineSource{wiki-navi-avatar-movie-grace-norm-link-room}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Grace_and_Norm_in_the_Link_room}
+\DefineSource{wiki-navi-avatar-movie-iknimaya}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Iknimaya}
+\DefineSource{wiki-navi-avatar-movie-jake-back-hometree}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Jake_back_at_hometree}
+\DefineSource{wiki-navi-avatar-movie-jake-honest-betrayal}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Jake.2C_honest_about_betrayal}
+\DefineSource{wiki-navi-avatar-movie-jakes-final-kill}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Jake.27s_final_kill}
+\DefineSource{wiki-navi-avatar-movie-neytiri-shows-off-ikran}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Neytiri_shows_off_her_ikran}
+\DefineSource{wiki-navi-avatar-movie-neytiri-talking-jake}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Neytiri_talking_to_Jake}
+\DefineSource{wiki-navi-avatar-movie-neytiri-talking-tsutey}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Neytiri_talking_to_Tsu.27tey}
+\DefineSource{wiki-navi-avatar-movie-preparing-war-party}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Preparing_the_war_party}
+\DefineSource{wiki-navi-avatar-movie-scene-hometree}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Scene_in_Hometree}
+\DefineSource{wiki-navi-avatar-movie-toruk-makto}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Toruk_Makto}
+\DefineSource{wiki-navi-avatar-movie-tsutey-attacks-jake}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Tsu.27tey_attacks_Jake}
+\DefineSource{wiki-navi-avatar-movie-wutso-hometree}{wiki}{https://wiki.learnnavi.org/index.php?title=Na%27vi_from_Avatar_Movie#Wutso_in_Hometree}
 \DefineSource{wiki-weaving-song}{wiki}{https://wiki.learnnavi.org/index.php?title=Weaving_Song}
-\DefineSource[fop]{yt-13apkyxduee}{yt}{https://www.youtube.com/watch?v=13aPkyXDuEE}
+\DefineSource{yt-13apkyxduee}{yt}{https://www.youtube.com/watch?v=13aPkyXDuEE}
 \DefineSource{yt-agnlh7dw3w}{yt}{https://www.youtube.com/watch?v=-AgnLH7Dw3w}
 \DefineSource{yt-ojrbe8zmve}{yt}{https://www.youtube.com/watch?v=ojr_BE8ZmVE}
 \DefineSource{yt-w5i7xbz878c}{yt}{https://www.youtube.com/watch?v=w5i7XBZ878c}

@@ -52,6 +52,7 @@ from validate_dictionary import (
     italic_notices,
     name_of,
     relation_notices,
+    source_notices,
     strip_comments,
     walk,
 )
@@ -1827,10 +1828,9 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(
             source_errors(
                 r"\DefineSource{b-x}{b}{https://x/}"
-                r"\DefineSource[a]{b-x-a}{b}{https://x/}"
                 r"\DefineSource[dh]{dh}{}{}",
-                r"\Example{Kaltxì.}{Hello.}{b-x} \Example{Kaltxì.}{Hello.}{b-x-a}"
-                r" \Source{dh} \Example*{Kaltxì ma tsmuke.}{Hello sister.}",
+                r"\Example{Kaltxì.}{Hello.}{b-x} \Example{Kaltxì ma tsmukan.}{Hello brother.} [a]{b-x}"
+                r" \Source[a]{b-x} \Source{dh} \Example*{Kaltxì ma tsmuke.}{Hello sister.}",
             ),
             [],
         )
@@ -1869,15 +1869,82 @@ class SourceTests(unittest.TestCase):
 
     def test_unknown_or_misplaced_code_is_an_error(self) -> None:
         messages = source_errors(
-            r"\DefineSource[b]{b-x}{b}{https://x/}"
+            r"\DefineSource{b-x}{b}{https://x/}"
             r"\DefineSource{a-y}{a}{https://y/}"
             r"\DefineSource{q-z}{q}{https://z/}",
-            r"\Source{b-x}\Source{a-y}\Source{q-z}",
+            r"\Source[b]{b-x}\Source{a-y}\Source{q-z}\Example{Kaltxì.}{Hello.}[q]{b-x}",
         )
-        self.assertEqual(len(messages), 3)
-        self.assertIn("site 'b' used as an origin", messages[0])
-        self.assertIn("origin 'a' used as a site", messages[1])
-        self.assertIn("unknown code 'q'", messages[2])
+        self.assertEqual(len(messages), 4, messages)
+        self.assertIn("origin 'a' used as a site", messages[0])
+        self.assertIn("unknown code 'q'", messages[1])
+        self.assertIn("site 'b' used as an origin", messages[2])
+        self.assertIn("\\Example has an unknown code 'q'", messages[3])
+
+    def test_origin_is_named_at_the_citation(self) -> None:
+        macros = [
+            macro
+            for macro in walk(r"\Example{Tsun tivam.}{It's ok.} [a] {b-x}", Path("t.tex"), 0, 39)
+            if macro.complete
+        ]
+        self.assertEqual([(m.option, m.arguments[-1].text) for m in macros], [("a", "b-x")])
+        messages = source_errors(
+            r"\DefineSource[a]{b-x}{b}{https://x/}\DefineSource[dh]{dh}{}{}",
+            r"\Source{b-x}\Source[a]{dh}",
+        )
+        self.assertEqual(len(messages), 2, messages)
+        self.assertIn("a citation names the origin", messages[0])
+        self.assertIn("gives its own", messages[1])
+
+    def test_a_line_has_one_origin_wherever_it_is_quoted(self) -> None:
+        definition = r"\DefineSource{b-x}{b}{https://x/}\DefineSource{b-y}{b}{https://y/}"
+        self.assertEqual(
+            source_errors(definition, r"\Example{Tsun tivam.}{Fine.}[a]{b-x} \Example{Tsun tivam!}{Fine.}[a]{b-y}"),
+            [],
+        )
+        messages = source_errors(definition, r"\Example{Tsun tivam.}{Fine.}[a]{b-x} \Example{Tsun tivam.}{Fine.}{b-y}")
+        self.assertEqual(len(messages), 2, messages)
+        for message in messages:
+            self.assertIn("one origin", message)
+
+    def test_a_sources_url_lies_on_its_sites_host(self) -> None:
+        messages = source_errors(
+            r"\DefineSite{yt}{yt}{link to a \href{https://www.youtube.com/}{video}}"
+            r"\DefineSource{yt-a}{yt}{https://www.youtube.com/watch?v=a}"
+            r"\DefineSource{yt-b}{yt}{https://vimeo.com/b}",
+            r"\Source{yt-a}\Source{yt-b}",
+        )
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'yt-b'", messages[0])
+        self.assertIn("www.youtube.com", messages[0])
+
+    def test_brackets_and_apostrophes_in_a_forum_url_are_escaped(self) -> None:
+        messages = source_errors(
+            r"\DefineSource{ln-a}{ln}{https://forum.learnnavi.org/language-updates/%27a%27-%28b%29/}"
+            r"\DefineSource{ln-c}{ln}{https://forum.learnnavi.org/language-updates/'c'-(d)/}",
+            r"\Source{ln-a}\Source{ln-c}",
+        )
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'ln-c'", messages[0])
+
+    def test_source_repeating_its_senses_example_key_is_an_error(self) -> None:
+        definition = r"\DefineSource{b-x}{b}{https://x/}\DefineSource{b-y}{b}{https://y/}"
+        self.assertEqual(
+            source_errors(definition, r"\Sense{a. \Source{b-x} \Example{Kaltxì.}{Hello.}{b-y}}"),
+            [],
+        )
+        messages = source_errors(definition, r"\Sense{a. \Source{b-x} \Example{Kaltxì.}{Hello.}{b-x}} \Source{b-y} \Example{Oe.}{Me.}{b-y}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("repeats", messages[0])
+
+    def test_one_sentence_under_two_keys_is_a_notice(self) -> None:
+        source = (
+            CODES + r"\DefineSource{b-x}{b}{https://x/}\DefineSource{b-y}{b}{https://y/}"
+            r"\Example{Kaltxì.}{Hello.}{b-x} \Example{Kaltxì!}{Hello.}{b-y} \Example{Oe.}{Me.}{b-x}"
+        )
+        macros = [macro for macro in walk(source, Path("t.tex"), 0, len(source)) if macro.complete]
+        notices = [message for _, _, message in source_notices(macros)]
+        self.assertEqual(len(notices), 1, notices)
+        self.assertIn("'b-x', 'b-y'", notices[0])
 
     def test_code_defined_twice_is_an_error(self) -> None:
         messages = source_errors(r"\DefineOrigin{b}{b}{again}")
@@ -1921,16 +1988,16 @@ class SourceTests(unittest.TestCase):
             source_errors(
                 post + other + thread
                 + r"\DefineSource{b-x-2-1143}{b}{https://naviteri.org/2011/09/x/comment-page-1/#comment-1143}"
-                + r"\DefineSource[a]{b-x-2-1144-a}{b}{https://naviteri.org/2011/09/x/comment-page-1/#comment-1144}"
+                + r"\DefineSource{b-x-2-1144}{b}{https://naviteri.org/2011/09/x/comment-page-1/#comment-1144}"
                 + r"\DefineSource{ln-t-56}{ln}{https://forum.learnnavi.org/language-updates/t/msg56/#msg56}"
                 + r"\DefineSource{ln-u-57}{ln}{https://forum.learnnavi.org/language-updates/u/msg57/#msg57}",
-                cited + r"\Source{b-x-2-1143}\Source{b-x-2-1144-a}\Source{ln-t-56}\Source{ln-u-57}",
+                cited + r"\Source{b-x-2-1143}\Source[a]{b-x-2-1144}\Source{ln-t-56}\Source{ln-u-57}",
             ),
             [],
         )
         messages = source_errors(
             post + other + thread
-            + r"\DefineSource[a]{b-w}{b}{https://naviteri.org/2026/01/w/}"
+            + r"\DefineSource{b-w}{b}{https://naviteri.org/2026/01/w/}"
             + r"\DefineSource{b-x-1143}{b}{https://naviteri.org/2011/09/x/comment-page-1/#comment-1143}"
             + r"\DefineSource{ln-t-msg56}{ln}{https://forum.learnnavi.org/language-updates/t/msg56/#msg56}"
             + r"\DefineSource{b-x-9}{b}{https://naviteri.org/2026/01/w/#comment-9}",

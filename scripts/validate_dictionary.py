@@ -189,6 +189,7 @@ OPTIONS = {
     "Derivative": FORM,
     "Pronunciation": (COLLOQUIAL, STRESS_UNKNOWN),
     "DefineSource": None,  # the origin code, checked by check_sources
+    "Source": None,  # the origin of the line cited, checked by check_sources
     "Headword": None,  # a written anchor, checked by check_anchors
     "Form": None,  # a written anchor, checked by check_anchors
     "Redirect": None,  # variant labels, checked by check_variants
@@ -507,6 +508,12 @@ def walk(
                 if name == "Redirect":
                     break
                 continue
+            if name == "Example" and role == KEY:
+                # \Example{..}{..}[origin]{key}: the line's origin before its key
+                bracket = OPTION_PATTERN.match(source, position, end)
+                if bracket is not None:
+                    option = bracket.group("option").strip()
+                    position = bracket.end()
             parsed = braced_argument(source, position)
             if parsed is None:
                 break
@@ -2711,16 +2718,18 @@ def comment_link(url: str) -> CommentLink | None:
 
 def check_url_shape(key: str, url: str) -> Iterator[str]:
     """A link as its site writes the rest of its links: a comment or message
-    as comment_link reads it, a forum topic ending in /, no host naming port
-    80."""
+    as comment_link reads it, a forum topic ending in /, ( ) ' escaped in a
+    forum URL, no host naming port 80."""
     if PORT_80_PATTERN.search(url):
         yield f"source {key!r}: its URL names port :80; write the host without it"
     link = comment_link(url)
+    parts = urlsplit(url)
+    if parts.hostname == FORUM_HOST and re.search(r"[()']", url):
+        yield f"source {key!r}: a forum URL writes ( ) ' as %28 %29 %27"
     if link is not None:
         if link.shape_error:
             yield f"source {key!r}: {link.shape_error}"
         return
-    parts = urlsplit(url)
     if parts.hostname == FORUM_HOST and parts.path.count("/") >= 2 and not parts.path.endswith("/"):
         yield f"source {key!r}: a forum topic's URL ends in /"
 
@@ -2731,9 +2740,22 @@ def navi_words(text: str) -> str:
     return " ".join(re.sub(r"[^\w']+", " ", spelling(text).lower()).split())
 
 
+SOURCE_SCOPES = ("Sense", "Use", "SubUse", "Headword", FORM_MACRO)
+
+
+def source_scope(macro: Macro) -> Macro | None:
+    """The sense, use or head a \\Source or an example stands in."""
+    node = macro.parent
+    while node is not None and node.name not in SOURCE_SCOPES:
+        node = node.parent
+    return node
+
+
 def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """Codes, the sources defined from them, and every citation of a source."""
+    """Codes, the sources defined from them, and every citation of a source:
+    a line's origin named at the citation, the same wherever it is quoted."""
     kinds: dict[str, str] = {}
+    hosts: dict[str, str] = {}  # a site's code: the host its link points to
     previous = ""
     for macro in macros:
         if macro.name in ("DefineSite", "DefineOrigin"):
@@ -2748,21 +2770,23 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 )
             kinds.setdefault(code, kind)
             previous = max(previous, code)
+            link = re.search(r"\\href\s*\{([^{}]*)\}", macro.arguments[2].text)
+            if kind == "site" and link:
+                hosts.setdefault(code, urlsplit(link[1]).hostname or "")
 
     def check_code(macro: Macro, code: str, wanted: str) -> Iterator[tuple[Macro, str]]:
         kind = kinds.get(code)
         if kind is None:
-            yield macro, f"\\DefineSource has an unknown code {code!r}"
+            yield macro, f"\\{macro.name} has an unknown code {code!r}"
         elif kind != wanted:
-            yield macro, f"\\DefineSource has the {kind} {code!r} used as {'an' if wanted == 'origin' else 'a'} {wanted}"
+            yield macro, f"\\{macro.name} has the {kind} {code!r} used as {'an' if wanted == 'origin' else 'a'} {wanted}"
 
     defined: dict[str, Macro] = {}
+    urls: dict[str, str] = {}
     places: dict[tuple[str, str], str] = {}
-    # a page's URL without its closing slash: the key of its source, one
-    # without an origin before one with
-    plain_keys: dict[str, str] = {}
-    origin_keys: dict[str, str] = {}
-    definitions: list[tuple[Macro, str, str, str]] = []
+    # a page's URL without its closing slash: the key of its source
+    page_keys: dict[str, str] = {}
+    definitions: list[tuple[Macro, str, str]] = []
     for macro in macros:
         if macro.name != "DefineSource":
             continue
@@ -2774,13 +2798,16 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield macro, f"source {key!r} is defined twice"
             continue
         defined[key] = macro
+        urls[key] = url
         if site and not key.startswith(f"{site}-"):
             yield macro, f"source {key!r} has the site {site!r}: its key starts with {site + '-'!r}"
         for message in check_url_shape(key, url):
             yield macro, message
+        if url and site in hosts and urlsplit(url).hostname != hosts[site]:
+            yield macro, f"source {key!r}: its URL is not on {hosts[site]}, where its site {site!r} links"
         if url:
-            (origin_keys if origin else plain_keys).setdefault(url.rstrip("/"), key)
-        definitions.append((macro, key, url, origin))
+            page_keys.setdefault(url.rstrip("/"), key)
+        definitions.append((macro, key, url))
         escaped = re.search(r"\\[#%_&$~]", url)
         if escaped is not None:
             yield macro, (
@@ -2791,6 +2818,11 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield from check_code(macro, origin, "origin")
         if site:
             yield from check_code(macro, site, "site")
+        if url and origin:
+            yield macro, (
+                f"source {key!r} has a URL and the origin {origin!r}: a citation names the "
+                f"origin of its line, \\Example{{..}}{{..}}[{origin}]{{{key}}}"
+            )
         if site and not url:
             yield macro, f"source {key!r} has a site but no URL"
         elif url and not site:
@@ -2799,21 +2831,18 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield macro, f"source {key!r} has neither a site nor an origin"
         if not url and not origin:
             continue  # reported above as missing its URL or both codes
-        if (url, origin) in places:
-            yield macro, (
-                f"source {key!r} has the same URL and origin as {places[(url, origin)]!r}"
-            )
-        places.setdefault((url, origin), key)
+        place = (url, "" if url else origin)
+        if place in places:
+            yield macro, f"source {key!r} has the same URL as {places[place]!r}"
+        places.setdefault(place, key)
 
-    # a comment's or message's key is its post's or topic's with the id, and
-    # an origin's code after it where the key names one
-    page_keys = origin_keys | plain_keys
-    for macro, key, url, origin in definitions:
+    # a comment's or message's key is its post's or topic's with the id
+    for macro, key, url in definitions:
         link = comment_link(url)
         if link is None or link.page not in page_keys:
             continue
         wanted = f"{page_keys[link.page]}-{link.id}"
-        if key not in (wanted, f"{wanted}-{origin}" if origin else wanted):
+        if key != wanted:
             yield macro, (
                 f"source {key!r} links {link.kind} {link.id} of {page_keys[link.page]!r}: "
                 f"its key is {wanted!r}"
@@ -2821,17 +2850,29 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
 
     cited: set[str] = set()
     sourced: dict[str, set[str]] = defaultdict(set)
+    origins: dict[str, dict[str, list[Macro]]] = defaultdict(lambda: defaultdict(list))
     for macro in macros:
         if macro.name not in ("Example", "Source"):
             continue
         key = macro.arguments[-1].text.strip()
+        origin = (macro.option or "").strip()
         cited.add(key)
         if not key:
             yield macro, f"\\{macro.name} has an empty source key"
         elif key not in defined:
             yield macro, f"\\{macro.name} source {key!r} is not defined"
+        elif origin and not urls[key]:
+            yield macro, (
+                f"\\{macro.name} names the origin {origin!r} of {key!r}, which gives its own"
+            )
+        if origin:
+            yield from check_code(macro, origin, "origin")
         if macro.name == "Example":
-            sourced[navi_words(macro.arguments[0].text)].add(key)
+            words = navi_words(macro.arguments[0].text)
+            sourced[words].add(key)
+            if key in defined and not urls[key]:
+                origin = (defined[key].option or "").strip()
+            origins[words][origin].append(macro)
     for key, macro in defined.items():
         if key not in cited:
             yield macro, f"source {key!r} is never cited"
@@ -2843,15 +2884,53 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 f"{', '.join(map(repr, sorted(keys)))}: it cites "
                 f"{'that key' if len(keys) == 1 else 'one of them'}"
             )
+    # a line keeps its origin wherever it is quoted
+    for by_origin in origins.values():
+        if len(by_origin) < 2:
+            continue
+        named = ", ".join(repr(origin) if origin else "none" for origin in sorted(by_origin))
+        for origin, places_cited in sorted(by_origin.items()):
+            for macro in places_cited:
+                yield macro, (
+                    f"\\Example {spelling(macro.arguments[0].text)!r} is cited with the origins "
+                    f"{named}: a line has one origin wherever it is quoted"
+                )
     yield from check_source_places(macros)
 
 
+def source_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+    """One Na'vi sentence cited from two keys: the reader is sent to two pages
+    for one line."""
+    keys: dict[str, dict[str, Macro]] = defaultdict(dict)
+    for macro in macros:
+        if macro.name == "Example":
+            keys[navi_words(macro.arguments[0].text)].setdefault(macro.arguments[-1].text.strip(), macro)
+    for by_key in keys.values():
+        if len(by_key) > 1:
+            first = min(by_key.values(), key=lambda m: (m.path.as_posix(), m.line))
+            yield first, "sentences under two keys", (
+                f"{spelling(first.arguments[0].text)!r} is cited from "
+                f"{', '.join(map(repr, sorted(by_key)))}"
+            )
+
+
 def check_source_places(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """A \\Source in a sentence stands after its period. A \\Source in a head
+    """A \\Source in a sentence stands after its period, and names no key an
+    example of its sense cites. A \\Source in a head
     stands after its last label (a name's: male name. dh), or right after the
     variant it sources, a \\Note between allowed (säyìm or coll. syìm b n.)."""
     children = children_of(macros)
+    example_keys: dict[int, set[str]] = defaultdict(set)
     for macro in macros:
+        if macro.name == "Example":
+            example_keys[id(source_scope(macro))].add(macro.arguments[-1].text.strip())
+    for macro in macros:
+        scope = source_scope(macro) if macro.name == "Source" else None
+        if scope is not None and macro.arguments[-1].text.strip() in example_keys[id(scope)]:
+            yield macro, (
+                f"\\Source{{{macro.arguments[-1].text.strip()}}} repeats the key an example of its "
+                "sense cites: the example's code is its source"
+            )
         if macro.name == "Source" and re.match(r"\s*\.", macro.source[macro.end:macro.end + 20]):
             yield macro, (
                 f"\\Source{{{macro.arguments[-1].text.strip()}}} stands before its sentence's "
@@ -3664,6 +3743,7 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
             abbreviation_labels, abbreviations, (macro for macro in macros if macro.path in letter_paths)
         ),
         ((macro, "one-way \\SeeAlso links", message) for macro, message in relation_notices(macros)),
+        source_notices(macros),
         ((macro, f"IPA {kind}", message) for macro, kind, message in ipa_notices(macros)),
         (
             (location, kind, message)
