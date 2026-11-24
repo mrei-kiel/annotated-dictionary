@@ -113,12 +113,15 @@
 \tl_new:N \g__dictionary_navi_breaks_tl % the current word's breaks: ,2,5,
 \str_new:N \l__dictionary_navi_key_str
 % Commands that leave a word whole (their argument read as part of it), and
-% commands whose braced arguments are not Na'vi text.
-\tl_const:Nn \c__dictionary_navi_transparent_tl { \cp \B \emph \textbf }
+% commands whose braced arguments are not Na'vi text: those Na'vi text may
+% hold (an entry's by the closed list in the authoring reference, the front
+% matter's), and those whose arguments are a key, a URL or a colour, never to
+% be hyphenated. Any other command ends a word and its argument is read.
+\tl_const:Nn \c__dictionary_navi_transparent_tl { \cp \B \emph }
 \tl_const:Nn \c__dictionary_navi_opaque_tl
   {
-    \I \Ref \HL \on \ding \mbox \texttt \textsuperscript \color
-    \textcolor \hspace \label \href \LINK \Source \textipa \Placeholder
+    \I \Ref \on \textsuperscript \Placeholder
+    \HL \href \LINK \label \Source \color \textcolor \hspace
   }
 % #1 set with its Na'vi words hyphenated. Text without commands or braces,
 % the most, goes word by word, each word
@@ -2156,7 +2159,10 @@
 % Entry authoring reference:
 % \begin{Chapter}{K}{K \I{[k]} (\emph{KeK})} .. \end{Chapter} round a letter's entries,
 %   the bookmark and the heading; an entry holds no blank line
-% \I{[]}, \cp{}, \B{}, \N{}, \emph{}; \LINK{url}{text} only outside entries; a plain /
+% An entry holds the package's macros and of other commands only \emph, \textsc,
+%   \hyp (English), \ldots, \$ and \- (English); tipa's \textcorner \t \ae \s \~
+%   and \uU only in IPA (\Pronunciation, \Reef, \Spoken, \I{[]}); any other is an
+%   error, letters typed as they are (Noël); \LINK{url}{text} only outside entries; a plain /
 %   anywhere in an entry (set as \slash, a line may break after it), no \slash
 % Na'vi is hyphenated by the build (\__dictionary_navi:n): no \-, \mbox or \hyp in Na'vi,
 %   every word breaking by the syllable rules alone (ho-e-ta, swi-za-wit), an
@@ -2169,7 +2175,9 @@
 % \Example{Oe new kivä. | Oel new futa kivä.}{I want to go.}{ln-frommerian-email}
 %   for an example citing a source key from 05_sources.tex; | between renderings,
 %   {|} for a verse break; \Example*{..}{..} when deliberately unsourced;
-%   \Source{key} for a source of the word or a note; \Literally{..} for [lit. ..]
+%   \Source{key} for a source of the word or a note, in a head after its last label
+%   or right after the variant it sources (\Variant[coll.]{syìm}{..} \Source{..});
+%   \Literally{..} for [lit. ..]
 % \Headword{t\cp{ì}n}{..}: the macro sets the display bold; its anchor is tìn, the
 %   spelling of the display: commands and braces dropped, letters as written (ì, ä,
 %   capitals: Eywa); affix marks typed as the anchor spells them, in every display
@@ -2201,7 +2209,8 @@
 %   beside \Etymology, \Derivatives, \Synonym or \Opposite;
 %   a repeated \SeeAlso adds a ;-group; \See{\Ref{..}, \Ref{..}} for ☞ before
 %   references a sentence points the reader to (base: \See{\Ref{ki-}}, the color
-%   \See{\Ref{'om}}), holding the whole list (glosses, and, or, ; with it:
+%   \See{\Ref{'om}}), holding at least one reference (a word with no entry is
+%   plain: base: \B{'aw-}) and the whole list (glosses, and, or, ; with it:
 %   \See{\Ref{hu}, with s.o.}), never \ding{43} by hand; a word the sentence
 %   uses is a plain reference, never a \See after with (used with \Ref{tsnì});
 %   references alone after the gloss are a \SeeAlso

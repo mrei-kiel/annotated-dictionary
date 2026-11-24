@@ -456,6 +456,12 @@ class ListTests(unittest.TestCase):
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("\\SeeAlso", messages[0])
 
+    def test_see_holding_no_reference_is_an_error(self) -> None:
+        messages = list_errors(r"\Sense{one. \Note{base: \See{\B{'aw-}}, rest: \See{\Ref{tseng}}}}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("no reference", messages[0])
+        self.assertEqual(list_errors(r"\Sense{one. \Note{base: \B{'aw-}, rest: \See{\Ref{tseng}}}}"), [])
+
     def test_see_in_a_sentence_or_with_its_gloss_passes(self) -> None:
         for body in (
             r"\Sense{well. \See{\Ref{tseng}, the place}.}",
@@ -1750,6 +1756,19 @@ class NameTests(unittest.TestCase):
 
 
 class SourceTests(unittest.TestCase):
+    def test_source_in_a_head_follows_its_variant_or_the_last_label(self) -> None:
+        definition = r"\DefineSource{b-x}{b}{https://x/}"
+        for entry in (
+            r"\Headword{x}{\Pronunciation{x} \Variant[coll.]{y}{\Pronunciation{j}} \Note{informal} \Source{b-x} \Grammar{n.} \Sense{a.}}",
+            r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \Category{male name} \Source{b-x}}",
+            r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \Sense{a. \Source{b-x}}}",
+        ):
+            with self.subTest(entry=entry):
+                self.assertEqual(source_errors(definition, entry), [])
+        messages = source_errors(definition, r"\Headword{x}{\Pronunciation{x} \Source{b-x} \Grammar{n.} \Sense{a.}}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("variant", messages[0])
+
     def test_cited_sources_pass(self) -> None:
         self.assertEqual(
             source_errors(
@@ -3050,7 +3069,7 @@ class HandMarkupTests(unittest.TestCase):
 
     def test_marks_typed_by_hand_are_errors(self) -> None:
         for markup, expected in (
-            (r"\Sense{(\texttt{+}\emph{control}) touch.}", "\\Control"),
+            (r"\Sense{(+\emph{control}) touch.}", "\\Control"),
             (r"\Sense{they (3\textsuperscript{rd} person plural).}", "\\Ordinal"),
             (r"\Sense{one-seventh, $\frac{1}{7}$.}", "\\Fraction"),
             (r"\Sense{\on{56} (decimal), \on{70} (octal).}", "\\Numeral"),
@@ -3097,6 +3116,32 @@ class HandMarkupTests(unittest.TestCase):
             with self.subTest(markup=markup):
                 self.assertEqual(chapter_markup(markup), [])
 
+    def test_commands_off_the_list_are_errors(self) -> None:
+        for markup, name, reason in (
+            (r"\Sense{x \textbf{y}.}", "\\textbf", "not a command"),
+            (r"\Sense{and so on \dots}", "\\dots", "not a command"),
+            (r"\Example{Oe.}{the word ``No\"el''}{k}", '\\"', "not a command"),
+            (r"\Use[to express]{\B{nari si} \texttt{+} \Placeholder{root verb}}", "\\texttt", "not a command"),
+            (r"\Sense{a sound like \ae.}", "\\ae", "outside IPA"),
+            (r"\Sense{see \LINK{https://x/}{there}.}", "\\LINK", "not a command"),
+        ):
+            with self.subTest(markup=markup):
+                messages = chapter_markup(markup)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(name, messages[0])
+                self.assertIn(reason, messages[0])
+
+    def test_listed_commands_pass(self) -> None:
+        self.assertEqual(
+            chapter_markup(
+                r"\Headword{x}{\Pronunciation{\t{ts}a.\ae{}P\textcorner} \Pronunciation[coll.]{v\~{o}.s\uU n}"
+                r" \Reef{x}{\s{r}} \Grammar{n.} \Sense{\emph{x}, \textsc{see}, one\hyp{}two \ldots{}"
+                r" \Example{Oe.}{a cap for \$\on{16}, a dream\-walker.}{k} \I{[\ae]} \N{y} \N*{z}"
+                r' \B{\cp{y}} \Spoken{kivol}{"ki.vol} \Note{x}}}'
+            ),
+            [],
+        )
+
     def test_italic_title_of_mixed_words_passes(self) -> None:
         self.assertEqual(chapter_markup(r"\Example{Oe.}{Welcome to the \emph{\N{Na'viteri} blog}.}{k}"), [])
         self.assertEqual(chapter_markup(r"\Example{Oe.}{the word \N*{teylu}.}{k}"), [])
@@ -3106,7 +3151,7 @@ class HandMarkupTests(unittest.TestCase):
             chapter_markup(
                 r"\Sense{\Control{+} touch \Note{used with \Ref{x}}. 'O, \Placeholder{name}' \Ordinal{3},"
                 r" \Fraction{1}{7}, \Numeral{56}, \Scientific{equidirus hoplites}"
-                r" \Phrase{lu fkoru}{to be confused} \Spoken{kivol}{\"ki.vol}"
+                r' \Phrase{lu fkoru}{to be confused} \Spoken{kivol}{"ki.vol}'
                 r" \Example{A | [coll.] B}{C.}{k} \Example{D.}{E (\Category{coll.}).}{k}}"
             ),
             [],
@@ -3175,6 +3220,10 @@ class HandMarkupTests(unittest.TestCase):
         notices = [(kind, message) for _, kind, message in bold_notices(Path("t.tex"), source, {"trram": "trram", "ta": "ta"})]
         self.assertEqual([kind for kind, _ in notices], ["bold phrase", "bold mention"])
         self.assertIn("\\Ref{trram}", notices[1][1])
+
+    def test_bold_word_before_a_label_is_no_phrase(self) -> None:
+        source = r"\Headword{'aw}{\Pronunciation{Paw} \Grammar{num.} \Sense{one. \Note{base: \B{'aw-}, rest: \See{\Ref{-aw}}}}}"
+        self.assertEqual(list(bold_notices(Path("t.tex"), source, {})), [])
 
     def test_italic_word_spelled_like_a_headword_is_noticed(self) -> None:
         source = (

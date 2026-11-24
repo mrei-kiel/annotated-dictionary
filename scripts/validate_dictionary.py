@@ -1028,6 +1028,12 @@ def check_lists(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]]:
     for macro in macros:
         if macro.name != "See" or macro.container is None:
             continue
+        if not REFERENCE_PATTERN.search(macro.arguments[0].text):
+            yield macro, (
+                "\\See holds no reference: its pointer leads to an entry; a word without "
+                "one is written plain, \\B{..}"
+            )
+            continue
         before = macro.source[macro.container.start : macro.start].rstrip()
         after = macro.source[macro.end : macro.container.end]
         rest = LIST_PUNCTUATION_PATTERN.sub("", REFERENCE_PATTERN.sub("", macro.arguments[0].text))
@@ -2712,6 +2718,31 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     for key, macro in defined.items():
         if key not in cited:
             yield macro, f"source {key!r} is never cited"
+    yield from check_head_sources(macros)
+
+
+def check_head_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """A \\Source in a head stands after its last label (a name's: male name.
+    dh), or right after the variant it sources, a \\Note between allowed
+    (säyìm or coll. syìm b n.)."""
+    children: dict[Macro, list[Macro]] = defaultdict(list)
+    for macro in macros:
+        if macro.parent is not None:
+            children[macro.parent].append(macro)
+    for macro in macros:
+        head = macro.parent
+        if macro.name != "Source" or head is None or head.name not in DERIVED_ANCHOR:
+            continue
+        if macro.container is not head.arguments[-1]:
+            continue
+        siblings = [child for child in children[head] if child.container is macro.container]
+        later = [child for child in siblings if child.start > macro.start and child.name in HEAD_MACROS]
+        earlier = [child for child in siblings if child.start < macro.start and child.name != "Note"]
+        if later and not (earlier and earlier[-1].name in VARIANTS):
+            yield macro, (
+                f"\\Source before \\{later[0].name} in the head: a head's source stands after its "
+                "last label, or right after the variant it sources"
+            )
 
 
 def top_level(text: str) -> str:
@@ -2924,6 +2955,57 @@ CHAPTER_MARKUP = (
         "an italic Na'vi word: write \\N*{..}, which sets the italics",
     ),
 )
+# The closed list of commands a letter's entries may hold: the package's
+# macros, a few text commands, and the IPA's sounds inside IPA only. Commands
+# with a message of their own (CHAPTER_MARKUP, REPLACED_MARKUP, \HL) are left
+# to it.
+OUTSIDE_ENTRIES = ("DefineSite", "DefineOrigin", "DefineSource", "LINK", "href", "HL")
+ENTRY_COMMANDS = frozenset(
+    {name.rstrip("*") for name in SIGNATURES if name not in OUTSIDE_ENTRIES}
+    | {"B", "N", "I", "cp", "on", "emph", "textsc", "hyp", "ldots", "$", "-"}
+)
+IPA_COMMANDS = frozenset({"textcorner", "t", "ae", "s", "~", "uU"})
+OWN_MESSAGE_COMMANDS = frozenset(
+    {"em", "cb", "ding", "slash", "FormMark", "DialectForm", "\\", "textup", "textsuperscript", "frac", "HL"}
+)
+IPA_PATTERN = re.compile(r"\\I(?![A-Za-z])\s*(?=\{)")
+
+
+def ipa_spans(source: str, macros: Iterable[Macro]) -> list[tuple[int, int]]:
+    """Where IPA stands: a pronunciation's, a Reef form's or a spoken word's
+    IPA, and \\I{..}."""
+    spans = []
+    for macro in macros:
+        index = {"Pronunciation": 0, "Reef": 1, "Spoken": 1}.get(macro.name)
+        if index is not None and index < len(macro.arguments):
+            spans.append((macro.arguments[index].start, macro.arguments[index].end))
+    for match in IPA_PATTERN.finditer(source):
+        parsed = braced_argument(source, match.end())
+        if parsed is not None:
+            spans.append((match.end(), parsed[1]))
+    return spans
+
+
+def unlisted_commands(
+    source: str, start: int, end: int, ipa: list[tuple[int, int]]
+) -> Iterator[tuple[int, str]]:
+    """Each command between start and end off the closed list, or an IPA
+    sound outside IPA, with its message."""
+    for match in MACRO_PATTERN.finditer(source, start, end):
+        name = match.group("name") or match.group()[1:]
+        if name in ENTRY_COMMANDS or name in OWN_MESSAGE_COMMANDS:
+            continue
+        if name in IPA_COMMANDS:
+            if not any(a <= match.start() < b for a, b in ipa):
+                yield match.start(), (
+                    f"\\{name} outside IPA: an IPA sound stands in \\Pronunciation, \\Reef, \\Spoken or \\I"
+                )
+            continue
+        yield match.start(), (
+            f"\\{name} in an entry: not a command an entry may hold (the authoring reference lists them)"
+        )
+
+
 CONTROL_MARKS = ("+", "-")
 INFIX_SLOT_PATTERN = re.compile(r"(?:pre-)?[1-9]")
 # A usage note typed by hand, an \emph opening a bracket: \Note{..} sets it.
@@ -3097,7 +3179,9 @@ CHAPTER_PATTERN = re.compile(r"\\begin\{Chapter\}(.*?)\\end\{Chapter\}", re.DOTA
 
 
 BOLD_PATTERN = re.compile(r"\\B(?![A-Za-z])\s*(?=\{)")
-GLOSS_AFTER_PATTERN = re.compile(r",\s+[a-z(`]")
+# a gloss after a comma; a word ending in a colon is the next item's label
+# (base: \B{'aw-}, rest: ..)
+GLOSS_AFTER_PATTERN = re.compile(r",\s+(?![a-z]+:)[a-z(`]")
 
 
 def bold_notices(
@@ -3181,6 +3265,7 @@ def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]
             for match in pattern.finditer(source, chapter.start(1), chapter.end(1)):
                 found.append((match.start(), message))
         body = entries_start(source, chapter)
+        found.extend(unlisted_commands(source, body, chapter.end(1), ipa_spans(source, macros)))
         for position in hand_notes(source, macros, body, chapter.end(1)):
             found.append((position, "a usage note by hand, (\\emph{..}): write \\Note{..}"))
     for position, message in sorted(found):
