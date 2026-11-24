@@ -2819,6 +2819,9 @@ class HandMarkupTests(unittest.TestCase):
             (r"\Sense{\textup{x}.}", "\\textup"),
             (r"\Sense{be afraid (\emph{with the topical} for what of).}", "\\Note"),
             (r"\Pronunciation{o.E} (\emph{coll. pronounced as:} \I{[wE-]}) \Grammar{pn.}", "\\Note"),
+            (r"\Use[\Control{+}]{taste.}", "\\Control"),
+            (r"\Sense{`O, \emph{name}'.}", "\\Placeholder"),
+            (r"\Sense{no (… \emph{noun}).}", "\\Placeholder"),
         ):
             with self.subTest(markup=markup):
                 messages = chapter_markup(markup)
@@ -2828,7 +2831,7 @@ class HandMarkupTests(unittest.TestCase):
     def test_marks_set_by_macros_pass(self) -> None:
         self.assertEqual(
             chapter_markup(
-                r"\Sense{\Control{+} touch \Note{used with \Ref{x}}. 'O, \emph{name}' \Ordinal{3},"
+                r"\Sense{\Control{+} touch \Note{used with \Ref{x}}. 'O, \Placeholder{name}' \Ordinal{3},"
                 r" \Fraction{1}{7}, \Numeral{56}, \Scientific{equidirus hoplites}"
                 r" \Phrase{lu fkoru}{to be confused} \Spoken{kivol}{\"ki.vol}"
                 r" \Example{A | [coll.] B}{C.}{k} \Example{D.}{E (\Category{coll.}).}{k}}"
@@ -2849,13 +2852,22 @@ class HandMarkupTests(unittest.TestCase):
             check_hand_markup_messages(r"\begin{Chapter}{K}{K \I{[k]} (\emph{KeK})}\end{Chapter}"), []
         )
 
-    def test_placeholder_stands_in_a_phrase(self) -> None:
+    def test_placeholder_stands_in_a_phrase_or_english(self) -> None:
         self.assertEqual(
-            mark_errors(r"\Phrase{lu fkoru tìkin a \Placeholder{verb}}{need to \Placeholder{verb}}"), []
+            mark_errors(
+                r"\Phrase{lu fkoru tìkin a \Placeholder{verb}}{need to \Placeholder{verb}}"
+                r" \Sense{`O, \Placeholder{name}'. \Example{Lu.}{Need to \Placeholder{verb}.}{k}}"
+            ),
+            [],
         )
-        messages = mark_errors(r"\Sense{need to \Placeholder{verb}.}")
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("\\Phrase", messages[0])
+        for source in (
+            r"\Sense{x. \Example{Lu \Placeholder{verb}.}{Need.}{k}}",
+            r"\Sense{x \B{lu \Placeholder{verb}}.}",
+        ):
+            with self.subTest(source=source):
+                messages = mark_errors(source)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("in Na'vi", messages[0])
 
     def test_macro_arguments_are_checked(self) -> None:
         for source, expected in (

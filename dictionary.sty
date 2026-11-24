@@ -1717,9 +1717,10 @@
     \bool_if:NF \l__dictionary_sentence_end_bool { , }
     \c_space_tl \__dictionary_text:n {#2}
   }
-% \Placeholder{verb}: where a word of a kind goes in a phrase or its gloss,
-% \Phrase{lu fkoru tìkin a \Placeholder{verb}}{need to \Placeholder{verb}}:
-% in italics, not bold; the hyphenation leaves it alone.
+% \Placeholder{verb}: where a word of a kind goes, in a phrase or in English
+% text: \Phrase{lu fkoru tìkin a \Placeholder{verb}}{need to
+% \Placeholder{verb}}, `O, \Placeholder{name}'; in italics, not bold; the
+% hyphenation leaves it alone.
 \NewDocumentCommand \Placeholder { m } { \textmd { \textit {#1} } }
 
 % Parts of an entry. \Sense{body} is a meaning that stands apart from the
@@ -2238,15 +2239,16 @@
 %   too, never \emph{conj.}; a use label writes its labels plain, \Use[flora],
 %   \Use[idiom, conv.], the macro setting a category's sign
 % Marks a macro sets, one shape each: \Control{+} or \Control{-} before a perception
-%   verb's gloss (in a use label \Use[\Control{+}]); \Note{used with \Ref{tsnì}} for a
+%   verb's gloss, never as a use label; \Note{used with \Ref{tsnì}} for a
 %   usage note, in a head too (after a variant: \Note{no short plural}), (\emph{..})
 %   by hand no more; \Scientific{equidirus hoplites}, the genus
 %   capitalised by the macro; \Ordinal{3}; \Fraction{1}{7}; \Numeral{56}, both bases;
 %   \Spoken{\cp{ki}vol}{"ki.vol} for a word and its IPA in free text;
 %   \Phrase{lu fkoru yayayr}{to be confused} for a set phrase and its gloss, its
 %   renderings with |: \Phrase{fya'o a | a fya'o}{how}; \Placeholder{verb} where a
-%   word of a kind goes in a phrase or its gloss, only there: \Phrase{lu fkoru
-%   tìkin a \Placeholder{verb}}{need to \Placeholder{verb}}; in an \Example a rendering
+%   word of a kind goes, in a phrase or in English text, never in other Na'vi:
+%   \Phrase{lu fkoru tìkin a \Placeholder{verb}}{need to \Placeholder{verb}}, `O,
+%   \Placeholder{name}', never \emph{name}; in an \Example a rendering
 %   may open with a label: \Example{trrpxì amrrve | [coll.] mrrve}{..}{key};
 %   \textsc{see} for the spiritual See; no \ding, \\, \textup, \textsuperscript,
 %   \frac or (decimal) by hand, no ! in a label

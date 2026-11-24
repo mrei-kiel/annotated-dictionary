@@ -290,7 +290,6 @@ class DictionaryStyTest(unittest.TestCase):
             ("a use label's sign", "(a.❀)"),
             ("a phrase, a comma after it", "lufkoru,tobeconfused."),
             ("a phrase ending a sentence, no comma", "Yeio’.Perfect."),
-            ("a control mark as a use label", "(c.+control)"),
             ("a phrase's renderings", "fya’oaorafya’o,how"),
             ("a labelled rendering", "trrpxìamrrveorcoll.mrrve,five."),
             ("labels in a derivative gloss", "after(conj.),kind(nfp.,❀)."),

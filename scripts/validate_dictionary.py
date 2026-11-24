@@ -2742,13 +2742,20 @@ REPLACED_MARKUP = (
 )
 
 
-def navi_spans(source: str, macros: Iterable[Macro]) -> list[tuple[int, int]]:
-    """Where Na'vi stands in the source: \\B, \\N and the Na'vi arguments."""
+@cache
+def bold_spans(source: str) -> tuple[tuple[int, int], ...]:
+    """Where \\B and \\N hold Na'vi in the source."""
     spans = []
     for match in NAVI_TEXT_PATTERN.finditer(source):
         parsed = braced_argument(source, match.end())
         if parsed is not None:
             spans.append((match.end(), parsed[1]))
+    return tuple(spans)
+
+
+def navi_spans(source: str, macros: Iterable[Macro]) -> list[tuple[int, int]]:
+    """Where Na'vi stands in the source: \\B, \\N and the Na'vi arguments."""
+    spans = list(bold_spans(source))
     for macro in macros:
         index = NAVI_ARGUMENTS.get(macro.name)
         if index is not None and index < len(macro.arguments):
@@ -2790,6 +2797,14 @@ CHAPTER_MARKUP = (
     (re.compile(r"\bin (?:pre-)?‹(?:pre-)?\d›"), "an infix's slot by hand: write \\InfixSlot{1} after its \\Grammar"),
     (re.compile(r"\\Use\s*\[\s*\\Category"), "a use label takes its labels plain: \\Use[flora]"),
     (
+        re.compile(r"\\Use\s*\[\s*\\Control"),
+        "a control mark as a use label: a sense of its own, \\Control{+} before its gloss",
+    ),
+    (
+        re.compile(r"(?<!\()\\emph\s*\{\s*(?:name|noun|verb)\s*\}"),
+        "a placeholder by hand: write \\Placeholder{..}",
+    ),
+    (
         re.compile(r"\}\s*(?:\\emph\s*\{\s*or\s*\}|/)\s*\\Example(?![A-Za-z])"),
         "two examples joined by hand: two \\Example, or one with its renderings separated by |",
     ),
@@ -2801,13 +2816,21 @@ INFIX_SLOT_PATTERN = re.compile(r"(?:pre-)?[1-9]")
 HAND_NOTE_PATTERN = re.compile(r"\(\s*(?=\\emph\s*\{)")
 
 
-def in_phrase(macro: Macro) -> bool:
-    parent = macro.parent
+def in_navi(macro: Macro) -> bool:
+    """Whether a macro stands in Na'vi: a Na'vi argument (a \\Phrase's phrase
+    aside, which may hold a placeholder), \\B or \\N."""
+    child, parent = macro, macro.parent
     while parent is not None:
-        if parent.name == "Phrase":
+        index = NAVI_ARGUMENTS.get(parent.name)
+        if (
+            parent.name != "Phrase"
+            and index is not None
+            and index < len(parent.arguments)
+            and child.container is parent.arguments[index]
+        ):
             return True
-        parent = parent.parent
-    return False
+        child, parent = parent, parent.parent
+    return any(start <= macro.start < end for start, end in bold_spans(macro.source))
 
 
 def bracket_text(source: str, start: int) -> str:
@@ -2847,8 +2870,8 @@ def hand_notes(source: str, macros: list[Macro], start: int, end: int) -> Iterat
 
 
 def check_marks(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """The arguments of the macros that set a mark, a placeholder outside a
-    phrase, a use label's attention marks and a derivative gloss holding a
+    """The arguments of the macros that set a mark, a placeholder in Na'vi,
+    a use label's attention marks and a derivative gloss holding a
     reference."""
     for macro in macros:
         argument = macro.arguments[0].text.strip() if macro.arguments else ""
@@ -2870,10 +2893,10 @@ def check_marks(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield from check_ipa_sounds(macro, macro.arguments[1].text, "Na'vi", REEF_SOUNDS)
             yield from check_swallowed_space(macro, macro.arguments[1].text)
             yield from check_infix_dots(macro, macro.arguments[1].text)
-        elif macro.name == "Placeholder" and not in_phrase(macro):
+        elif macro.name == "Placeholder" and in_navi(macro):
             yield macro, (
-                f"\\Placeholder {argument!r} outside a phrase: it stands for a word in a "
-                "\\Phrase or its gloss"
+                f"\\Placeholder {argument!r} in Na'vi: it stands for a word in a \\Phrase "
+                "or in English text"
             )
         elif macro.name in LABELLED and macro.option and "!" in macro.option:
             yield macro, f"\\{macro.name} label {macro.option!r}: no ! in a label; say it in words"
