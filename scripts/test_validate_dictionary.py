@@ -13,7 +13,7 @@ from validate_dictionary import (
     CATEGORIES,
     GRAMMAR,
     LIST_SYMBOLS,
-    SIGN_ROWS,
+    MARK_ROWS,
     VARIANT_LABELS,
     abbreviation_notices,
     abbreviation_rows,
@@ -59,7 +59,7 @@ from navi_hyphenation import hyphenate as hyphenated, rule_breaks, syllables
 
 # Every label of the lists and every sign the Abbreviations chapter explains.
 ALL_LABELS = tuple(dict.fromkeys(GRAMMAR + CATEGORIES + VARIANT_LABELS))
-ALL_SIGNS = tuple(LIST_SYMBOLS.values()) + SIGN_ROWS
+ALL_SIGNS = tuple(LIST_SYMBOLS.values()) + MARK_ROWS
 
 
 HEADWORDS = r"""
@@ -1683,6 +1683,12 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("'fn'", messages[0])
         self.assertIn("\\Abbreviation*", messages[0])
+
+    def test_a_row_printed_as_written_is_one_of_a_closed_list(self) -> None:
+        # a label starred, its italics typed by hand, escapes neither check
+        messages = check_abbreviations(set(ALL_LABELS), set(ALL_SIGNS) | {"s.o.", r"\emph{fig.}"})
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn(r"\emph{fig.}", messages[0])
 
     def test_abbreviation_rows_are_read_as_labels_or_as_written(self) -> None:
         labels, written = abbreviation_rows(

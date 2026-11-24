@@ -257,11 +257,17 @@ SIGN_MARKUP = {
 }
 # The Abbreviations chapter: \Abbreviation{label}{..} a label of the lists,
 # printed by the package as the entries print it; \Abbreviation*{text}{..} a
-# row printed as written, among them the relation lists' symbols and these:
-# a form's sign, lenition's and the literal reading's.
+# row printed as written, one of a closed list: the relation lists' symbols
+# and the marks the entries print by other macros, each needing its row (a
+# form's sign, lenition's, the literal reading's), the affix marks, the
+# control marks and abbreviations of the glosses (dem. until its notes are
+# reworded).
 ABBREVIATIONS_FILE = "05_abbr.tex"
 ABBREVIATION_ROW_PATTERN = re.compile(r"\\Abbreviation(?P<written>\*?)\s*(?=\{)")
-SIGN_ROWS = (r"$\triangleright$", r"\texttt{+}", "lit.")
+MARK_ROWS = (r"$\triangleright$", r"\texttt{+}", "lit.")
+WRITTEN_ROWS = frozenset(
+    (*LIST_SYMBOLS.values(), *MARK_ROWS, "-", r"‹\,›", r"\Control{+}", r"\Control{-}", "s.o.", "s.t.", r"\emph{dem.}")
+)
 LISTED_LABEL_PATTERN = re.compile(
     r"(?<![\w.])(?:"
     + "|".join(re.escape(label) for label in sorted(GRAMMAR + CATEGORIES, key=len, reverse=True))
@@ -3335,30 +3341,31 @@ def italic_notices(path: Path, source: str, heads: set[str]) -> Iterator[tuple[L
 def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]:
     """No \\-, \\mbox or \\hyp in Na'vi: the build hyphenates it (IPA keeps
     its own check); no {\\em ..}, \\cb or markup that prints wrong
-    (LAYOUT_MARKUP) anywhere; no \\slash, \\FormMark, \\DialectForm, other
-    markup a macro sets, or usage note by hand in a letter's entries."""
+    (LAYOUT_MARKUP) anywhere; outside the letters, no markup a macro sets
+    (FRONT_MATTER_MARKUP) and no hyphenated example the build breaks
+    otherwise; no \\slash, \\FormMark, \\DialectForm, other markup a macro
+    sets, or usage note by hand in a letter's entries."""
     macros = list(walk(source, path, 0, len(source)))
-    spans = navi_spans(source, macros)
     found = []
+
+    def within(spans: list[tuple[int, int]], match: re.Match[str]) -> bool:
+        return any(start <= match.start() < end for start, end in spans)
+
+    navi = navi_spans(source, macros)
     for pattern, message in NAVI_HAND_MARKUP:
-        for match in pattern.finditer(source):
-            if any(start <= match.start() < end for start, end in spans):
-                found.append((match.start(), message))
+        found.extend((match.start(), message) for match in pattern.finditer(source) if within(navi, match))
     for pattern, message in REPLACED_MARKUP + LAYOUT_MARKUP:
         for match in pattern.finditer(source):
             found.append((match.start(), message))
-    chapters = [chapter.span() for chapter in CHAPTER_PATTERN.finditer(source)]
-
-    def outside_letters(match: re.Match[str]) -> bool:
-        return not any(start <= match.start() < end for start, end in chapters)
-
+    chapters = list(CHAPTER_PATTERN.finditer(source))
+    letters = [chapter.span() for chapter in chapters]
     for pattern, message in FRONT_MATTER_MARKUP:
-        found.extend((match.start(), message) for match in pattern.finditer(source) if outside_letters(match))
-    for match in filter(outside_letters, HYPHENATED_EXAMPLE_PATTERN.finditer(source)):
+        found.extend((match.start(), message) for match in pattern.finditer(source) if not within(letters, match))
+    for match in HYPHENATED_EXAMPLE_PATTERN.finditer(source):
         example = match.group(1)
-        if example != (broken := hyphenate(example.replace("-", ""))):
+        if not within(letters, match) and example != (broken := hyphenate(example.replace("-", ""))):
             found.append((match.start(), f"{example!r} is not broken as the build breaks it: {broken!r}"))
-    for chapter in CHAPTER_PATTERN.finditer(source):
+    for chapter in chapters:
         for pattern, message in CHAPTER_MARKUP:
             for match in pattern.finditer(source, chapter.start(1), chapter.end(1)):
                 found.append((match.start(), message))
@@ -3394,9 +3401,9 @@ def abbreviation_rows(source: str) -> tuple[dict[str, int], dict[str, int]]:
 
 
 def check_abbreviations(labels: Collection[str], written: Collection[str]) -> list[str]:
-    """Every label on the lists has a row of its own, and only they: another
-    abbreviation is a row as written, as is every relation list's symbol, a
-    form's sign, lenition's and lit."""
+    """Every label on the lists has a row of its own, and only they; the rows
+    printed as written are those of WRITTEN_ROWS, among them every relation
+    list's symbol, a form's sign, lenition's and lit."""
     listed = dict.fromkeys(GRAMMAR + CATEGORIES + VARIANT_LABELS)
     errors = [
         f"label {label!r} is missing from the Abbreviations chapter (a row \\Abbreviation{{{label}}}{{..}})"
@@ -3415,9 +3422,15 @@ def check_abbreviations(labels: Collection[str], written: Collection[str]) -> li
         if symbol not in written
     ]
     errors += [
-        f"{sign!r} is missing from the Abbreviations chapter (a row \\Abbreviation*{{{sign}}}{{..}})"
-        for sign in SIGN_ROWS
-        if sign not in written
+        f"{mark!r} is missing from the Abbreviations chapter (a row \\Abbreviation*{{{mark}}}{{..}})"
+        for mark in MARK_ROWS
+        if mark not in written
+    ]
+    errors += [
+        f"\\Abbreviation*{{{row}}}: not a row printed as written (WRITTEN_ROWS in "
+        "scripts/validate_dictionary.py); a label of the entries is \\Abbreviation{label}{..}"
+        for row in written
+        if row not in WRITTEN_ROWS
     ]
     return errors
 
@@ -3524,7 +3537,7 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
     spellings = {text: anchors[0] for text, anchors in head_spellings.items() if len(anchors) == 1}
     letters = [path for path in source_files if CHAPTER_PATTERN.search(path.read_text(encoding="utf-8"))]
     letter_paths = {path.relative_to(repository) for path in letters}
-    abbreviations = (repository / ABBREVIATIONS_FILE).relative_to(repository)
+    abbreviations = Path(ABBREVIATIONS_FILE)
     table = strip_comments((repository / abbreviations).read_text(encoding="utf-8"))
     abbreviation_labels, abbreviation_written = abbreviation_rows(table)
     found_notices = chain(
@@ -3602,10 +3615,10 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         errors += 1
 
     for path in source_files:
-        written = path.read_text(encoding="utf-8")
-        source = strip_comments(written)
+        text = path.read_text(encoding="utf-8")
+        source = strip_comments(text)
         relative = path.relative_to(repository)
-        for location, message in chain(check_hand_markup(relative, source), check_leftovers(relative, written)):
+        for location, message in chain(check_hand_markup(relative, source), check_leftovers(relative, text)):
             report_error(location, message)
             errors += 1
 

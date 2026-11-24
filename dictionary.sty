@@ -57,11 +57,14 @@
 \NewMarkClass { dictionary-letters }
 \cs_new_protected:Npn \__dictionary_letters_mark:n #1
   { \Hy@SaveLastskip \InsertMark { dictionary-letters } {#1} \Hy@RestoreLastskip }
+% A bookmark at level #1 named #2, its destination named as a link is.
+\cs_new_protected:Npn \__dictionary_bookmark:nn #1#2
+  { \pdfbookmark [ #1 ] {#2} { \__dictionary_link_name:n {#2} } }
 % A chapter's heading, a letter's or the front matter's: bookmark #1 at the
 % top level, heading #2 centred.
 \cs_new_protected:Npn \__dictionary_heading:nn #1#2
   {
-    \pdfbookmark [ 0 ] {#1} { \__dictionary_link_name:n {#1} }
+    \__dictionary_bookmark:nn { 0 } {#1}
     \begin { center }
       \section* {#2}
     \end { center }
@@ -79,7 +82,7 @@
   }
 \NewDocumentCommand \FrontSection { m }
   {
-    \pdfbookmark [ 1 ] {#1} { \__dictionary_link_name:n {#1} }
+    \__dictionary_bookmark:nn { 1 } {#1}
     \subsection* {#1}
   }
 \NewDocumentEnvironment { Chapter } { m m }
@@ -1424,8 +1427,7 @@
 % them, and the period. The targets are anchors; one left out is the anchor
 % the display spells, a form's (fìtrr). A form prints after its headword:
 % trr ▹ fìtrr. Labels come from the closed list in
-% scripts/validate_dictionary.py; perf and imperf are set in small capitals,
-% the others in italics.
+% scripts/validate_dictionary.py, printed by \__dictionary_label_print:n.
 \bool_new:N \g__dictionary_in_variants_bool
 \tl_new:N \l__dictionary_label_sep_tl
 \cs_new_protected:Npn \__dictionary_labels:n #1
@@ -1433,15 +1435,26 @@
     \clist_map_inline:nn {#1}
       {
         \l__dictionary_label_sep_tl
-        \str_case:nnF {##1}
-          {
-            {perf} {\textsc{perf}}
-            {imperf} {\textsc{imperf}}
-          }
-          {\emph{##1}}
+        \__dictionary_label_print:n {##1}
         \tl_set:Nn \l__dictionary_label_sep_tl { , \c_space_tl }
       }
     \tl_clear:N \l__dictionary_label_sep_tl
+  }
+% A label as the entries print it, written plain: a category's sign (flora,
+% loan), perf and imperf in small capitals, every other in italics, adp.+
+% with an upright +. A variant's labels and the Abbreviations chapter's rows.
+\cs_new_protected:Npn \__dictionary_label_print:n #1
+  {
+    \prop_get:NnNTF \c__dictionary_category_signs_prop {#1} \l__dictionary_sign_tl
+      { \l__dictionary_sign_tl }
+      {
+        \str_case:nnF {#1}
+          {
+            { perf } { \textsc { perf } }
+            { imperf } { \textsc { imperf } }
+          }
+          { \emph { \__dictionary_word_types:n {#1} } }
+      }
   }
 % The labels of a labelled variant a \Variant follows straight away.
 \tl_new:N \g__dictionary_variant_labels_tl
@@ -2049,52 +2062,41 @@
 % \begin{AbbreviationTable}{heading}{label width} .. \end{AbbreviationTable},
 % the heading kept with the first row. \Abbreviation{label}{meaning}: a label
 % written plain, as an entry writes it (adj., adp.+, flora, perf), printed as
-% the entries print it: a category's sign, perf and imperf in small capitals,
-% every other label in italics. \Abbreviation*{text}{meaning}: a first column
-% printed as written (s.o., a code, a sign). The first column is a box of the
-% table's width, then =, then the meaning, whose lines hang after both; a
-% first column wider than the box is reported.
+% the entries print it (\__dictionary_label_print:n).
+% \Abbreviation*{text}{meaning}: a first column printed as written (s.o., a
+% code, a sign). The first column is a box of the table's width, then = in a
+% box of 1.5em, then the meaning, whose lines hang after both; a first column
+% wider than its box is reported.
 \dim_new:N \l__dictionary_abbreviation_width_dim
+\dim_new:N \l__dictionary_abbreviation_equals_dim
 \box_new:N \l__dictionary_abbreviation_box
 \NewDocumentEnvironment { AbbreviationTable } { m m }
   {
     \par \addvspace { \medskipamount }
     \noindent \textbf {#1} \par \nobreak
     \dim_set:Nn \l__dictionary_abbreviation_width_dim {#2}
+    \dim_set:Nn \l__dictionary_abbreviation_equals_dim { 1.5em }
     \raggedright
     % rows one line apart: no stretch for multicols to spread between them
     \skip_zero:N \parskip
   }
   { \par }
-\cs_new_protected:Npn \__dictionary_abbreviation_label:n #1
-  {
-    \prop_get:NnNTF \c__dictionary_category_signs_prop {#1} \l__dictionary_sign_tl
-      { \l__dictionary_sign_tl }
-      {
-        \str_case:nnF {#1}
-          {
-            { perf } { \textsc { perf } }
-            { imperf } { \textsc { imperf } }
-          }
-          { \emph { \__dictionary_word_types:n {#1} } }
-      }
-  }
 \NewDocumentCommand \Abbreviation { s m m }
   {
     \par
     \hbox_set:Nn \l__dictionary_abbreviation_box
-      { \IfBooleanTF {#1} {#2} { \__dictionary_abbreviation_label:n {#2} } }
+      { \IfBooleanTF {#1} {#2} { \__dictionary_label_print:n {#2} } }
     \dim_compare:nNnT { \box_wd:N \l__dictionary_abbreviation_box } > { \l__dictionary_abbreviation_width_dim }
       {
         \PackageWarning { dictionary }
           { Abbreviation~`\tl_to_str:n {#2}'~is~wider~than~its~table's~column }
       }
-    \hangindent \dim_eval:n { \l__dictionary_abbreviation_width_dim + 1.5em }
+    \hangindent \dim_eval:n { \l__dictionary_abbreviation_width_dim + \l__dictionary_abbreviation_equals_dim }
     \hangafter 1
     \noindent
     \hbox_to_wd:nn { \l__dictionary_abbreviation_width_dim }
       { \box_use_drop:N \l__dictionary_abbreviation_box \hfil }
-    \hbox_to_wd:nn { 1.5em } { = \hfil }
+    \hbox_to_wd:nn { \l__dictionary_abbreviation_equals_dim } { = \hfil }
     #3 \par
   }
 \cs_new_protected:Npn \__dictionary_check_code:nn #1#2
