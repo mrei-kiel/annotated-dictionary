@@ -1194,6 +1194,24 @@ def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"\\{relation.kind}"
                 )
 
+    # what an etymology may show for an entry: its headword or one of its forms
+    form_spellings: dict[str, set[str]] = defaultdict(set)
+    for macro in macros:
+        entry = macro if macro.name == "Headword" else enclosing_headword(macro) if macro.name == FORM_MACRO else None
+        if entry is not None:
+            form_spellings[anchor_of(entry)] |= word_forms(macro.arguments[1].text)
+    for relation in found:
+        item = relation.item
+        if relation.kind != "Etymology" or item.name != "Ref" or len(item.arguments) < 2:
+            continue
+        shown = word_forms(item.arguments[1].text)
+        if relation.target in affixes or shown & form_spellings[relation.target]:
+            continue
+        yield item, (
+            f"\\Etymology item {anchor_of(item)!r} shows {spelling(item.arguments[1].text)!r}: "
+            "name and show the headword, a display only for a form of it"
+        )
+
     types = entry_word_types(macros)
     for relation in found:
         if relation.kind != "Opposite":
@@ -3219,11 +3237,10 @@ def check_short_plural_redirects(
     """A count noun's regular short plural spelled like another headword or
     form has its \\Redirect[short pl.] to the noun (huru, the short plural of
     kuru), as the authoring reference asks of a regular number form spelled
-    like another word. A name takes no plural; an affix is no word (-it, fay+)."""
+    like another word, an affix too (eng, the short plural of 'eng, like ‹eng›;
+    ti of txi like -ti). A name takes no plural."""
     spelled: dict[str, set[str]] = defaultdict(set)
     for anchor, macro in chain(headwords.items(), forms.items()):
-        if any(affix_shape(anchor, macro.arguments[1].text)):
-            continue
         for word in word_forms(macro.arguments[1].text):
             spelled[word].add(anchor)
     found = entry_labels(macros, ("Grammar", "Category"))

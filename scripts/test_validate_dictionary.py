@@ -674,6 +674,22 @@ class RelationTests(unittest.TestCase):
                 )
                 self.assertEqual(errors, [])
 
+    def test_etymology_showing_other_than_the_headword_is_an_error(self) -> None:
+        # kawtseng < tsenge: the headword, never its short variant
+        errors, _ = relation_findings(kxu=r"\Etymology{\Ref[form]{win}{wi}}", win=derivative("kxu"))
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("shows 'wi'", errors[0])
+
+    def test_etymology_showing_a_form_or_an_affix_shape_passes(self) -> None:
+        for kxu, other in (
+            (r"\Etymology{\Ref[form]{tsenge}{tse\-nge}}", "tseng"),  # a \Form of tseng
+            (r"\Etymology{\Ref{us}{-us}}", "us"),  # an affix in its other shape
+        ):
+            with self.subTest(kxu=kxu):
+                extra = r"\Grammar{inf.} " if other == "us" else derivative("kxu")
+                errors, _ = relation_findings(kxu=kxu, **{other: extra})
+                self.assertEqual([error for error in errors if "shows" in error], [])
+
     def test_word_type_inside_a_gloss_gives_the_entry_no_type(self) -> None:
         # mawfwa, after (\Grammar{conj.}), under maw: maw is no conjunction
         errors, _ = relation_findings(
@@ -2614,12 +2630,19 @@ class VariantTests(unittest.TestCase):
         messages = variant_errors(entries=entries)
         self.assertTrue(any("'kxara'" in message for message in messages), messages)
 
-    def test_nouns_that_do_not_lenite_or_are_no_count_nouns_pass(self) -> None:
-        # 'll does not lenite; a name and an uncountable noun take no plural;
-        # an affix spelled like the short plural is no word
+    def test_short_plural_spelled_like_an_affix_without_its_redirect_is_an_error(self) -> None:
         entries = ENTRIES + r"""
 \Headword{\B{txi}}{\Pronunciation{t'i} \Grammar{n.} x.}
 \Headword{\B{-ti}}{\Pronunciation{.ti} \Grammar{suf.} y.}
+"""
+        messages = variant_errors(entries=entries)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'-ti'", messages[0])
+        self.assertEqual(variant_errors(r"\Redirect[short pl.]{ti}[txi]", entries=entries), [])
+
+    def test_nouns_that_do_not_lenite_or_are_no_count_nouns_pass(self) -> None:
+        # 'll does not lenite; a name and an uncountable noun take no plural
+        entries = ENTRIES + r"""
 \Headword{\B{\cp{'ll}ngo}}{\Pronunciation{"P\s{l}.No} \Grammar{n.} x.}
 \Headword{\B{\cp{ll}ngo}}{\Pronunciation{"\s{l}.No} \Grammar{adj.} y.}
 \Headword{\B{\cp{Txa}ra}}{\Pronunciation{"t'a.Ra} \Grammar{n.} \Category{male name}}
