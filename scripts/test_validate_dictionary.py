@@ -34,7 +34,7 @@ from validate_dictionary import (
     check_anchors,
     check_homographs,
     derived_anchor,
-    final_mark_notices,
+    check_final_marks,
     homograph_key,
     main,
     check_labels,
@@ -3685,14 +3685,14 @@ class PunctuationTests(unittest.TestCase):
 
 def final_mark_findings(source: str) -> list[str]:
     macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
-    return [message for _, _, message in final_mark_notices(macros)]
+    return [message for _, message in check_final_marks(macros)]
 
 
 class FinalMarkTests(unittest.TestCase):
     """A gloss, a use's or sub-use's body before its first example or use,
-    and a translation end in . ? or !: else a notice."""
+    and a translation end in . ? or !: else an error."""
 
-    def test_gloss_without_a_final_mark_is_noticed(self) -> None:
+    def test_gloss_without_a_final_mark_is_an_error(self) -> None:
         for body in (
             r"\Sense{designer}",
             r"\Sense{sorrow \Example{Oe.}{I.}{k}}",

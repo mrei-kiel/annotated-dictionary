@@ -3774,7 +3774,7 @@ def is_name(macro: Macro, children: dict[Macro, list[Macro]]) -> bool:
     )
 
 
-def final_mark_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+def check_final_marks(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """A gloss, a use's or sub-use's body before its first example or use, and
     a translation, that end without . ? or ! (closing brackets and quotes,
     notes and \\Literally read past); names and senses of labels alone aside."""
@@ -3801,7 +3801,7 @@ def final_mark_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
         )
         if forms_only or ends_with_mark(text) or (macro.name in PARTS and is_name(macro, children)):
             continue
-        yield macro, "texts without a final mark", f"{what} ends without . ? or !: {text.strip()[-40:]!r}"
+        yield macro, f"{what} ends without . ? or !: {text.strip()[-40:]!r}; end it with one"
 
 
 CHAPTER_PATTERN = re.compile(r"\\begin\{Chapter\}(.*?)\\end\{Chapter\}", re.DOTALL)
@@ -4088,7 +4088,6 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         source_notices(macros),
         placement_notices(macros),
         cut_notices(macros),
-        final_mark_notices([macro for macro in macros if macro.path in letter_paths]),
         ((macro, f"IPA {kind}", message) for macro, kind, message in ipa_notices(macros)),
         (
             (location, kind, message)
@@ -4135,6 +4134,10 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         errors += 1
 
     for macro, message in check_names(macros):
+        report_error(macro, message)
+        errors += 1
+
+    for macro, message in check_final_marks([macro for macro in macros if macro.path in letter_paths]):
         report_error(macro, message)
         errors += 1
 
