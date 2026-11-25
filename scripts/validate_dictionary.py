@@ -851,6 +851,17 @@ def check_agreement(
     if not display or target not in words:
         return  # reported as an empty display or a missing target
     written, spelled = spelling(display), spelling(words[target])
+    # the target's head shows its variants; a phrase may name alternatives
+    # (pxek kinamfa / pxunfa)
+    first = spelling(display.split("/")[0]).casefold()
+    if (macro.name == "Derivative" and re.search(r"[/(]", display)) or (
+        "/" in display and first in word_forms(words[target])
+    ):
+        yield macro, (
+            f"\\{macro.name} {target!r} display '{display}' lists its target's variants; "
+            + ("leave it empty" if macro.name == "Derivative" else "drop it")
+            + ": the target's head shows them"
+        )
     # by spelling, as the build reads a display: other markup (stress colour,
     # \N) prints the same word
     if written == spelled and not in_head_display(macro):
@@ -1228,7 +1239,11 @@ def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             continue
         anchor = macro.arguments[0].text.strip()
         for word in AFFIX_LIKE_ENTRIES:
-            if anchor.endswith(f" {word}") and word not in listed[anchor, "Etymology"]:
+            parts = listed[anchor, "Etymology"]
+            # a part that is itself such a verb holds the word (eltur tìtxen si < tìtxen si)
+            if any(part.endswith(f" {word}") for part in parts):
+                continue
+            if anchor.endswith(f" {word}") and word not in parts:
                 yield macro, f"{anchor!r} does not name {word!r} in its \\Etymology"
 
 
@@ -1244,6 +1259,25 @@ def entry_word_types(macros: list[Macro]) -> dict[str, set[str]]:
                     continue
                 kinds[anchor_of(entry)].add("v." if label in VERB_TYPES else label.rstrip("+"))
     return kinds
+
+
+def etymology_level_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+    """An \\Etymology naming a part and that part's own part (koaktan < koaktu,
+    koak, -an): it names its immediate parts only. A notice, as a few words
+    hold a part twice (kekem ke si, Vospxìvol)."""
+    parts: dict[str, list[Macro]] = defaultdict(list)
+    for relation in relations(macros):
+        if relation.kind == "Etymology" and enclosing_form(relation.item) is None:
+            parts[relation.entry].append(relation.item)
+    named = {entry: {item.arguments[0].text.strip() for item in items} for entry, items in parts.items()}
+    for entry, items in parts.items():
+        for item in items:
+            part = item.arguments[0].text.strip()
+            for inner in sorted(named.get(part, set()) & named[entry] - {part}):
+                yield item, "parts named at two levels", (
+                    f"\\Etymology of {entry!r} names {inner!r} beside {part!r}, which holds it: "
+                    "name the immediate parts only"
+                )
 
 
 def relation_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
@@ -4748,6 +4782,7 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
             abbreviation_labels, abbreviations, (macro for macro in macros if macro.path in letter_paths)
         ),
         ((macro, "one-way \\SeeAlso links", message) for macro, message in relation_notices(macros)),
+        etymology_level_notices(macros),
         source_notices(macros),
         label_notices(macros),
         placement_notices(macros),

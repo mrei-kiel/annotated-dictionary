@@ -59,6 +59,7 @@ from validate_dictionary import (
     italic_notices,
     name_of,
     relation_notices,
+    etymology_level_notices,
     source_notices,
     strip_comments,
     walk,
@@ -163,6 +164,26 @@ def reference_errors(body: str) -> list[str]:
         if macro.complete
     ]
     return [message for _, message in check_references(macros, headword_displays(macros))]
+
+
+class VariantDisplayTests(unittest.TestCase):
+    """A display listing its target's variants (takrra/akrrta): the target's
+    head shows them, so the display is left empty."""
+
+    def test_derivative_display_listing_variants_is_an_error(self) -> None:
+        for display in ("tute/tutan", "tute(n)"):
+            with self.subTest(display=display):
+                messages = reference_errors(rf"\Derivatives{{\Derivative{{tute}}[{display}]{{person}}}}")
+                self.assertTrue(any("variants" in message for message in messages), messages)
+
+    def test_reference_display_listing_variants_is_an_error(self) -> None:
+        messages = reference_errors(r"\Ref{tute}{tute / pesu}")
+        self.assertTrue(any("variants" in message for message in messages), messages)
+
+    def test_phrase_mention_with_alternatives_passes(self) -> None:
+        # fa's use: \Ref{pxek}{pxek kinamfa / pxunfa}, a phrase, not the target's variants
+        messages = reference_errors(r"\Ref{tute}{tute fa / tsengfa}")
+        self.assertFalse(any("variants" in message for message in messages), messages)
 
 
 class AgreementTests(unittest.TestCase):
@@ -627,6 +648,20 @@ class RelationTests(unittest.TestCase):
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         self.assertEqual([message for _, message in check_relations(macros)], [])
 
+    def test_si_verb_built_on_an_si_verb_needs_no_si_of_its_own(self) -> None:
+        # eltur tìtxen si < eltu, tìtxen si, -r: si stands in tìtxen si
+        source = (
+            r"\Headword{\B{si}}{\I{[si]} \Grammar{v.} auxiliary.}" "\n"
+            r"\Headword{\B{win}}{\I{[win]} \Grammar{adj.} fast.}" "\n"
+            r"\Headword{\B{win si}}{\I{[win si]} \Grammar{vin.} hurry. \Etymology{win, si}"
+            r" \Derivatives{\Derivative{kxu win si}{x}}}" "\n"
+            r"\Headword{\B{kxu}}{\I{[k'u]} \Grammar{n.} harm. \Derivatives{\Derivative{kxu win si}{x}}}" "\n"
+            r"\Headword{\B{kxu win si}}{\I{[k'u win si]} \Grammar{vin.} x. \Etymology{kxu, win si}}" "\n"
+        )
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        errors = [message for _, message in check_relations(macros)]
+        self.assertFalse(any("does not name 'si'" in error for error in errors), errors)
+
     def test_si_verb_without_si_in_etymology_is_an_error(self) -> None:
         source = (
             r"\Headword{\B{si}}{\I{[si]} \Grammar{v.} auxiliary.}" "\n"
@@ -708,6 +743,19 @@ class RelationTests(unittest.TestCase):
             win=rf"\Opposite{{{ref('kxu')}}}",
         )
         self.assertEqual(errors, [])
+
+    def test_part_beside_its_own_part_is_a_notice(self) -> None:
+        # koaktan < koaktu, -an; not koaktu, koak, -an
+        source = (
+            r"\Headword{\B{koak}}{\I{[ko.ak]} \Grammar{n.} x. \Derivatives{\Derivative{koaktu}{y}\Derivative{koaktan}{z}}}" "\n"
+            r"\Headword{\B{koaktu}}{\I{[ko.ak.tu]} \Grammar{n.} y. \Etymology{koak} \Derivatives{\Derivative{koaktan}{z}}}" "\n"
+            r"\Headword{\B{koaktan}}{\I{[ko.ak.tan]} \Grammar{n.} z. \Etymology{koaktu, koak}}" "\n"
+        )
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        notices = [message for _, _, message in etymology_level_notices(macros)]
+        self.assertEqual(len(notices), 1, notices)
+        self.assertIn("'koak'", notices[0])
+        self.assertIn("'koaktu'", notices[0])
 
     def test_one_way_see_also_is_a_notice(self) -> None:
         errors, notices = relation_findings(kxu=rf"\SeeAlso{{{ref('win')}}}")
