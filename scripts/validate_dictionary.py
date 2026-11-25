@@ -1223,6 +1223,23 @@ def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             "name and show the headword, a display only for a form of it"
         )
 
+    # the stem in the etymology, never only under See also (fìkintrr < fì-, kintrr)
+    head_spellings = {
+        anchor_of(macro): word_forms(macro.arguments[1].text) for macro in macros if macro.name == "Headword"
+    }
+    for relation in found:
+        if relation.kind != "SeeAlso" or enclosing_form(relation.item) is not None:
+            continue
+        parts = listed[relation.entry, "Etymology"]
+        if not parts or not parts <= affixes:
+            continue
+        own = head_spellings.get(relation.entry, set())
+        if any(stem in word for stem in head_spellings.get(relation.target, set()) for word in own):
+            yield relation.item, (
+                f"\\SeeAlso {relation.target!r} is the word {relation.entry!r} is built on, "
+                "beside an \\Etymology of affixes only: name it in the \\Etymology"
+            )
+
     types = entry_word_types(macros)
     for relation in found:
         if relation.kind != "Opposite":

@@ -744,6 +744,18 @@ class RelationTests(unittest.TestCase):
         )
         self.assertEqual(errors, [])
 
+    def test_stem_under_see_also_beside_an_affix_only_etymology_is_an_error(self) -> None:
+        # fìkintrr < fì-, kintrr; not fì- with kintrr under See also
+        source = (
+            r"\Headword{\B{fì-}}{\I{[fI]} \Grammar{pref.} this.}" "\n"
+            r"\Headword{\B{kintrr}}{\I{[kin.tr]} \Grammar{n.} week. \SeeAlso{fìkintrr}}" "\n"
+            r"\Headword{\B{fìkintrr}}{\I{[fI.kin.tr]} \Grammar{n.} this week. \Etymology{fì-} \SeeAlso{kintrr}}" "\n"
+        )
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        errors = [message for _, message in check_relations(macros)]
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("'kintrr'", errors[0])
+
     def test_part_beside_its_own_part_is_a_notice(self) -> None:
         # koaktan < koaktu, -an; not koaktu, koak, -an
         source = (
