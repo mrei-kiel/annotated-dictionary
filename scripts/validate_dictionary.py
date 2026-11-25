@@ -1274,7 +1274,11 @@ def entry_word_types(macros: list[Macro]) -> dict[str, set[str]]:
             for label in label_list(macro):
                 if label in ("ph.", "idiom"):
                     continue
-                kinds[anchor_of(entry)].add("v." if label in VERB_TYPES else label.rstrip("+"))
+                if label in VERB_TYPES:
+                    label = "v."
+                elif label.endswith(" n."):  # countable n., plural n.: nouns
+                    label = "n."
+                kinds[anchor_of(entry)].add(label.rstrip("+"))
     return kinds
 
 
@@ -1298,9 +1302,16 @@ def etymology_level_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, s
 
 
 def relation_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """A \\SeeAlso target whose entry lists the entry in none of its lists."""
+    """A \\SeeAlso target whose entry lists the entry in none of its lists and
+    names it in no reference of its text (an inline \\Ref is the link back)."""
     found = relations(macros)
     linked = {(relation.entry, relation.target) for relation in found}
+    entries = entry_anchors(macros)
+    for macro in macros:
+        if macro.name == "Ref" and (entry := enclosing_headword(macro)) is not None:
+            target = entries.get(macro.arguments[0].text.strip())
+            if target is not None:
+                linked.add((anchor_of(entry), target))
     for relation in found:
         if relation.kind != "SeeAlso":
             continue

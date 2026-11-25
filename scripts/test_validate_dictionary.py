@@ -701,6 +701,7 @@ class RelationTests(unittest.TestCase):
             ("n., adj.", "adj."),
             ("vtr.", "vin."),  # one verb transitive, the other not
             ("adp.", "adp.+"),
+            ("n.", "countable n."),
         ):
             with self.subTest(kxu=kxu, win=win):
                 errors, _ = relation_findings(
@@ -768,6 +769,13 @@ class RelationTests(unittest.TestCase):
         self.assertEqual(len(notices), 1, notices)
         self.assertIn("'koak'", notices[0])
         self.assertIn("'koaktu'", notices[0])
+
+    def test_see_also_answered_by_a_reference_in_the_target_passes(self) -> None:
+        errors, notices = relation_findings(
+            kxu=rf"\SeeAlso{{{ref('win')}}}",
+            win=r"\Sense{fast, unlike \Ref{kxu}.}",
+        )
+        self.assertEqual(notices, [])
 
     def test_one_way_see_also_is_a_notice(self) -> None:
         errors, notices = relation_findings(kxu=rf"\SeeAlso{{{ref('win')}}}")
