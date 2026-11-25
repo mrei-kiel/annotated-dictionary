@@ -34,6 +34,7 @@ from validate_dictionary import (
     check_anchors,
     check_homographs,
     derived_anchor,
+    final_mark_notices,
     homograph_key,
     main,
     check_labels,
@@ -3628,6 +3629,129 @@ class MainTests(unittest.TestCase):
         status, output = self.run_main(self.ENTRY, files={"00_dict.tex": "\\input{10_t}\n% \\end{document}\n"})
         self.assertEqual(status, 1, output)
         self.assertIn("00_dict.tex:2: error: ", output)
+
+
+class PunctuationTests(unittest.TestCase):
+    """Slips of punctuation a rule can see: doubled end marks, a mark after an
+    example or a relation list, a space before a mark, i.e. without its
+    period, a period in a number, brackets and quotes that do not pair."""
+
+    def test_slips_are_errors(self) -> None:
+        for markup, expected in (
+            (r"\Example{Kempe leren?}{What's happenin'?.}{k}", "?."),
+            (r"\Example{Tewti!}{Wow!.}{k}", "!."),
+            (r"\Sense{x. \Example{Oe.}{I.}{k}.}", "after an example"),
+            (r"\Sense{x. \Example*{oe}{I}.}", "after an example"),
+            (r"\Sense{x.} \SeeAlso{zum}.", "after a relation list"),
+            (r"\Sense{x.} \SeeAlso{zum};", "after a relation list"),
+            (r"\Sense{powerful .}", "space before"),
+            (r"\Example{Oe.}{I , you.}{k}", "space before"),
+            (r"\Sense{a, b ; c.}", "space before"),
+            (r"\Example{Oe.}{fall (i.e, ``consequences'').}{k}", "i.e.,"),
+            (r"\Sense{say (e.g, hello).}", "e.g.,"),
+            (r"\Sense{\on{512}, \on{1.000}.}", "period between digits"),
+            (r"\Sense{others (forms:) a, b).}", "bracket"),
+            (r"\Sense{others (a, b.}", "bracket"),
+            (r"\Example{Oe.}{``How are you?'}{k}", "``"),
+            (r"\Sense{`s.o. looks good.}", "`"),
+            (r"\Use[with (x]{y.}", "bracket"),
+            (r"\Derivative{x}{a (b}", "bracket"),
+        ):
+            with self.subTest(markup=markup):
+                messages = chapter_markup(markup)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(expected, messages[0])
+
+    def test_sound_punctuation_passes(self) -> None:
+        for markup in (
+            r"\Example{Kempe leren?}{What's happenin'?}{k} \Example{Oe.}{I.}{k}",
+            r"\Example{Oe.}{``Wow!''.}{k}",
+            r"\Sense{x \Note{y}. \Example{Oe.}{I (or: me).}{k}} \SeeAlso{zum}",
+            r"\Sense{i.e., that one; e.g. this.}",
+            r"\Sense{\on{10,000}, \on{1000}, 1.5.}",
+            r"\Example{Oe.}{Hmm . . . well.}{k}",
+            r"\Example{Oe.}{the word `zum' (``hole'').}{k}",
+            r"\Sense{(\Note{x}) y (z (w)).}",
+            r"\Pronunciation{nI.'m\uU n .} \Grammar{adv.} \Sense{x.}",
+            r"\Example{Fnu, fnu, wäpan wä ku {|} Uo tsaìpxa.}{Quiet | Behind.}{k}",
+            r"\SubUse[x]{\Example{a}{`five'}{k}, \emph{or} \Example{b}{`five'}{k}}",
+        ):
+            with self.subTest(markup=markup):
+                self.assertEqual(chapter_markup(markup), [])
+
+    def test_outside_the_letters_passes(self) -> None:
+        self.assertEqual(check_hand_markup_messages(r"\Sense{powerful .} Wow!."), [])
+
+
+def final_mark_findings(source: str) -> list[str]:
+    macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+    return [message for _, _, message in final_mark_notices(macros)]
+
+
+class FinalMarkTests(unittest.TestCase):
+    """A gloss, a use's or sub-use's body before its first example or use,
+    and a translation end in . ? or !: else a notice."""
+
+    def test_gloss_without_a_final_mark_is_noticed(self) -> None:
+        for body in (
+            r"\Sense{designer}",
+            r"\Sense{sorrow \Example{Oe.}{I.}{k}}",
+            r"\Sense{noise \Note{sound that is startling} \Example{Oe.}{I.}{k}}",
+            r"\Sense{x. \Use[idiom]{shine (of the sun) \Example{Oe.}{I.}{k}}}",
+            r"\Sense{x. \Use[idiom]{\Phrase{na fkxen}{to go to waste \Literally{`like food'}}}}",
+            r"\Sense{x. \Use[with \Ref{a}]{\Phrase{krr a | a krr}{when}}}",
+            r"\Sense{x. \Example{Oe.}{You should have gone \Literally{`it would'}}{k}}",
+            r"\Sense{x. \Example*{oe}{I}}",
+            r"\Sense{hiss (at s.o.) \Example{Oe.}{I.}{k}}",
+            r"\Sense{\Grammar{pn.} \emph{short for} \Ref{a} \emph{with adp.s} \Example{Oe.}{I.}{k}}",
+        ):
+            with self.subTest(body=body):
+                findings = final_mark_findings(entry(body))
+                self.assertEqual(len(findings), 1, findings)
+
+    def test_gloss_with_a_final_mark_passes(self) -> None:
+        for body in (
+            r"\Sense{designer.}",
+            r"\Sense{which kind?}",
+            r"\Sense{``Well done!''}",
+            r"\Sense{then \Note{for counterfactuals}.}",
+            r"\Sense{x. \Note{y}}",
+            r"\Sense{x \Literally{y}.}",
+            r"\Sense{x (y).}",
+            r"\Sense{delta tree, \Scientific{magellum triangulare}.}",
+            r"\Sense{sorrow. \Example{Oe.}{I.}{k}}",
+            r"\Sense{x. \Example{Oe.}{``I.''}{k} \Example{Oe.}{I? \Literally{me}}{k}}",
+            r"\Sense{\Grammar{adj.} \Use[idiom]{\Example{Oe.}{I.}{k}}}",
+            r"\Sense{x. \Use[with verbs]{\Phrase{a}{b}, c; \Phrase{d}{e}.}}",
+            r"\Sense{x. \Source{k}}",
+            r"\Sense{x. \Phrase{tsavur}{that story}.}",
+            r"\Sense{x. \Example{Oe.}{How old are you? [formal]}{k} \Example{Oe.}{Once upon a time …}{k}}",
+            r"\Sense{x; \Ref{a}, y; etc. \SeeAlso{-am}}",
+            r"\Sense{the dative case: \Example{Oe.}{I.}{k}}",
+            r"\Sense{x. \Use[as]{\B{a}, \B{b}, \Ref{c}}}",
+            r"\Sense{x. \Use[in comparisons]{as \Grammar{adj.} as \Grammar{n.} \Example{Oe.}{I.}{k}}}",
+            r"\Sense{x. \Example{Oe.}{yes, but\ldots{}}{k}}",
+            r"\Sense{x. \Example{Oe.}{`five o'clock' \Literally{fifth hour}}{k}}",
+            r"\Sense{x. \Example{Oe.}{``\ldots but that is for another time''}{k}}",
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(final_mark_findings(entry(body)), [])
+
+    def test_a_translation_in_a_name_entry_is_read(self) -> None:
+        findings = final_mark_findings(
+            r"\Headword{Rini}{\Pronunciation{Ri.ni} \Grammar{n.} \Category{female name}"
+            r"\Sense{, Rini \Example{Oe.}{I am Rini}{k}}}"
+        )
+        self.assertEqual(len(findings), 1, findings)
+
+    def test_names_and_label_only_senses_pass(self) -> None:
+        self.assertEqual(
+            final_mark_findings(
+                r"\Headword{Rini}{\Pronunciation{Ri.ni} \Grammar{n.} \Category{female name}\Sense{, Rini}}"
+                + entry(r"\Sense{\Grammar{adj.}}")
+            ),
+            [],
+        )
 
 
 if __name__ == "__main__":

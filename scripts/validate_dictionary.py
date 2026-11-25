@@ -3615,6 +3615,195 @@ def check_marks(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 f"\\Derivative {anchor_of(macro)!r} gloss holds a reference: a gloss is the "
                 "word's meaning; what its target needs stands in its entry"
             )
+
+
+# Punctuation slips a rule sees in a letter's entries, IPA aside.
+PUNCTUATION_SLIPS = (
+    (re.compile(r"[?!]\."), "?. or !.: one end mark"),
+    (re.compile(r"\b(?:i\.e|e\.g),"), "i.e, or e.g,: write i.e., or e.g.,"),
+    (re.compile(r"\\(?:on|Numeral)\s*\{\s*\d+\.\d"), "a period between digits in a number: write \\on{1000}, \\on{10,000}"),
+)
+# A space before a mark; a spaced ellipsis, . . ., is the dots' own spacing,
+# which the entries write either way and no rule settles yet.
+SPACE_BEFORE_MARK_PATTERN = re.compile(r"(?<=\S)[ \t]+([.,;])")
+MARK_AFTER_PATTERN = re.compile(r"[ \t]*[.,;:]")
+
+
+def own_text(macro: Macro, argument: Argument, children: list[Macro]) -> str:
+    """An argument's text with the macros walked inside it blanked (spaces of
+    the same length), so its own brackets and quotes can be paired."""
+    text = list(macro.source[argument.start : argument.end])
+    for child in children:
+        if child.container is argument:
+            for index in range(child.start - argument.start, child.end - argument.start):
+                text[index] = " "
+    return "".join(text)
+
+
+def unpaired(text: str) -> str | None:
+    """What does not pair in an argument's own text: a round bracket, a ``
+    without '' after it, a single ` without ' after it. Lenient on quotes:
+    any later ' closes a `, as an apostrophe may, and a '' that no ``
+    opens is not reported."""
+    depth = 0
+    for character in text:
+        depth += {"(": 1, ")": -1}.get(character, 0)
+        if depth < 0:
+            return "a closing round bracket that no bracket opens"
+    if depth:
+        return "a round bracket that is never closed"
+    for match in re.finditer(r"``|`", text):
+        rest = text[match.end() :]
+        if match.group() == "``":
+            closing = rest.find("''")
+            opening = rest.find("``")
+            if closing < 0 or 0 <= opening < closing:
+                return "`` that no '' closes"
+        elif "'" not in rest:
+            return "` that no ' closes"
+    return None
+
+
+def punctuation_errors(source: str, macros: list[Macro], start: int, end: int) -> Iterator[tuple[int, str]]:
+    """Punctuation slips between start and end, a letter's entries: doubled
+    end marks, i.e, and e.g,, a period in a number, a space before a mark, a
+    mark after an example or a relation list, and brackets and quotes that do
+    not pair within a gloss, note, translation, label or phrase's gloss."""
+    ipa = ipa_spans(source, macros)
+
+    def outside_ipa(position: int) -> bool:
+        return not any(a <= position < b for a, b in ipa)
+
+    for pattern, message in PUNCTUATION_SLIPS:
+        for match in pattern.finditer(source, start, end):
+            if outside_ipa(match.start()):
+                yield match.start(), message
+    for match in SPACE_BEFORE_MARK_PATTERN.finditer(source, start, end):
+        mark = match.start(1)
+        spaced_ellipsis = source[mark] == "." and (
+            source.startswith(" .", mark + 1) or source[match.start() - 1] == "."
+        )
+        if outside_ipa(mark) and not spaced_ellipsis:
+            yield match.start(), f"a space before {source[mark]!r}"
+    inside = [macro for macro in macros if start <= macro.start < end]
+    children = children_of(inside)
+    for macro in inside:
+        if macro.name in ("Example", "Example*") and source.startswith(".", macro.end):
+            yield macro.end, f"a period after an example's last brace: it prints after the \\{macro.name}"
+        elif macro.name in LISTS and MARK_AFTER_PATTERN.match(source, macro.end):
+            yield macro.end, f"a mark after a relation list, \\{macro.name}{{..}}: the list stands alone"
+        arguments = []
+        index = ENGLISH_ARGUMENTS.get(macro.name)
+        if index is not None and index < len(macro.arguments):
+            arguments.append(macro.arguments[index])
+        if macro.label is not None:
+            arguments.append(macro.label)
+        for argument in arguments:
+            if (problem := unpaired(own_text(macro, argument, children[macro]))) is not None:
+                yield argument.start, f"{problem} in a \\{macro.name}'s text"
+
+
+# What a part's gloss or a translation ends with is read without these: labels,
+# notes, literal readings, citations and pronunciations.
+UNREAD_AT_END = frozenset(
+    {"Note", "Literally", "Source", "Grammar", "Category", "InfixSlot", "Control", "Pronunciation",
+     "Reef", "Variant", "Variant*", "Spoken", "InfixPositions", "Derivatives"} | set(LISTS)
+)
+# A text ends in one of these; an ellipsis, whose spacing and marks no rule
+# settles yet, and a colon before the examples it introduces are let be.
+# \ldots{ is \ldots{} once the closing brace is read past (CLOSING_MARKS).
+END_MARKS = (".", "?", "!", ":", "…", "\\ldots", "\\ldots{")
+CLOSING_MARKS = " \t\r\n'}"
+# Words in bold or italics and macros read as a word, which a list of forms
+# or labels alone is made of; it ends in a form or a macro.
+FORMS_ONLY_PATTERN = re.compile(r"\\(?:B|emph|N\*?)\s*\{[^{}]*\}|\bX\b|[^A-Za-z]")
+FORM_AT_END_PATTERN = re.compile(r"(?:\\(?:B|N\*?)\s*\{[^{}]*\}|\bX)[\s}]*$")
+# A translation that is one quoted phrase, `five o'clock', named in a sentence
+# that goes on: no end mark of its own.
+QUOTED_PHRASE_PATTERN = re.compile(r"(``[^`]*''|`[^`]*')")
+# An abbreviation's period ends no text inside a bracket: hiss (at s.o.).
+ABBREVIATION_ENDS = ("s.o.", "s.t.")
+
+
+def ends_with_mark(text: str, bracketed: bool = False) -> bool:
+    """Whether text ends in an end mark, read past closing quotes and braces;
+    a closing bracket's group ends in one, or the text before it does
+    (gloss (note). and gloss. (note) alike)."""
+    text = text.rstrip(CLOSING_MARKS)
+    if text.endswith(END_MARKS) and not (bracketed and text.endswith(ABBREVIATION_ENDS)):
+        return True
+    if text and text[-1] in ")]":
+        opening = "(" if text[-1] == ")" else "["
+        depth = 0
+        for index in range(len(text) - 1, -1, -1):
+            depth += {text[-1]: 1, opening: -1}.get(text[index], 0)
+            if depth == 0:
+                return ends_with_mark(text[index + 1 : -1], bracketed=True) or ends_with_mark(text[:index])
+    return False
+
+
+def readable_end(macro: Macro, start: int, end: int, children: dict[Macro, list[Macro]]) -> str:
+    """macro's text between start and end as its end is read: the macros in
+    UNREAD_AT_END left out, a \\Phrase read as its gloss, any other macro as
+    a word."""
+    pieces = []
+    position = start
+    for child in sorted(children[macro], key=lambda child: child.start):
+        if not start <= child.start < end or child.start < position:
+            continue
+        pieces.append(macro.source[position : child.start])
+        if child.name == "Phrase":
+            gloss = child.arguments[1]
+            pieces.append(" X " + readable_end(child, gloss.start, gloss.end, children))
+        elif child.name == "Grammar":
+            # a word type ends in its period: as adj./adv. as n./pn.
+            pieces.append(" X.")
+        elif child.name not in UNREAD_AT_END:
+            pieces.append(" X ")
+        position = child.end
+    pieces.append(macro.source[position:end])
+    return "".join(pieces)
+
+
+def is_name(macro: Macro, children: dict[Macro, list[Macro]]) -> bool:
+    """Whether macro stands in a name's entry: a head with \\Category{.. name}."""
+    entry = enclosing_form(macro) or enclosing_headword(macro)
+    return entry is not None and any(
+        child.name == "Category" and re.search(r"\bname\b", child.arguments[0].text)
+        for child in children[entry]
+    )
+
+
+def final_mark_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+    """A gloss, a use's or sub-use's body before its first example or use, and
+    a translation, that end without . ? or ! (closing brackets and quotes,
+    notes and \\Literally read past); names and senses of labels alone aside."""
+    children = children_of(macros)
+    for macro in macros:
+        if macro.name in PARTS:
+            body = macro.arguments[0]
+            stops = [
+                child.start for child in children[macro]
+                if child.container is body and child.name in ("Example", "Example*", "Use", "SubUse")
+            ]
+            text = readable_end(macro, body.start, min(stops, default=body.end), children)
+            what = f"the {'gloss' if macro.name == 'Sense' else 'body'} of a \\{macro.name}"
+        elif macro.name in ("Example", "Example*") and len(macro.arguments) > 1:
+            translation = macro.arguments[1]
+            text = readable_end(macro, translation.start, translation.end, children)
+            what = "a translation"
+            if QUOTED_PHRASE_PATTERN.fullmatch(text.strip()):
+                continue
+        else:
+            continue
+        forms_only = not FORMS_ONLY_PATTERN.sub("", text) and (
+            not text.strip() or FORM_AT_END_PATTERN.search(text) is not None
+        )
+        if forms_only or ends_with_mark(text) or (macro.name in PARTS and is_name(macro, children)):
+            continue
+        yield macro, "texts without a final mark", f"{what} ends without . ? or !: {text.strip()[-40:]!r}"
+
+
 CHAPTER_PATTERN = re.compile(r"\\begin\{Chapter\}(.*?)\\end\{Chapter\}", re.DOTALL)
 
 
@@ -3723,6 +3912,7 @@ def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]
         found.extend(unlisted_commands(source, body, chapter.end(1), ipa_spans(source, macros)))
         for position in hand_notes(source, macros, body, chapter.end(1)):
             found.append((position, "a usage note by hand, (\\emph{..}): write \\Note{..}"))
+        found.extend(punctuation_errors(source, macros, body, chapter.end(1)))
     for position, message in sorted(found):
         yield Location(path, source.count("\n", 0, position) + 1), message
 
@@ -3898,6 +4088,7 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         source_notices(macros),
         placement_notices(macros),
         cut_notices(macros),
+        final_mark_notices([macro for macro in macros if macro.path in letter_paths]),
         ((macro, f"IPA {kind}", message) for macro, kind, message in ipa_notices(macros)),
         (
             (location, kind, message)
