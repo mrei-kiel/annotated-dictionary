@@ -23,6 +23,7 @@ from navi_collation import (
     main_ipa,
 )
 from navi_hyphenation import hyphenate, syllables
+import navi_forms
 
 ANCHOR = "anchor"  # defines a hyperlink target
 TARGET = "target"  # links to a hyperlink target
@@ -2994,6 +2995,70 @@ def check_repeated_examples(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             )
 
 
+# A label or note that says an example leaves its word out on purpose.
+OMISSION_PATTERN = re.compile(r"omitt|left out|leave out|in its place", re.IGNORECASE)
+EXAMPLE_SCOPES = ("Use", "SubUse", "Sense", FORM_MACRO, "Headword")
+# A quoted part this long is a cut sentence; shorter ones are phrases and idioms
+# that a sentence may hold translated in its own way.
+CUT_MIN_WORDS = 4
+
+
+def english_words(text: str) -> str:
+    """A translation's words: markup, punctuation and case set aside."""
+    return " ".join(re.sub(r"[^\w']+", " ", spelling(text).replace("’", "'").lower()).split())
+
+
+def example_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+    """Examples that hold no form of their entry's words (by navi_forms'
+    lenient matcher), unless the use or note they stand in says the word is left
+    out; and a sentence quoted inside a longer example whose translation is not
+    part of the longer one's (a cut of CUT_MIN_WORDS words or more,
+    translated otherwise than its whole)."""
+    spellings: dict[int, list[str]] = defaultdict(list)
+    for macro in macros:
+        if macro.name in ("Headword", FORM_MACRO):
+            head = macro if macro.name == "Headword" else enclosing_headword(macro)
+            if head is not None:
+                spellings[id(head)].append(spelling(macro.arguments[1].text))
+        elif macro.name in ("Variant", "Variant*"):
+            head = enclosing_headword(macro)
+            if head is not None:
+                spellings[id(head)].append(spelling(macro.arguments[0].text))
+    examples = [macro for macro in macros if macro.name in ("Example", "Example*")]
+    for macro in examples:
+        head = enclosing_headword(macro)
+        if head is None:
+            continue
+        words = navi_forms.tokens(spelling(macro.arguments[0].text))
+        if any(navi_forms.shows(words, written) for written in spellings[id(head)]):
+            continue
+        scope = macro.parent
+        while scope is not None and scope.name not in EXAMPLE_SCOPES:
+            scope = scope.parent
+        said = scope is not None and OMISSION_PATTERN.search(macro.source, scope.start, macro.start)
+        if said or OMISSION_PATTERN.search(macro.arguments[1].text):
+            continue
+        yield macro, "examples without their word", (
+            f"\\{macro.name} {spelling(macro.arguments[0].text)!r} holds no form of "
+            f"{spelling(head.arguments[1].text)!r}: move it to the entry or form it shows, "
+            "or say in its use that the word is left out"
+        )
+    translations: dict[str, str] = {}
+    for macro in examples:
+        translations.setdefault(navi_words(macro.arguments[0].text), english_words(macro.arguments[1].text))
+    for macro in examples:
+        whole = navi_words(macro.arguments[0].text).split()
+        for size in range(CUT_MIN_WORDS, len(whole)):
+            for start in range(len(whole) - size + 1):
+                part = " ".join(whole[start : start + size])
+                if part in translations and translations[part] not in english_words(macro.arguments[1].text):
+                    yield macro, "cut translations", (
+                        f"{part!r} is translated {translations[part]!r} alone, otherwise inside "
+                        f"\\Example {spelling(macro.arguments[0].text)!r}: a cut takes the words "
+                        "its whole's translation gives it"
+                    )
+
+
 def check_example_copies(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """The copies of one sentence (equal navi_words), each \\Example citing it,
     carry one Na'vi text, one translation and one key: every copy that differs
@@ -3794,6 +3859,7 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         ),
         ((macro, "one-way \\SeeAlso links", message) for macro, message in relation_notices(macros)),
         source_notices(macros),
+        example_notices(macros),
         ((macro, f"IPA {kind}", message) for macro, kind, message in ipa_notices(macros)),
         (
             (location, kind, message)
