@@ -1932,6 +1932,21 @@ def check_monosyllables(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
         )
 
 
+def check_si_verb_stress(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
+    """In a verb of a word and si the word carries the stress, one syllable
+    or more ("PEn si), and si none."""
+    words = list(ipa_words(ipa))
+    if len(words) < 2 or re.sub(r'"|\{\}', "", words[-1]) != "si":
+        return
+    if not primary_stresses(words[0]):
+        yield macro, (
+            f"\\{macro.name} {ipa.strip()!r}: the first word of a verb with si carries the "
+            f"stress, one syllable or more; stress {words[0]!r}"
+        )
+    if '"' in words[-1]:
+        yield macro, f"\\{macro.name} {ipa.strip()!r}: si is unstressed in its verb; drop the stress"
+
+
 def check_ipa_guards(
     macro: Macro,
     ipa: str,
@@ -2179,6 +2194,8 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield from check_ipa_guards(
                 macro, forest_ipa, "Forest", FOREST_SOUNDS, not affix, affix=affix
             )
+            if not affix and macro.option != STRESS_UNKNOWN:
+                yield from check_si_verb_stress(macro, forest_ipa)
             if not affix and forest_ipa.strip().startswith(".") | forest_ipa.strip().endswith("."):
                 yield macro, (
                     f"\\Pronunciation {forest_ipa.strip()!r} is a fragment: a pronunciation, "
@@ -2337,7 +2354,8 @@ def colour_message(display: str, ipa: str, reef: bool) -> str | None:
     """Where a display's colour (\\cp) is not the syllable its IPA stresses,
     word by word: a word of two syllables or more colours its primary
     stress, whole, as the IPA divides it, and nothing else; a display of one
-    word of one syllable has no colour (a phrase's is not checked yet)."""
+    word of one syllable has no colour, a phrase's word of one syllable is
+    coloured whole where its IPA stresses it ('en si)."""
     words = display_words(display)
     said = list(ipa_words(ipa))
     if words is None or len(words) != len(said):
@@ -2351,9 +2369,17 @@ def colour_message(display: str, ipa: str, reef: bool) -> str | None:
     for runs, ipa_word in zip(words, said):
         parts = ipa_word_syllables(ipa_word)
         word = "".join(text for text, _ in runs)
-        if len(words) == 1 and len(parts) == 1 and any(colour for _, colour in runs):
-            return f"{word!r} is a word of one syllable: its stress is clear; drop the \\cp"
-        if len(parts) < 2 or not spelling_matches(letters(word), list(chain(*(s for s, _ in parts))), table):
+        if len(parts) == 1:
+            coloured_whole = runs == [(word, True)]
+            if len(words) == 1 and any(colour for _, colour in runs):
+                return f"{word!r} is a word of one syllable: its stress is clear; drop the \\cp"
+            if len(words) > 1 and (parts[0][1] == 1) != coloured_whole:
+                return (
+                    f"{word!r}, a word of one syllable in a phrase, is coloured whole exactly "
+                    f"where its IPA {ipa.strip()!r} stresses it"
+                )
+            continue
+        if not spelling_matches(letters(word), list(chain(*(s for s, _ in parts))), table):
             continue
         stressed = [index for index, (_, stress) in enumerate(parts) if stress == 1]
         coloured = [index for index, (_, colour) in enumerate(runs) if colour]

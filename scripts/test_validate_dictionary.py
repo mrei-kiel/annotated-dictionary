@@ -1001,7 +1001,7 @@ class IpaSpaceTests(unittest.TestCase):
 
     def test_space_kept_or_meant_passes(self) -> None:
         for ipa in (
-            r"jak\textcorner{} si",
+            r'"jak\textcorner{} si',
             r'"sR\uU N.si',
             r"sNop\textcorner",
             r'"Pa.sap\textcorner {} si',
@@ -1113,6 +1113,17 @@ class WholeWordTests(unittest.TestCase):
         self.assertEqual(ipa_errors(ipa_entry(".tu", display="-tu", grammar="suf.")), [])
 
 
+class SiVerbStressTests(unittest.TestCase):
+    def test_first_word_of_an_si_verb_is_stressed_and_si_not(self) -> None:
+        for ipa in ("fta si", '"fta "si', '"u.nil "si'):
+            with self.subTest(ipa=ipa):
+                messages = [m for m in ipa_errors(ipa_entry(ipa, grammar="vin.")) if " si" in m]
+                self.assertEqual(len(messages), 1, messages)
+        for ipa in ('"fta si', '"u.nil si', r'pi."{}ak\textcorner{} si'):
+            with self.subTest(ipa=ipa):
+                self.assertEqual(ipa_errors(ipa_entry(ipa, grammar="vin.")), [])
+
+
 class ReefInfixTests(unittest.TestCase):
     def test_reef_form_of_a_marked_verb_repeats_its_marks(self) -> None:
         bad = ipa_entry(r'k\ae."m*u.N*E', grammar="vtr.", body=r'\Reef{kämùnge}{k\ae."mU.NE} ')
@@ -1171,6 +1182,17 @@ class StressColourTests(unittest.TestCase):
 
     def test_coloured_word_of_one_syllable_is_an_error(self) -> None:
         self.assertEqual(len(colour_errors(coloured(r"\cp{tsar}", r"\t{ts}aR"))), 1)
+
+    def test_word_of_one_syllable_in_a_phrase_is_coloured_where_stressed(self) -> None:
+        for display, ipa, errors in (
+            (r"\cp{fta} si", '"fta si', 0),
+            ("fta si", "fta si", 0),
+            ("fta si", '"fta si', 1),
+            (r"\cp{fta} si", "fta si", 1),
+            (r"a \cp{krr}", r'a "k\s{r}', 0),
+        ):
+            with self.subTest(display=display, ipa=ipa):
+                self.assertEqual(len(colour_errors(coloured(display, ipa))), errors)
 
     def test_colour_without_a_stress_is_an_error(self) -> None:
         self.assertEqual(len(colour_errors(coloured(r"\cp{ku}ru", "ku.Ru"))), 1)
