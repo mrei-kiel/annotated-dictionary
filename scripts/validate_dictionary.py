@@ -23,7 +23,7 @@ from navi_collation import (
     main_ipa,
 )
 from navi_hyphenation import hyphenate, syllables
-import navi_forms
+from navi_forms import shows as navi_shows, tokens as navi_tokens
 
 ANCHOR = "anchor"  # defines a hyperlink target
 TARGET = "target"  # links to a hyperlink target
@@ -2996,8 +2996,7 @@ def check_repeated_examples(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
 
 
 # A label or note that says an example leaves its word out on purpose.
-OMISSION_PATTERN = re.compile(r"omitt|left out|leave out|in its place", re.IGNORECASE)
-EXAMPLE_SCOPES = ("Use", "SubUse", "Sense", FORM_MACRO, "Headword")
+OMISSION_PATTERN = re.compile(r"\bomit|left out|leave out|in its place", re.IGNORECASE)
 # A quoted part this long is a cut sentence; shorter ones are phrases and idioms
 # that a sentence may hold translated in its own way.
 CUT_MIN_WORDS = 4
@@ -3008,12 +3007,39 @@ def english_words(text: str) -> str:
     return " ".join(re.sub(r"[^\w']+", " ", spelling(text).replace("’", "'").lower()).split())
 
 
-def example_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
-    """Examples that hold no form of their entry's words (by navi_forms'
-    lenient matcher), unless the use or note they stand in says the word is left
-    out; and a sentence quoted inside a longer example whose translation is not
-    part of the longer one's (a cut of CUT_MIN_WORDS words or more,
-    translated otherwise than its whole)."""
+def says_word_left_out(macro: Macro, before: int) -> bool:
+    """The labels of the uses an example stands in, or the text between it and
+    the example before it in its argument (a \\Note there), say its word is
+    left out."""
+    container = macro.container
+    if container is not None and OMISSION_PATTERN.search(macro.source, max(container.start, before), macro.start):
+        return True
+    node = macro.parent
+    while node is not None:
+        if node.name in ("Use", "SubUse") and OMISSION_PATTERN.search(
+            macro.source, node.start, node.arguments[-1].start
+        ):
+            return True
+        node = node.parent
+    return False
+
+
+def label_forms(macro: Macro) -> list[str]:
+    """The Na'vi a use's label names in bold, \\B{..}, for each use an example stands in."""
+    forms = []
+    node = macro.parent
+    while node is not None:
+        if node.name in ("Use", "SubUse"):
+            label = macro.source[node.start : node.arguments[-1].start]
+            forms += [spelling(bold) for bold in re.findall(r"\\B\s*\{([^{}]*)\}", label)]
+        node = node.parent
+    return forms
+
+
+def placement_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+    """Examples that hold no form of their entry's words (any spelling of its
+    head, forms and variants, by navi_forms' lenient matcher), unless they say
+    the word is left out."""
     spellings: dict[int, list[str]] = defaultdict(list)
     for macro in macros:
         if macro.name in ("Headword", FORM_MACRO):
@@ -3024,37 +3050,46 @@ def example_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
             head = enclosing_headword(macro)
             if head is not None:
                 spellings[id(head)].append(spelling(macro.arguments[0].text))
-    examples = [macro for macro in macros if macro.name in ("Example", "Example*")]
-    for macro in examples:
+    previous_end: dict[int, int] = {}
+    for macro in macros:
+        # the text an example's note may stand in: back to the sibling before it, a note aside
+        before = previous_end.get(id(macro.container), 0)
+        if macro.name != "Note":
+            previous_end[id(macro.container)] = macro.end
+        if macro.name not in ("Example", "Example*"):
+            continue
         head = enclosing_headword(macro)
         if head is None:
             continue
-        words = navi_forms.tokens(spelling(macro.arguments[0].text))
-        if any(navi_forms.shows(words, written) for written in spellings[id(head)]):
+        words = navi_tokens(spelling(macro.arguments[0].text))
+        if any(navi_shows(words, written) for written in [*spellings[id(head)], *label_forms(macro)]):
             continue
-        scope = macro.parent
-        while scope is not None and scope.name not in EXAMPLE_SCOPES:
-            scope = scope.parent
-        said = scope is not None and OMISSION_PATTERN.search(macro.source, scope.start, macro.start)
-        if said or OMISSION_PATTERN.search(macro.arguments[1].text):
+        if says_word_left_out(macro, before):
             continue
         yield macro, "examples without their word", (
             f"\\{macro.name} {spelling(macro.arguments[0].text)!r} holds no form of "
             f"{spelling(head.arguments[1].text)!r}: move it to the entry or form it shows, "
             "or say in its use that the word is left out"
         )
+
+
+def cut_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+    """A sentence of CUT_MIN_WORDS words or more quoted on its own and inside a
+    longer example, its own translation not among the longer one's words."""
+    examples = [macro for macro in macros if macro.name in ("Example", "Example*")]
     translations: dict[str, str] = {}
     for macro in examples:
         translations.setdefault(navi_words(macro.arguments[0].text), english_words(macro.arguments[1].text))
     for macro in examples:
         whole = navi_words(macro.arguments[0].text).split()
+        english = f" {english_words(macro.arguments[1].text)} "
         for size in range(CUT_MIN_WORDS, len(whole)):
             for start in range(len(whole) - size + 1):
                 part = " ".join(whole[start : start + size])
-                if part in translations and translations[part] not in english_words(macro.arguments[1].text):
+                if part in translations and f" {translations[part]} " not in english:
                     yield macro, "cut translations", (
                         f"{part!r} is translated {translations[part]!r} alone, otherwise inside "
-                        f"\\Example {spelling(macro.arguments[0].text)!r}: a cut takes the words "
+                        f"\\{macro.name} {spelling(macro.arguments[0].text)!r}: a cut takes the words "
                         "its whole's translation gives it"
                     )
 
@@ -3082,8 +3117,10 @@ def check_example_copies(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
 
 
 def example_fields(macro: Macro) -> tuple[str, str, str]:
-    """An \\Example's Na'vi, translation and key, as written."""
-    return (macro.arguments[0].text.strip(), macro.arguments[1].text.strip(), macro.arguments[-1].text.strip())
+    """An \\Example's Na'vi, translation and key, as written, runs of spaces and
+    line breaks as one space."""
+    first, second, key = (" ".join(macro.arguments[i].text.split()) for i in (0, 1, -1))
+    return first, second, key
 
 
 def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]]:
@@ -3859,7 +3896,8 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         ),
         ((macro, "one-way \\SeeAlso links", message) for macro, message in relation_notices(macros)),
         source_notices(macros),
-        example_notices(macros),
+        placement_notices(macros),
+        cut_notices(macros),
         ((macro, f"IPA {kind}", message) for macro, kind, message in ipa_notices(macros)),
         (
             (location, kind, message)

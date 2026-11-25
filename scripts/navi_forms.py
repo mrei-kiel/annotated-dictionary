@@ -2,8 +2,8 @@
 
 A lenient matcher, built to under-report: number and demonstrative prefixes,
 lenition, infixes before any vowel or pseudo-vowel, case endings and enclitic
-adpositions are all allowed freely, so a word is missed only when its stem is
-not there at all. validate_dictionary.py uses it for the notice on examples that
+adpositions are all allowed freely; a word inside a compound (olo' in
+lì'fyaolo'mì) or with an affix outside these lists is missed. validate_dictionary.py uses it for the notice on examples that
 hold no word of their entry.
 """
 
@@ -13,7 +13,7 @@ import functools
 import re
 import unicodedata
 
-VOWELS = "aäeiìouù"
+VOWELS = "aäeiìou"  # ù is read as u (normal)
 PREFIXES = [
     "ay", "me", "pxe", "fì", "tsa", "fra", "fne", "pe", "pay", "fay", "tsay", "fray",
     "munsna", "a", "nì", "ke", "le", "sna", "tsuk", "ketsuk", "fìme", "tsame", "fìpxe", "tsapxe",

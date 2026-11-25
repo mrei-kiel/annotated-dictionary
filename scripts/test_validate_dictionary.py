@@ -42,7 +42,8 @@ from validate_dictionary import (
     check_references,
     check_relations,
     check_examples,
-    example_notices,
+    cut_notices,
+    placement_notices,
     check_forms,
     check_sources,
     check_variants,
@@ -2117,19 +2118,26 @@ class ExampleTests(unittest.TestCase):
         def notices(body: str) -> list[str]:
             source = entry(body)
             macros = [macro for macro in walk(source, Path("t.tex"), 0, len(source)) if macro.complete]
-            return [message for _, kind, message in example_notices(macros) if kind == "examples without their word"]
+            return [message for _, kind, message in placement_notices(macros)]
 
         for body in (
             r"\Sense{\Example{Kxu lu.}{It's harm.}{b-x}}",
             r"\Sense{\Example{Fìkxut ke new oe.}{I don't want this harm.}{b-x}}",
             r"\Sense{\Use[can be left out]{\Example{Lu.}{It is.}{b-x}}}",
             r"\Form{fì\cp{kxu}}{fì-}{\Sense{\Example{Lu kxu.}{It's harm.}{b-x}}}",
+            r"\Sense{\Example{Kxu lu.}{It's harm.}{b-x} \Note{\B{kxu} left out} \Example{Lu.}{It is.}{b-x}}",
+            r"\Sense{\Use[after the clause, as \B{a fì'ul}]{\Example{Lu a fì'ul.}{It is.}{b-x}}}",
         ):
             with self.subTest(body=body):
                 self.assertEqual(notices(body), [])
-        messages = notices(r"\Sense{\Example{Kaltxì.}{Hello.}{b-x}}")
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'kxu'", messages[0])
+        for body in (
+            r"\Sense{\Example{Kaltxì.}{Hello.}{b-x}}",
+            r"\Sense{\Use[can be left out]{\Example{Lu.}{It is.}{b-x}} \Example{Kaltxì.}{Hello.}{b-x}}",
+        ):
+            with self.subTest(body=body):
+                messages = notices(body)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("'kxu'", messages[0])
 
     def test_cut_translated_otherwise_than_its_whole_is_a_notice(self) -> None:
         def notices(whole: str) -> list[str]:
@@ -2138,7 +2146,7 @@ class ExampleTests(unittest.TestCase):
                 r" \Form{tsa\cp{kxu}}{tsa-}{\Sense{\Example{Oe lu sìltsan nìtxan, ma tsmukan.}{" + whole + "}{b-x}}}"
             )
             macros = [macro for macro in walk(source, Path("t.tex"), 0, len(source)) if macro.complete]
-            return [message for _, kind, message in example_notices(macros) if kind == "cut translations"]
+            return [message for _, kind, message in cut_notices(macros)]
 
         self.assertEqual(notices("I'm very good, brother."), [])
         messages = notices("I'm fine, brother.")
