@@ -2084,19 +2084,33 @@ class ExampleTests(unittest.TestCase):
             example_errors(
                 r"\Sense{\Example{Kaltxì.}{Hello.}{b-x}"
                 r" \Example{Kaltxì ma tsmuke.}{Hello, sister.}{b-x}}"
-                r" \Form{fì\cp{kxu}}{fì-}{\Sense{\Example{Kaltxì!}{Hi.}{b-x}}}"
-                r" \Form{tsa\cp{kxu}}{tsa-}{\Sense{\Example{Kaltxì!}{Hi.}{b-x}}}"
+                r" \Form{fì\cp{kxu}}{fì-}{\Sense{\Example{Kaltxì.}{Hello.}{b-x}}}"
+                r" \Form{tsa\cp{kxu}}{tsa-}{\Sense{\Example{Kaltxì.}{Hello.}{b-x}}}"
             ),
             [],
         )
         for body in (
-            r"\Sense{\Example{Kaltxì.}{Hello.}{b-x} \Use[x]{\Example{kaltxì!}{Hi.}{b-x}}}",
+            r"\Sense{\Example{Kaltxì.}{Hello.}{b-x} \Use[x]{\Example{Kaltxì.}{Hello.}{b-x}}}",
             r"\Form{fì\cp{kxu}}{fì-}{\Sense{\Example{Kaltxì.}{Hello.}{b-x} \Example*{Kaltxì}{Hi.}}}",
         ):
             with self.subTest(body=body):
                 messages = example_errors(body)
                 self.assertEqual(len(messages), 1, messages)
                 self.assertIn("twice", messages[0])
+
+    def test_copies_of_one_sentence_that_differ_are_an_error(self) -> None:
+        form = r" \Form{{{0}\cp{{kxu}}}}{{{0}-}}{{\Sense{{{1}}}}}"
+        same = r"\Example{Kaltxì!}{Hi.}{b-x}"
+        self.assertEqual(example_errors(form.format("fì", same) + form.format("tsa", same)), [])
+        for other in (
+            r"\Example{Kaltxì!}{Hello.}{b-x}",
+            r"\Example{kaltxì}{Hi.}{b-x}",
+            r"\Example{Kaltxì!}{Hi.}{b-y}",
+        ):
+            with self.subTest(other=other):
+                messages = example_errors(form.format("fì", same) + form.format("tsa", other))
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("copies", messages[0])
 
     def test_empty_field_is_an_error(self) -> None:
         for body in (r"\Example{ }{Hello.}{b-x}", r"\Example*{Kaltxì.}{}"):

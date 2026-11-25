@@ -2994,6 +2994,33 @@ def check_repeated_examples(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             )
 
 
+def check_example_copies(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """The copies of one sentence (equal navi_words), each \\Example citing it,
+    carry one Na'vi text, one translation and one key: every copy that differs
+    from the first is named. (An \\Example* beside a sourced copy, and a line's
+    origin, are check_sources'.)"""
+    first: dict[str, Macro] = {}
+    for macro in macros:
+        if macro.name != "Example":
+            continue
+        fields = example_fields(macro)
+        model = first.setdefault(navi_words(macro.arguments[0].text), macro)
+        if model is macro:
+            continue
+        differ = [name for name, a, b in zip(("Na'vi", "translation", "key"), example_fields(model), fields) if a != b]
+        if differ:
+            yield macro, (
+                f"\\Example {spelling(macro.arguments[0].text)!r}: the copies of a sentence "
+                f"differ in {' and '.join(differ)} from {model.path.name}:{model.line}; "
+                "every copy carries the same text"
+            )
+
+
+def example_fields(macro: Macro) -> tuple[str, str, str]:
+    """An \\Example's Na'vi, translation and key, as written."""
+    return (macro.arguments[0].text.strip(), macro.arguments[1].text.strip(), macro.arguments[-1].text.strip())
+
+
 def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]]:
     """Examples, \\LINK in entries, literal translations written by hand and
     "topic" naming the case in an entry's prose."""
@@ -3002,6 +3029,7 @@ def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]
         if macro.name in TRANSLATION_MACROS:
             translations.setdefault(id(macro.source), []).append((macro.start, macro.end))
     yield from check_repeated_examples(macros)
+    yield from check_example_copies(macros)
     for macro in macros:
         if macro.name in ("Example", "Example*"):
             navi, english = macro.arguments[0].text, macro.arguments[1].text
