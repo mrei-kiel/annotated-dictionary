@@ -328,6 +328,11 @@ PRIMARY_STRESS_PATTERN = re.compile(r'(?<!")"(?!")')
 # A stress mark starts a syllable: at the word's start or after its dot (the
 # secondary mark is two).
 MISPLACED_STRESS_PATTERN = re.compile(r'(?<=[^."])"')
+# A syllable dot followed by a space, which splits its word in print; a
+# circumfix joins its parts with + (tI. + u.s).
+DOT_SPACE_PATTERN = re.compile(r"\.\s(?!\s*\+)")
+# Stops that are unreleased where they close a syllable, written \textcorner.
+UNRELEASED_STOPS = ("p", "t", "k")
 TWO_STRESS_WORDS = (
     '"{}E.an."{}E.an',
     r'''"t'an.kEl."t\s{r}.t\s{r}''',
@@ -1759,19 +1764,31 @@ def ipa_syllables(ipa: str) -> Iterator[tuple[str, list[re.Match[str]]]]:
             tokens.append(token)
 
 
+def plain_closed_u(ipa: str) -> Iterator[str]:
+    """Each syllable of an IPA spelling with a plain u before its coda."""
+    for syllable, tokens in ipa_syllables(ipa):
+        if "u" in [token[0] for token in tokens][:-1]:
+            yield syllable
+
+
+def closed_u_message(said: str, syllable: str) -> str:
+    return f"{said} has u in the closed syllable {syllable!r}: write it {FOREST_U} (Forest u or U)"
+
+
+def check_closed_u(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
+    """Every closed u of an IPA spelling written \\uU."""
+    for syllable in plain_closed_u(ipa):
+        yield macro, closed_u_message(f"\\{macro.name} {ipa.strip()!r}", syllable)
+
+
 def check_forest_u(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
     """A \\Pronunciation is Forest: no U of its own, every closed u as \\uU
     and \\uU only in a closed syllable."""
     said = f"\\{macro.name} {ipa.strip()!r}"
+    yield from check_closed_u(macro, ipa)
     holds_u = False
     for syllable, tokens in ipa_syllables(ipa):
-        sounds = [token[0] for token in tokens]
-        holds_u = holds_u or "U" in sounds
-        if "u" in sounds[:-1]:
-            yield macro, (
-                f"{said} has u in the closed syllable {syllable!r}: "
-                f"write it {FOREST_U} (Forest u or U)"
-            )
+        holds_u = holds_u or "U" in [token[0] for token in tokens]
         if tokens[-1].lastgroup == "alternation":
             yield macro, (
                 f"{said} has {FOREST_U} in the open syllable {syllable!r}: write it u"
@@ -1835,6 +1852,16 @@ def most_primary_stresses(ipa: str) -> int:
     return max((primary_stresses(word) for word in ipa_words(ipa)), default=1) or 1
 
 
+def check_stress_places(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
+    """A stress mark starts its syllable: at its word's start or after a dot."""
+    for word in ipa_words(ipa):
+        if MISPLACED_STRESS_PATTERN.search(word.replace("\\-", "")):
+            yield macro, (
+                f"\\{macro.name} {ipa.strip()!r}: a stress mark in {word!r} does not start a "
+                "syllable; put the syllable dot before it"
+            )
+
+
 def check_stresses(
     macro: Macro, ipa: str, needs_stress: bool, allowed: int = 1
 ) -> Iterator[tuple[Macro, str]]:
@@ -1848,12 +1875,8 @@ def check_stresses(
             f"\\{macro.name}[{STRESS_UNKNOWN}] {ipa.strip()!r} has a stress; "
             "drop the stress or the label"
         )
+    yield from check_stress_places(macro, ipa)
     for word in ipa_words(ipa):
-        if MISPLACED_STRESS_PATTERN.search(word.replace("\\-", "")):
-            yield macro, (
-                f"\\{macro.name} {ipa.strip()!r}: a stress mark in {word!r} does not start a "
-                "syllable; put the syllable dot before it"
-            )
         fragment = word.startswith((".", "-")) or word.endswith((".", "-"))
         if (
             '"' not in word
@@ -1876,6 +1899,39 @@ def check_stresses(
                 )
 
 
+def check_dot_spaces(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
+    """A syllable dot followed by a space splits its word in print:
+    a."k\\s{r}. maw prints [a."kr. maw]."""
+    if DOT_SPACE_PATTERN.search(ipa.strip()):
+        yield macro, (
+            f"\\{macro.name} {ipa.strip()!r}: a space after a syllable dot splits the word; "
+            "drop the space"
+        )
+
+
+def check_unreleased_stops(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
+    """A p, t or k that closes its syllable is unreleased, written with
+    \\textcorner after it (03_ipa.tex)."""
+    for syllable, tokens in ipa_syllables(ipa):
+        if ipa_sound(tokens[-1]) in UNRELEASED_STOPS:
+            yield macro, (
+                f"\\{macro.name} {ipa.strip()!r}: {ipa_sound(tokens[-1])!r} closes the syllable "
+                f"{syllable!r}; write \\textcorner after it"
+            )
+
+
+def check_monosyllables(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
+    """A word of one syllable has no stress mark: its stress is clear
+    (03_ipa.tex). Held for now to a pronunciation of one whole word."""
+    words = list(ipa_words(ipa))
+    if len(words) != 1 or words[0].startswith((".", "-")) or words[0].endswith((".", "-")):
+        return
+    if primary_stresses(words[0]) and len(list(ipa_syllables(words[0]))) == 1:
+        yield macro, (
+            f"\\{macro.name} {ipa.strip()!r}: a word of one syllable has no stress mark; drop it"
+        )
+
+
 def check_ipa_guards(
     macro: Macro,
     ipa: str,
@@ -1883,11 +1939,17 @@ def check_ipa_guards(
     sounds: tuple[str, ...],
     needs_stress: bool,
     allowed_stresses: int = 1,
+    affix: bool = False,
 ) -> Iterator[tuple[Macro, str]]:
-    """The sounds, spaces and stresses of one IPA spelling."""
+    """The sounds, spaces and stresses of one IPA spelling; an affix's may
+    end in a released stop (\\ae.p) and stress its one syllable."""
     yield from check_ipa_sounds(macro, ipa, dialect, sounds)
     yield from check_swallowed_space(macro, ipa)
+    yield from check_dot_spaces(macro, ipa)
     yield from check_stresses(macro, ipa, needs_stress, allowed_stresses)
+    if not affix:
+        yield from check_unreleased_stops(macro, ipa)
+        yield from check_monosyllables(macro, ipa)
 
 
 def in_affix(macro: Macro, affixes: set[str]) -> bool:
@@ -2113,8 +2175,9 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield from check_ipa(macro, macro.arguments[0].text)
             yield from check_forest_u(macro, macro.arguments[0].text)
             forest_ipa = macro.arguments[0].text
+            affix = in_affix(macro, affixes)
             yield from check_ipa_guards(
-                macro, forest_ipa, "Forest", FOREST_SOUNDS, not in_affix(macro, affixes)
+                macro, forest_ipa, "Forest", FOREST_SOUNDS, not affix, affix=affix
             )
             if macro.option != COLLOQUIAL:
                 main_forest_ipa[macro.path] = forest_ipa
@@ -2135,11 +2198,20 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             # A Reef form needs a stress where the Forest pronunciation before
             # it has one, and may have as many as it has.
             forest_ipa = main_forest_ipa.get(macro.path, "")
+            affix = in_affix(macro, affixes)
             yield from check_ipa_guards(
                 macro, macro.arguments[1].text, "Reef", REEF_SOUNDS,
-                '"' in forest_ipa and not in_affix(macro, affixes),
+                '"' in forest_ipa and not affix,
                 most_primary_stresses(forest_ipa),
+                affix,
             )
+            if said_alike(macro.arguments[1].text, forest_ipa):
+                yield macro, (
+                    f"\\Reef {macro.arguments[1].text.strip()!r} is said as the Forest "
+                    "pronunciation before it; a Reef form shows how Reef differs: drop it"
+                )
+
+    yield from check_affix_dots(macros, affixes)
 
     for macro in macros:
         if macro.name != "Headword":
@@ -2155,6 +2227,159 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             )
         if word_type is None:
             yield macro, f"entry {anchor!r} has no \\Grammar"
+
+
+def said_alike(first: str, second: str) -> bool:
+    """Whether two IPA spellings write the same, but for spaces and {}."""
+    def plain(ipa: str) -> str:
+        return " ".join(ipa.replace("{}", "").split())
+
+    return plain(first) == plain(second)
+
+
+def head_display_and_ipa(macro: Macro) -> tuple[str, str | None] | None:
+    """A head's display and its first pronunciation: a headword's, a form's,
+    a variant's own (None for a variant said as its head), a Reef form's."""
+    if macro.name in ("Headword", FORM_MACRO):
+        return macro.arguments[1].text, main_ipa(macro.arguments[-1].text)
+    if macro.name in VARIANTS:
+        return macro.arguments[0].text, main_ipa(macro.arguments[1].text)
+    if macro.name == "Reef":
+        return macro.arguments[0].text, macro.arguments[1].text
+    return None
+
+
+def check_affix_dots(macros: list[Macro], affixes: set[str]) -> Iterator[tuple[Macro, str]]:
+    """A prefix's IPA ends with the dot that joins it to the word, a suffix's
+    that makes a syllable starts with one: fI.mE., .tu. A consonant suffix
+    (-l) joins the syllable before it and has none. Read from the display of
+    the headword or variant: a- is a prefix, its variant -a a suffix."""
+    for macro in macros:
+        if macro.name == "Headword":
+            if anchor_of(macro) not in affixes:
+                continue
+        elif macro.name not in VARIANTS or not in_affix(macro, affixes):
+            continue
+        found = head_display_and_ipa(macro)
+        if found is None or found[1] is None:
+            continue
+        shown, ipa = spelling(found[0]), found[1].strip()
+        prefix = shown.endswith(("-", "+")) and not shown.startswith("-")
+        suffix = shown.startswith("-") and not shown.endswith(("-", "+"))
+        syllabic = any(
+            is_vowel(ipa_sound(token))
+            for token in IPA_TOKEN_PATTERN.finditer(ipa)
+            if token.lastgroup not in ("boundary", "silent")
+        )
+        if prefix and syllabic and not ipa.endswith("."):
+            yield macro, f"prefix {shown!r}: its IPA {ipa!r} must end with the dot that joins it to the word; add it"
+        elif suffix and syllabic and not ipa.startswith("."):
+            yield macro, f"suffix {shown!r}: its IPA {ipa!r} must start with the dot of the syllable it makes; add it"
+
+
+# A display that stands for several spellings: alternatives, optional letters,
+# infix brackets.
+ALTERNATIVES_PATTERN = re.compile(r"[/()<>‹›]|\\slash(?![A-Za-z])")
+# \cp{..} round a syllable, which may hold one level of braces.
+COLOUR_PATTERN = re.compile(r"\\cp\s*\{((?:[^{}]|\{[^{}]*\})*)\}")
+
+
+def display_words(display: str) -> list[list[tuple[str, bool]]] | None:
+    """A display's words, each as its runs of letters and whether \\cp
+    colours them; None for a display that stands for several spellings."""
+    if ALTERNATIVES_PATTERN.search(display):
+        return None
+    text = spelling(COLOUR_PATTERN.sub("\x01\\1\x02", display))
+    words = []
+    for word in text.split():
+        runs = [
+            (letters, coloured == "\x01")
+            for coloured, letters in re.findall("(\x01?)([^\x01\x02]*)\x02?", word)
+            if letters
+        ]
+        words.append(runs)
+    return words
+
+
+def ipa_word_syllables(word: str) -> list[tuple[list[str], int]]:
+    """Each syllable of one IPA word: its sounds as the spelling stands for
+    them (no \\textcorner) and its stress, 1 primary, 2 secondary, 0 none."""
+    found: list[tuple[list[str], int]] = []
+    sounds: list[str] = []
+    marks = stress = 0
+    for token in IPA_TOKEN_PATTERN.finditer(word):
+        if token.lastgroup == "boundary":
+            if sounds:
+                found.append((sounds, stress))
+                sounds, marks = [], 0
+            marks += token[0] == '"'
+        elif token.lastgroup != "silent" and (sound := ipa_sound(token)) not in (r"\textcorner", r"\-"):
+            if not sounds:
+                stress, marks = min(marks, 2), 0
+            sounds.append(sound)
+    if sounds:
+        found.append((sounds, stress))
+    return found
+
+
+def colour_message(display: str, ipa: str, reef: bool) -> str | None:
+    """Where a display's colour (\\cp) is not the syllable its IPA stresses,
+    word by word: a word of two syllables or more colours its primary
+    stress, whole, as the IPA divides it, and nothing else; a display of one
+    word of one syllable has no colour (a phrase's is not checked yet)."""
+    words = display_words(display)
+    said = list(ipa_words(ipa))
+    if words is None or len(words) != len(said):
+        return None
+    table = REEF_SPELLING_SOUNDS if reef else SPELLING_SOUNDS
+
+    def letters(text: str) -> str:
+        """The letters spelling_matches reads: the apostrophe kept, marks dropped."""
+        return "".join(letter for letter in text.casefold().replace("’", "'") if letter.isalpha() or letter == "'")
+
+    for runs, ipa_word in zip(words, said):
+        parts = ipa_word_syllables(ipa_word)
+        word = "".join(text for text, _ in runs)
+        if len(words) == 1 and len(parts) == 1 and any(colour for _, colour in runs):
+            return f"{word!r} is a word of one syllable: its stress is clear; drop the \\cp"
+        if len(parts) < 2 or not spelling_matches(letters(word), list(chain(*(s for s, _ in parts))), table):
+            continue
+        stressed = [index for index, (_, stress) in enumerate(parts) if stress == 1]
+        coloured = [index for index, (_, colour) in enumerate(runs) if colour]
+        if len(stressed) > 1:
+            continue  # a word of two primary stresses (TWO_STRESS_WORDS)
+        if not stressed and not coloured:
+            continue
+        if not coloured:
+            return f"{word!r} is stressed in its IPA {ipa.strip()!r} and not coloured: \\cp the stressed syllable"
+        if not stressed:
+            return f"{word!r} colours a syllable its IPA {ipa.strip()!r} does not stress"
+        before = letters("".join(text for text, _ in runs[: coloured[0]]))
+        inside = letters(runs[coloured[0]][0])
+        sounds_before = list(chain(*(s for s, _ in parts[: stressed[0]])))
+        if (
+            len(coloured) > 1
+            or not spelling_matches(before, sounds_before, table)
+            or not spelling_matches(inside, parts[stressed[0]][0], table)
+        ):
+            return (
+                f"{word!r} colours {', '.join(repr(runs[i][0]) for i in coloured)}; its IPA "
+                f"{ipa.strip()!r} stresses the syllable {''.join(parts[stressed[0]][0])!r}: "
+                "colour that syllable, whole"
+            )
+    return None
+
+
+def check_stress_colour(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """The colour of a headword's, form's, variant's or Reef form's display
+    against its own first pronunciation (colour_message)."""
+    for macro in macros:
+        found = head_display_and_ipa(macro)
+        if found is None or found[1] is None or not found[1].strip():
+            continue
+        message = colour_message(found[0], found[1], macro.name == "Reef")
+        if message is not None:
+            yield macro, f"\\{macro.name} {found[0].strip()!r}: {message}"
 
 
 def check_label_list(
@@ -2439,6 +2664,51 @@ def redirect_targets(
             yield item, None, True
 
 
+def check_redirect_displays(
+    macros: list[Macro],
+    children: dict[Macro, list[Macro]],
+    headwords: dict[str, Macro],
+    forms: dict[str, Macro],
+) -> Iterator[tuple[Macro, str]]:
+    """A redirect prints the display of the variant or form it stands for,
+    colour included: \\Redirect{\\cp{fke}yä}[fko] for fko's variant
+    \\cp{fke}yä. A redirect matching no variant or form by spelling is left
+    to check_variants; one of a display with alternatives or optional
+    letters, (ay)\\cp{stam}pe, writes one of its spellings."""
+    def shown(display: str) -> str:
+        """A display as printed, but for a typed number and runs of spaces."""
+        return " ".join(SUPERSCRIPT_PATTERN.sub("", display).split())
+
+    # target anchor -> displays of the variants and the form it holds; a
+    # form's variant is the form's
+    displays: dict[str, list[str]] = defaultdict(list)
+    for macro in macros:
+        owner = enclosing_form(macro) or enclosing_headword(macro) if macro.name in VARIANTS else None
+        if owner is not None:
+            displays[anchor_of(owner)].append(macro.arguments[0].text)
+    for anchor, form in forms.items():
+        displays[anchor].append(form.arguments[1].text)
+
+    for macro in macros:
+        if macro.name != "Redirect":
+            continue
+        display = macro.arguments[0].text
+        spelled = word_forms(display)
+        items = [child for child in children[macro] if child.container is macro.arguments[1] and child.name == "Ref"]
+        candidates = {
+            shown(candidate)
+            for reference, _, valid in redirect_targets(macro, items, headwords, forms)
+            if valid
+            for candidate in displays.get(anchor_of(reference), ())
+            if word_forms(candidate) & spelled and not ALTERNATIVES_PATTERN.search(candidate)
+        }
+        if candidates and shown(display) not in candidates:
+            yield macro, (
+                f"\\Redirect {display.strip()!r} prints otherwise than the variant or form it "
+                f"stands for, {' or '.join(map(repr, sorted(candidates)))}: write it alike, colour included"
+            )
+
+
 def check_variant_case_order(
     macros: list[Macro], inherited: dict[Macro, str]
 ) -> Iterator[tuple[Macro, str]]:
@@ -2550,6 +2820,7 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"\\Redirect{{..}}, or \\Redirect{{..}}[{anchor}] where it is spelled otherwise"
                 )
 
+    yield from check_redirect_displays(macros, children, headwords, forms)
     inherited = inherited_labels(macros)
     yield from check_variant_case_order(macros, inherited)
     yield from check_variant_bodies(macros, children)
@@ -3602,7 +3873,10 @@ def check_marks(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield from check_ipa(macro, macro.arguments[1].text)
             yield from check_ipa_sounds(macro, macro.arguments[1].text, "Na'vi", REEF_SOUNDS)
             yield from check_swallowed_space(macro, macro.arguments[1].text)
+            yield from check_dot_spaces(macro, macro.arguments[1].text)
             yield from check_infix_dots(macro, macro.arguments[1].text)
+            yield from check_stress_places(macro, macro.arguments[1].text)
+            yield from check_closed_u(macro, macro.arguments[1].text)
         elif macro.name == "Placeholder" and in_navi(macro):
             yield macro, (
                 f"\\Placeholder {argument!r} in Na'vi: it stands for a word in a \\Phrase "
@@ -3910,6 +4184,10 @@ def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]
                 found.append((match.start(), message))
         body = entries_start(source, chapter)
         found.extend(unlisted_commands(source, body, chapter.end(1), ipa_spans(source, macros)))
+        for match in IPA_PATTERN.finditer(source, body, chapter.end(1)):
+            parsed = braced_argument(source, match.end())
+            for syllable in plain_closed_u(parsed[0] if parsed is not None else ""):
+                found.append((match.start(), closed_u_message(f"\\I{{{parsed[0]}}}", syllable)))
         for position in hand_notes(source, macros, body, chapter.end(1)):
             found.append((position, "a usage note by hand, (\\emph{..}): write \\Note{..}"))
         found.extend(punctuation_errors(source, macros, body, chapter.end(1)))
@@ -4110,6 +4388,10 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         notices[kind] += 1
 
     for macro, message in check_heads(macros):
+        report_error(macro, message)
+        errors += 1
+
+    for macro, message in check_stress_colour(macros):
         report_error(macro, message)
         errors += 1
 

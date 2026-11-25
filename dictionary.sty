@@ -1366,7 +1366,14 @@
 % . " "" - {}; \- is only noticed. A word of two syllables or more has
 % one stress " (none under [stress unknown]; not needed in an affix or a
 % fragment starting or ending in . or -) and one secondary "" at most;
-% eanean, txankeltrrtrr and nìtxankeltrrtrr have two ". A * marks where an infix goes, set as
+% eanean, txankeltrrtrr and nìtxankeltrrtrr have two ". A pronunciation of
+% one word of one syllable has no " (an affix may). A p, t or k closing its syllable takes
+% \textcorner (an affix may end in a released stop); no space follows a
+% syllable dot. A prefix's IPA ends with a dot (fI.mE.), a suffix's that
+% makes a syllable starts with one (.tu); -l, -r, -t have none. The head's
+% display colours with \cp the syllable its first pronunciation stresses,
+% whole as the IPA divides it, and only that (not a secondary ""): a form's,
+% a variant's and a \Reef form's alike. A * marks where an infix goes, set as
 % a centred dot: before the nucleus of its syllable ("P*aw.nIm), in a verb
 % of one word in the syllables its \InfixPositions name. A colloquial one may
 % nasalise o: \~{o} (vonvä'). A \Reef form may also hold U b d g S
@@ -2353,8 +2360,16 @@
 %   infix's place, right before the nucleus of its syllable ("P*aw.nIm), in a verb
 %   of one word in the syllables its \InfixPositions name, which it then has, in
 %   its \Reef's IPA too; + between a circumfix's parts (tI. + u.s)
-% \Reef{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]); \Category{rn} after the word type
-%   of a word used only in Reef
+%   a pronunciation of one word of one syllable unstressed and its display
+%   uncoloured (t'at'); \textcorner after a p, t, k that
+%   closes its syllable (an affix may stress its one syllable and end in a
+%   released stop, \ae.p); no space after a syllable dot; a prefix's IPA ends with a
+%   dot, a syllabic suffix's starts with one; the display's \cp on the syllable
+%   the first \Pronunciation stresses, whole as its dots divide it (\cp{teyng}la
+%   for "tEjN.la), the primary only, in a form, a variant and a \Reef form too;
+%   free-text IPA (\Spoken, \I{[]}) writes a closed u \uU too
+% \Reef{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]), only where Reef says the word
+%   otherwise; \Category{rn} after the word type of a word used only in Reef
 % \Variant[pl.]{ay'llngo}{} for another form of the headword, in its entry: in the head,
 %   after the pronunciation, or in the \Sense or \Use it is a form of
 %   (\Use[agentive]{\Variant*[agent.]{oel}{..} ..}); body only \Pronunciation and
@@ -2370,7 +2385,8 @@
 %   the anchor the display spells, printed after its headword (trr ▹ fìtrr); no anchor
 %   and no link to it, no IPA, no final period; labels coll., short, abbr., dual,
 %   trial, pl., short pl., agent., gen., dat., pat., top., perf, imperf, the same on
-%   the variant and its redirect
+%   the variant and its redirect; its display the variant's or form's, colour
+%   included
 % \Form{\cp{pam}tsyìp}{-tsyìp}{\Pronunciation{..} \Grammar{n.} \Sense{gloss.}}
 %   for a word built from the headword with productive affixes (or with another
 %   headword: ma + 'itan) and of predictable meaning, in its entry after the uses and

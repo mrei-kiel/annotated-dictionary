@@ -47,6 +47,7 @@ from validate_dictionary import (
     placement_notices,
     check_forms,
     check_sources,
+    check_stress_colour,
     check_variants,
     headword_displays,
     headword_keys,
@@ -565,7 +566,7 @@ class RelationTests(unittest.TestCase):
         self.assertEqual(errors, [])
 
     def test_form_listing_its_headword_is_an_error(self) -> None:
-        body = r"""\Pronunciation{"pam.\t{ts}jIp} \Grammar{n.} \Sense{small.} \SeeAlso{\Ref{pam}{pam}}"""
+        body = r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Grammar{n.} \Sense{small.} \SeeAlso{\Ref{pam}{pam}}"""
         messages = form_errors(pam(form(body=body)))
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("own entry", messages[0])
@@ -763,7 +764,7 @@ class HeadTests(unittest.TestCase):
         self.assertIn("\\Reef{word}{IPA}", messages[0])
 
     def test_dialect_form_without_word_or_pronunciation_is_an_error(self) -> None:
-        for macro in (r"\Reef{ }{k'u}", r"\Reef{kxù}{}"):
+        for macro in (r"\Reef{ }{gu}", r"\Reef{kxù}{}"):
             with self.subTest(macro=macro):
                 messages = head_errors(
                     r"\Headword{\B{kxu}}{\Pronunciation{k'u} " + macro + r" \Grammar{n.} harm.}"
@@ -1012,6 +1013,169 @@ class IpaSpaceTests(unittest.TestCase):
         body = r"\Reef{x}{jak\textcorner si} "
         self.assertEqual(len(ipa_errors(ipa_entry("ja", body=body))), 1)
 
+    def test_space_after_a_syllable_dot_is_an_error(self) -> None:
+        # printed as two words: [a."kr. maw]
+        for entry in (ipa_entry(r'a."k\s{r}. maw'), ipa_entry('"ka', body=r'\Reef{x}{"ka. ma} ')):
+            with self.subTest(entry=entry):
+                messages = [m for m in ipa_errors(entry) if "after a syllable dot" in m]
+                self.assertEqual(len(messages), 1, messages)
+        self.assertEqual(ipa_errors(ipa_entry(r'a."k\s{r}.maw')), [])
+
+
+class IpaUnreleasedStopTests(unittest.TestCase):
+    def test_syllable_final_stop_without_corner_is_an_error(self) -> None:
+        for ipa, stop in (
+            (r'"\t{ts}a.hIk', "'k'"),
+            (r'''"p'aw.t*ok''', "'k'"),
+            (r'pE.fjin.Ep."PaN', "'p'"),
+            (r'wok."a.u', "'k'"),
+        ):
+            with self.subTest(ipa=ipa):
+                messages = [m for m in ipa_errors(ipa_entry(ipa)) if "\\textcorner" in m]
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(stop, messages[0])
+
+    def test_reef_form_is_checked_too(self) -> None:
+        body = r'\Reef{x}{"\t{ts}am.kUk} '
+        messages = [m for m in ipa_errors(ipa_entry(r'"\t{ts}am.k\uU k\textcorner', body=body)) if "\\textcorner" in m]
+        self.assertEqual(len(messages), 1, messages)
+
+    def test_released_and_ejective_stops_pass(self) -> None:
+        for ipa in (
+            r'"\t{ts}a.hIk\textcorner',
+            r"t'at'",
+            r'"Pa.sap\textcorner{} si',
+            r'"ka.pa',
+            r"tok\textcorner",
+        ):
+            with self.subTest(ipa=ipa):
+                self.assertEqual(ipa_errors(ipa_entry(ipa)), [])
+
+    def test_affix_fragment_is_exempt(self) -> None:
+        entry = ipa_entry(r"\ae.p", display="<äp>", grammar="inf.")
+        self.assertEqual(ipa_errors(entry), [])
+
+
+class IpaMonosyllableTests(unittest.TestCase):
+    def test_stress_on_a_word_of_one_syllable_is_an_error(self) -> None:
+        for entry in (
+            ipa_entry(r"""\t{ts}aR""", body=r'\Variant{tsar}{\Pronunciation{"\t{ts}aR}} '),
+            ipa_entry(""""t'at'"""),
+        ):
+            with self.subTest(entry=entry):
+                messages = [m for m in ipa_errors(entry) if "one syllable" in m]
+                self.assertEqual(len(messages), 1, messages)
+
+    def test_affix_of_one_syllable_may_carry_its_stress(self) -> None:
+        self.assertEqual(ipa_errors(ipa_entry('."am', display="-am", grammar="suf.")), [])
+
+
+class AffixDotTests(unittest.TestCase):
+    def test_prefix_ends_and_syllabic_suffix_starts_with_a_dot(self) -> None:
+        for ipa, display, grammar in (
+            ("fI.mE", "fìme+", "pref."),
+            ("fnE", "fne-", "pref."),
+            ("tu", "-tu", "suf."),
+        ):
+            with self.subTest(display=display):
+                messages = [m for m in ipa_errors(ipa_entry(ipa, display=display, grammar=grammar)) if "dot" in m]
+                self.assertEqual(len(messages), 1, messages)
+
+    def test_affix_with_its_dot_passes(self) -> None:
+        for ipa, display, grammar in (
+            ("fI.mE.", "fìme+", "pref."),
+            (".tu", "-tu", "suf."),
+            ('."am', "-am", "suf."),
+            ("l", "-l", "suf."),  # a consonant suffix makes no syllable
+        ):
+            with self.subTest(display=display):
+                self.assertEqual(ipa_errors(ipa_entry(ipa, display=display, grammar=grammar)), [])
+
+    def test_variant_takes_its_own_shape(self) -> None:
+        # a- is a prefix, its variant -a a suffix
+        good = ipa_entry("a.", display="a-", grammar="pref., suf.", body=r"\Variant{-a}{\Pronunciation{.a}} ")
+        self.assertEqual(ipa_errors(good), [])
+        bad = ipa_entry("a.", display="a-", grammar="pref., suf.", body=r"\Variant{-a}{\Pronunciation{a.}} ")
+        self.assertEqual(len([m for m in ipa_errors(bad) if "dot" in m]), 1)
+
+
+class ReefEqualTests(unittest.TestCase):
+    def test_reef_form_said_as_the_forest_one_is_an_error(self) -> None:
+        entry = ipa_entry(r'"f\s{r}.tu', display=r"\cp{frr}tu", body=r'\Reef{\cp{frr}tu}{"f\s{r}.tu} ')
+        messages = [m for m in ipa_errors(entry) if "Forest" in m]
+        self.assertEqual(len(messages), 1, messages)
+
+    def test_reef_form_differing_only_in_braces_is_an_error(self) -> None:
+        entry = ipa_entry(r'"{}sR\uU N', body=r'\Reef{x}{"sR\uU N} ')
+        self.assertEqual(len([m for m in ipa_errors(entry) if "Forest" in m]), 1)
+
+    def test_reef_form_said_otherwise_passes(self) -> None:
+        entry = ipa_entry(r'"tsam.k\uU k\textcorner', body=r'\Reef{x}{"tsam.kUk\textcorner} ')
+        self.assertEqual(ipa_errors(entry), [])
+
+
+def colour_errors(*entries: str) -> list[str]:
+    source = "\n".join(entries)
+    macros = [macro for macro in walk(source, Path("t.tex"), 0, len(source)) if macro.complete]
+    return [message for _, message in check_stress_colour(macros)]
+
+
+def coloured(display: str, ipa: str, body: str = "") -> str:
+    return rf"\Headword{{{display}}}{{\Pronunciation{{{ipa}}} {body}\Grammar{{n.}} x.}}"
+
+
+class StressColourTests(unittest.TestCase):
+    def test_colour_on_the_stressed_syllable_passes(self) -> None:
+        for display, ipa in (
+            (r"\cp{ku}ru", '"ku.Ru'),
+            (r"A\cp{me}rika", 'a."mE.Ri.ka'),
+            (r"Nì\cp{yu} \cp{Yor}kì", 'nI."ju "joR.kI'),
+            (r"pi\cp{ak} si", r'pi."{}ak\textcorner{} si'),
+            (r"\cp{teyng}la", '"tEjN.la'),
+            (r"\cp{oe}ru", '"wE.Ru'),
+            (r"tsa-\cp{hey}", r'\t{ts}a."hEj'),
+            (r"horenley\cp{kek}yu", r'ho.""REn.lEj."kEk\textcorner.ju'),
+            ("tsun", r"\t{ts}\uU n"),  # one syllable: no colour
+            ("Anuk", r"a.n\uU k\textcorner"),  # no stress, no colour
+        ):
+            with self.subTest(display=display):
+                self.assertEqual(colour_errors(coloured(display, ipa)), [])
+
+    def test_a_stress_without_colour_is_an_error(self) -> None:
+        messages = colour_errors(coloured("kuru", '"ku.Ru'))
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'kuru'", messages[0])
+
+    def test_coloured_word_of_one_syllable_is_an_error(self) -> None:
+        self.assertEqual(len(colour_errors(coloured(r"\cp{tsar}", r"\t{ts}aR"))), 1)
+
+    def test_colour_without_a_stress_is_an_error(self) -> None:
+        self.assertEqual(len(colour_errors(coloured(r"\cp{ku}ru", "ku.Ru"))), 1)
+
+    def test_colour_on_another_syllable_or_part_of_one_is_an_error(self) -> None:
+        for display, ipa in (
+            (r"nì\cp{hon}a", 'nI."ho.na'),
+            (r"nìol\cp{o'}", 'nI.o."loP'),
+            (r"\cp{tey}ngla", '"tEjN.la'),
+            (r"tsulfätun\cp{ay}", r'\t{ts}\uU l.f\ae.tu."naj'),
+            (r"ho\cp{ren}ley\cp{kek}yu", r'ho.""REn.lEj."kEk\textcorner.ju'),
+        ):
+            with self.subTest(display=display):
+                self.assertEqual(len(colour_errors(coloured(display, ipa))), 1)
+
+    def test_forms_variants_and_reef_forms_are_checked(self) -> None:
+        for body in (
+            r'\Variant{ayfeyä}{\Pronunciation{aj."fE.j\ae{}}} ',
+            r'\Reef{fleyùl}{"flEj.Ul} ',
+            r'\Form{nì\cp{hon}a}{nì-}{\Pronunciation{nI."ho.na} \Grammar{adv.} \Sense{x.}} ',
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(len(colour_errors(coloured(r"\cp{ho}na", '"ho.na', body))), 1)
+
+    def test_reef_spelling_is_read_as_reef(self) -> None:
+        body = r'\Reef{\cp{fley}ùl}{"flEj.Ul} '
+        self.assertEqual(colour_errors(coloured(r"\cp{fley}ul", r'"flEj.\uU l', body)), [])
+
 
 class IpaNoticeTests(unittest.TestCase):
     def test_stressed_and_one_syllable_words_pass(self) -> None:
@@ -1040,7 +1204,7 @@ class IpaNoticeTests(unittest.TestCase):
     def test_reef_form_needs_a_stress_only_when_the_forest_one_has_one(self) -> None:
         entry = (
             r"\Headword{\B{x}}{\Pronunciation[stress unknown]{ka.ma} "
-            r"\Reef{kama}{ka.ma} \Grammar{n.} x.}"
+            r"\Reef{gama}{ga.ma} \Grammar{n.} x.}"
         )
         self.assertEqual(ipa_errors(entry), [])
 
@@ -2270,6 +2434,22 @@ class VariantTests(unittest.TestCase):
     def test_declared_variants_and_redirects_pass(self) -> None:
         self.assertEqual(variant_errors(), [])
 
+    def test_redirect_displays_its_variant_as_the_variant_does(self) -> None:
+        # the colour too: \cp{tse}nge, not tsenge
+        redirects = REDIRECTS.replace(r"\Redirect{\cp{tse}nge}[tseng]", r"\Redirect{tsenge}[tseng]")
+        messages = variant_errors(redirects=redirects)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn(r"\cp{tse}nge", messages[0])
+
+    def test_redirect_displays_its_form_as_the_form_does(self) -> None:
+        entry = (
+            r'\Headword{\cp{ho}na}{\Pronunciation{"ho.na} \Grammar{adj.} x.'
+            r'\Form{nì\cp{ho}na}{nì-}{\Pronunciation{nI."ho.na} \Grammar{adv.} \Sense{x.}}}'
+        )
+        self.assertEqual(variant_errors(entry, r"\Redirect{nì\cp{ho}na}"), [])
+        messages = variant_errors(entry, r"\Redirect{nì\cp{hon}a}")
+        self.assertEqual(len(messages), 1, messages)
+
     def test_redirect_with_empty_display_is_an_error(self) -> None:
         messages = variant_errors(r"\Redirect{ }['en]")
         self.assertEqual(len(messages), 1)
@@ -2549,7 +2729,7 @@ class VariantTests(unittest.TestCase):
         self.assertTrue(any("lit." in message for message in messages))
 
 
-TSYIP = r"""\Headword{\B{\mbox{-tsyìp}}}{\Pronunciation{\t{ts}jIp} \Grammar{suf.} \Sense{diminutive.}}
+TSYIP = r"""\Headword{\B{\mbox{-tsyìp}}}{\Pronunciation{.\t{ts}jIp\textcorner} \Grammar{suf.} \Sense{diminutive.}}
 """
 
 
@@ -2572,7 +2752,7 @@ def pam(body: str = "", head: str = r"\Pronunciation{pam} \Grammar{n.} \Sense{so
     return r"\Headword{\B{pam}}{" + head + " " + body + "}"
 
 
-def form(display: str = "pamtsyìp", body: str = r"""\Pronunciation{"pam.\t{ts}jIp} \Grammar{n.} \Sense{small sound.}""",
+def form(display: str = "pamtsyìp", body: str = r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Grammar{n.} \Sense{small sound.}""",
          affixes: str = r"\Ref{-tsyìp}{\mbox{-tsyìp}}") -> str:
     return rf"\Form{{{display}}}{{{affixes}}}{{{body}}}"
 
@@ -2580,7 +2760,7 @@ def form(display: str = "pamtsyìp", body: str = r"""\Pronunciation{"pam.\t{ts}j
 class FormTests(unittest.TestCase):
     def test_form_with_pronunciation_word_type_examples_and_use_passes(self) -> None:
         body = (
-            r"""\Pronunciation{"pam.\t{ts}jIp} \Grammar{n.} \Category{fauna} \Sense{small sound."""
+            r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Grammar{n.} \Category{fauna} \Sense{small sound."""
             r" \Example*{Pamtsyìp.}{A little sound.} \Use[proverb]{\Example*{x}{y}}}"
             r" \SeeAlso{\Ref{-tsyìp}{\mbox{-tsyìp}}}"
         )
@@ -2593,9 +2773,9 @@ class FormTests(unittest.TestCase):
     def test_form_without_pronunciation_or_word_type_is_an_error(self) -> None:
         for body, missing in (
             (r"\Grammar{n.} \Sense{small sound.}", "\\Pronunciation"),
-            (r"""\Pronunciation{"pam.\t{ts}jIp} \Sense{small sound.}""", "\\Grammar"),
-            (r"""\Pronunciation{"pam.\t{ts}jIp}""", "has no \\Grammar"),
-            (r"""\Grammar{n.} \Pronunciation{"pam.\t{ts}jIp} \Sense{small sound.}""", "\\Grammar before"),
+            (r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Sense{small sound.}""", "\\Grammar"),
+            (r"""\Pronunciation{"pam.\t{ts}jIp\textcorner}""", "has no \\Grammar"),
+            (r"""\Grammar{n.} \Pronunciation{"pam.\t{ts}jIp\textcorner} \Sense{small sound.}""", "\\Grammar before"),
         ):
             with self.subTest(missing=missing):
                 messages = form_errors(pam(form(body=body)))
@@ -2608,12 +2788,12 @@ class FormTests(unittest.TestCase):
         self.assertTrue(any("\\Form must stand in" in m for m in messages), messages)
 
     def test_etymology_or_derivatives_in_a_form_is_an_error(self) -> None:
-        body = r"""\Pronunciation{"pam.\t{ts}jIp} \Grammar{n.} small. \Etymology{\Ref{pam}{pam}}"""
+        body = r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Grammar{n.} small. \Etymology{\Ref{pam}{pam}}"""
         messages = form_errors(pam(form(body=body)))
         self.assertTrue(any("belongs to the whole headword" in m for m in messages), messages)
 
     def test_use_in_a_form_is_an_error(self) -> None:
-        body = r"""\Pronunciation{"pam.\t{ts}jIp} \Grammar{n.} small. \Use[x]{y.} \Use[z]{w.}"""
+        body = r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Grammar{n.} small. \Use[x]{y.} \Use[z]{w.}"""
         messages = form_errors(pam(form(body=body)))
         self.assertTrue(any("\\Use must stand in" in m for m in messages), messages)
 
@@ -2696,13 +2876,13 @@ class FormTests(unittest.TestCase):
         self.assertTrue(any("'pamtsyìp'" in m and "headword" in m for m in messages), messages)
 
     def test_form_word_type_does_not_make_its_headword_an_affix(self) -> None:
-        body = r"""\Pronunciation{"pam.\t{ts}jIp} \Grammar{suf.} small."""
+        body = r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Grammar{suf.} small."""
         source = TSYIP + pam(form(body=body))
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         self.assertNotIn("pam", affix_entries(macros))
 
     SENSES = (
-        r"""\Pronunciation{"pam.\t{ts}jIp}"""
+        r"""\Pronunciation{"pam.\t{ts}jIp\textcorner}"""
         r" \Sense{\Grammar{n.} small sound. \Example*{x}{y}}"
         r" \Sense{\Grammar{adv.} softly. \Use[idiom]{\Example*{x}{y}} \Use[proverb]{\Example*{x}{y}}}"
     )
@@ -2711,13 +2891,13 @@ class FormTests(unittest.TestCase):
         self.assertEqual(form_errors(pam(form(body=self.SENSES))), [])
 
     def test_form_sense_without_word_type_is_an_error(self) -> None:
-        body = r"""\Pronunciation{"pam.\t{ts}jIp} \Sense{\Grammar{n.} small.} \Sense{softly.}"""
+        body = r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Sense{\Grammar{n.} small.} \Sense{softly.}"""
         messages = form_errors(pam(form(body=body)))
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("\\Sense has no \\Grammar", messages[0])
 
     def test_lone_sense_in_a_form_is_an_error(self) -> None:
-        body = r"""\Pronunciation{"pam.\t{ts}jIp} \Sense{\Grammar{n.} small.}"""
+        body = r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Sense{\Grammar{n.} small.}"""
         messages = form_errors(pam(form(body=body)))
         self.assertTrue(any("lone \\Sense" in m for m in messages), messages)
 
@@ -2745,7 +2925,7 @@ class FormTests(unittest.TestCase):
 
     def test_variant_spelled_like_its_form_needs_no_redirect(self) -> None:
         body = (
-            r"""\Pronunciation{"pam.\t{ts}jIp} \Variant{pam\cp{tsyìp}}{\Pronunciation{pam."\t{ts}jIp}}"""
+            r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Variant{pam\cp{tsyìp}}{\Pronunciation{pam."\t{ts}jIp\textcorner}}"""
             r" \Grammar{n.} small sound."
         )
         source = TSYIP + pam(rf"\Form{{\cp{{pam}}tsyìp}}{{\Ref{{-tsyìp}}{{x}}}}{{{body}}}")
@@ -2758,7 +2938,7 @@ class FormTests(unittest.TestCase):
         self.assertEqual(form_errors(pam(form(body=body))), [])
 
 
-FORM_REDIRECT = r"\Redirect{pamtsyìp}"
+FORM_REDIRECT = r"\Redirect{\cp{pam}tsyìp}"
 
 
 def form_redirect_errors(*extra: str, body: str = "") -> list[str]:
@@ -2780,7 +2960,7 @@ class FormRedirectTests(unittest.TestCase):
         self.assertIn("\\Redirect", messages[0])
 
     def test_redirect_naming_the_form_its_display_spells_is_an_error(self) -> None:
-        messages = form_redirect_errors(r"\Redirect{pamtsyìp}[pamtsyìp]")
+        messages = form_redirect_errors(r"\Redirect{\cp{pam}tsyìp}[pamtsyìp]")
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("drop the [pamtsyìp]", messages[0])
 
@@ -2791,7 +2971,7 @@ class FormRedirectTests(unittest.TestCase):
 
     def test_variant_in_a_form_redirects_to_the_form(self) -> None:
         body = (
-            r"""\Pronunciation{"pam.\t{ts}jIp} \Variant[short]{pamtsìp}{\Pronunciation{pam.tsIp}}"""
+            r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Variant[short]{pamtsìp}{\Pronunciation{pam.tsIp\textcorner}}"""
             r" \Grammar{n.} small sound."
         )
         self.assertEqual(
@@ -3320,6 +3500,15 @@ class HandMarkupTests(unittest.TestCase):
     """Marks a macro sets: typed by hand they are errors; the macros'
     arguments are checked."""
 
+    def test_closed_u_in_free_text_ipa_is_forest_u(self) -> None:
+        messages = chapter_markup(r'\Sense{x \Note{e.g.~\I{[i."vo.mum]}}}')
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn(r"\uU", messages[0])
+        self.assertEqual(chapter_markup(r'\Sense{x \Note{e.g.~\I{[i."vo.m\uU m]}}}'), [])
+
+    def test_letter_heading_may_name_both_u(self) -> None:
+        self.assertEqual(check_hand_markup_messages(r"\begin{Chapter}{U}{U \I{[u/U]}}\end{Chapter}"), [])
+
     def test_marks_typed_by_hand_are_errors(self) -> None:
         for markup, expected in (
             (r"\Sense{(+\emph{control}) touch.}", "\\Control"),
@@ -3454,6 +3643,9 @@ class HandMarkupTests(unittest.TestCase):
             (r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \InfixSlot{1}}", "not inf."),
             (r"\Sense{x \Spoken{kivol}{[ki.vol]}}", "brackets"),
             (r"\Sense{x \Spoken{kivol}{ki.vol*}}", "nucleus"),
+            (r'\Sense{x \Spoken{niä}{ni"{}\ae}}', "syllable dot"),
+            (r'\Sense{x \Spoken{kivol}{"ki. vol}}', "after a syllable dot"),
+            (r'\Sense{x \Spoken{sempul}{"{}sEm.pul}}', r"\uU"),
             (r"\Sense{x \Use[idiom, !stress change!]{y}}", "no ! in a label"),
             (r"\Derivatives{\Derivative{fteke}{\Note{requires \Ref{<iv>}} so that not}}", "holds a reference"),
         ):
