@@ -4180,6 +4180,22 @@ class LabelFamilyTests(unittest.TestCase):
         self.assertIn("lower case", messages[0])
         self.assertIn("swotulu", messages[0])
 
+    def test_every_affix_is_marked_productive_or_not(self) -> None:
+        self.assertEqual(
+            family_errors(
+                head("fì-", r"\Grammar{pref.} \Category{prod.}"),
+                head("me+", r"\Grammar{pref.} \Category{prod., dual}"),
+                head("sna-", r"\Grammar{pref.}", r"\Sense{\Category{prod.} x.} \Sense{\Category{unprod.} y.}"),
+                head("nì-", r"\Grammar{pref.}", r"\Sense{\Use[prod., on adj.s]{x.} \Use[unprod., on others]{y.}}"),
+                head("tul", r"\Grammar{vin.}", "run."),
+            ),
+            [],
+        )
+        messages = family_errors(head("-yu", r"\Grammar{suf.}", "agent."))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("-yu", messages[0])
+        self.assertIn("prod.", messages[0])
+
     def test_dem_pn_and_prop_n_are_off_the_list(self) -> None:
         for grammar in ("dem. pn.", "prop. n."):
             with self.subTest(grammar=grammar):

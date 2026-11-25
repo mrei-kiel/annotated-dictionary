@@ -2441,6 +2441,10 @@
 %   as most forms of its affix are (the ordinals in -ve ord. num., adj.); a
 %   demonstrative pn. or n. as its kin (tsapo pn., tsakem n.); \Scientific only
 %   in an entry, sense or use with flora, fauna or funga
+% Every affix says whether it is productive: \Category{prod.} or {unprod.} in its
+%   head; an affix productive only in part on each use, its condition in the
+%   label (\Use[prod., coll., on verbs] under -tseng, as nì- and sna-); case
+%   endings, infixes and number parts prod., their gloss naming what they go on
 % Marks a macro sets, one shape each: \Control{+} or \Control{-} before a perception
 %   verb's gloss, never as a use label; \Note{used with \Ref{tsnì}} for a
 %   usage note, in a head too (after a variant: \Note{no short plural}), (\emph{..})
@@ -2503,7 +2507,11 @@
       {
         \__dictionary_guide_word:e { \mark_use_first:nn { page } { dictionary-guide } }
         \hfil
-        \mark_if_eq:nnnnF { page } { dictionary-guide } { first } { last }
+        % by content: \mark_if_eq:nnnn compares the marks themselves, and the
+        % balanced columns of a letter's last page may carry one word's mark twice
+        \str_if_eq:eeF
+          { \mark_use_first:nn { page } { dictionary-guide } }
+          { \mark_use_last:nn { page } { dictionary-guide } }
           { \__dictionary_guide_word:e { \mark_use_last:nn { page } { dictionary-guide } } }
       }
   }

@@ -2668,6 +2668,9 @@ PLAIN_VERB = "si"
 # The Human figures and zero, numbers that are no adjective: num. alone. Every
 # other cardinal is num., adj., a fraction num., n.
 BARE_NUMBERS = ("'eyt", "nayn", "kew")
+# The word types of an affix headword, which says whether it is productive.
+AFFIX_WORD_TYPES = {"pref.", "suf.", "inf.", "circumfix"}
+PRODUCTIVITY_LABELS = {"prod.", "unprod."}
 # The categories under which a scientific name stands.
 SPECIES_CATEGORIES = {"flora", "fauna", "funga"}
 # The categories of a name, which is written with a capital.
@@ -2695,6 +2698,7 @@ def check_label_families(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     fauna or funga; no label said in words, no name in lower case."""
     yield from labels_in_words(macros)
     yield from lower_case_names(macros)
+    yield from unmarked_affixes(macros)
     categories: defaultdict[Macro, set[str]] = defaultdict(set)
     for macro in macros:
         if macro.name == "Category" and macro.parent is not None:
@@ -2734,6 +2738,32 @@ def check_label_families(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"scientific name in {name!r} without flora, fauna or funga: give the "
                     "category to its entry, sense or use"
                 )
+
+
+def unmarked_affixes(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """An affix headword that says nowhere whether it is productive: prod. or
+    unprod. in its head, a sense or a use label (nì-: one per use)."""
+    affixes: dict[Macro, bool] = {}
+    for macro in macros:
+        headword = enclosing_headword(macro)
+        if headword is None or enclosing_form(macro) is not None or in_gloss(macro):
+            continue
+        if macro.name == "Grammar" and AFFIX_WORD_TYPES & set(label_list(macro)):
+            affixes.setdefault(headword, False)
+        if macro.name == "Category":
+            items = set(label_list(macro))
+        elif macro.name in LABELLED and macro.option:
+            items = {item.strip() for item in macro.option.split(",")}
+        else:
+            continue
+        if items & PRODUCTIVITY_LABELS:
+            affixes[headword] = True
+    for headword, marked in affixes.items():
+        if not marked:
+            yield headword, (
+                f"affix {anchor_of(headword)!r} carries neither prod. nor unprod.: give it one, "
+                "in its head, or in each sense or use where it differs"
+            )
 
 
 def label_in_words(text: str, use_label: bool) -> tuple[str, str] | None:
