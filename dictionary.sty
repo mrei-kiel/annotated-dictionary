@@ -1982,8 +1982,8 @@
     \__dictionary_label:n {#1}
     \__dictionary_body:nn { SubUse } {#2}
   }
-% A word formed from the headword with productive affixes, of predictable
-% meaning: \Form[anchor]{display}{affixes}{body}, the anchor
+% A word formed from the headword, its formation and meaning predictable
+% (see the authoring reference): \Form[anchor]{display}{affixes}{body}, the anchor
 % derived from the display as a headword's, after the entry's
 % uses and before its lists. The affixes, a comma list of anchors, may also name another
 % headword the form is built with (ma + 'itan: maitan under ma); that word
@@ -1996,7 +1996,8 @@
 % numbered i., ii. of its own, with \Use in them as in a headword.
 % Every form has a \Redirect of its own spelling: \Redirect{fì\cp{trr}}
 % prints "fìtrr : trr ▹ fìtrr.", the headword written to the .aux by the
-% form (\Dictionary@formhead).
+% form (\Dictionary@formhead); none where it would stand right beside its
+% headword, nothing between them.
 % It replaces hyperref's \Form, which opens a PDF form and is not used here.
 \DeclareDocumentCommand{\Form}{o m m m}
   {
@@ -2419,19 +2420,25 @@
 % \Redirect[pl.]{ay'llngo}['llngo] for every irregular variant not spelled like a
 %   headword, and for homographs (also a regular number form spelled like another
 %   word: \Redirect[short pl.]{fil}[pil], the lenited count noun spelled like another
-%   word, headword, form or affix: \Redirect[short pl.]{eng}['eng] beside ‹eng›), a line of its own in its place in grapheme order; the
-%   targets anchors with commas between; \Redirect{fì\cp{trr}} for a form, its target
+%   word, headword, form or affix: \Redirect[short pl.]{eng}['eng] beside ‹eng›), a line of its own in its place in grapheme order; one
+%   target, an anchor; \Redirect{fì\cp{trr}} for a form, its target
 %   the anchor the display spells, printed after its headword (trr ▹ fìtrr); no anchor
 %   and no link to it, no IPA, no final period; labels coll., short, abbr., dual,
 %   trial, pl., short pl., agent., gen., dat., pat., top., perf, imperf, the same on
 %   the variant and its redirect; its display the variant's or form's, colour
 %   included
 % \Form{\cp{pam}tsyìp}{-tsyìp}{\Pronunciation{..} \Grammar{n.} \Sense{gloss.}}
-%   for a word built from the headword with productive affixes (or with another
-%   headword: ma + 'itan) and of predictable meaning, in its entry after the uses and
-%   before the lists, in grapheme order; its affixes a comma list of anchors, \Ref only for an
-%   affix shown otherwise than its head (kea: \Ref{a-}{-a}); its
-%   own link target, with a \Redirect of its spelling; body a small head with
+%   for a word built from the headword with affixes (or with another headword:
+%   ma + 'itan), its formation and its meaning predictable, else a headword; a
+%   changed spelling is no bar (nì'eng under 'engeng, keltsun under letsunslu, a
+%   lenited stem: supe under tute), nor is an affix unproductive on the whole
+%   (-nay: 'eylanay, -tu: matu), what the affix entry's \Category{prod.} or
+%   {unprod.} says of it in general; a form of a word (a contraction, a short or
+%   colloquial form) is a \Variant of it, never a headword or a \Use; in its entry
+%   after the uses and before the lists, in grapheme order; its affixes a comma
+%   list of anchors, \Ref only for an affix shown otherwise than its head (kea:
+%   \Ref{a-}{-a}); its own link target, with a \Redirect of its spelling, none
+%   where that would stand right beside its headword; body a small head with
 %   \Pronunciation and \Grammar,
 %   a \Sense with gloss, examples and \Use, then relation lists, no \Etymology or
 %   \Derivatives
@@ -2462,7 +2469,7 @@
 %   in an entry, sense or use with flora, fauna or funga
 % Every affix says whether it is productive: \Category{prod.} or {unprod.} in its
 %   head; an affix productive only in part on each use, its condition in the
-%   label (\Use[prod., coll., on verbs] under -tseng, as nì- and sna-); case
+%   label (\Use[prod., on pron.s to mean] under nì-, as sna-); case
 %   endings, infixes and number parts prod., their gloss naming what they go on
 % Marks a macro sets, one shape each: \Control{+} or \Control{-} before a perception
 %   verb's gloss, never as a use label; \Note{used with \Ref{tsnì}} for a

@@ -126,6 +126,19 @@ AFFIX_TYPES = ("pref.", "suf.", "inf.", "circumfix")
 # Headwords built into words like an affix, which list no Derivatives either:
 # the auxiliary verb si of every n. si verb.
 AFFIX_LIKE_ENTRIES = ("si",)
+# Headwords built of one word and affixes that build forms elsewhere, which the
+# owner has ruled headwords: their meaning not predictable, or the affix
+# unproductive on that kind of word.
+FORM_STAYS = frozenset({
+    # -tsyìp words of unpredictable meaning
+    "'oratsyìp", "sa'nutsyìp", "hawtsyìp", "hufwetsyìp", "ingyentsyìp", "mawuptsyìp",
+    "nantangtsyìp", "palulukantsyìp", "parultsyìp", "puktsyìp", "pìwopxtsyìp", "ramtsyìp",
+    "skxirtsyìp", "snatanhìtsyìp", "srungtsyìp", "säfleltsyìp", "säwäsultsyìp",
+    "trrpxìvitsyìp", "tskxaytsyìp", "tsongtsyìp", "txeptsyìp", "tìsyortsyìp", "utraltsyìp",
+    "vultsyìp", "yawntutsyìp",
+    # causatives, agent nouns, a pronoun and a ke- word ruled to stay
+    "eykil", "reykol", "tsweykayon", "mìnyu", "zeykoyu", "mohe", "keve'o",
+})
 # Each list's symbol, as its row in the Abbreviations chapter starts.
 LIST_SYMBOLS = {
     "Etymology": "<",
@@ -3111,9 +3124,49 @@ def affix_form_types(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
                 )
 
 
+def headwords_like_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+    """A headword whose \\Etymology is one word and affixes that each build
+    forms elsewhere and are productive on the whole (\\Category{prod.}, or an
+    infix), not one the owner has ruled a headword (FORM_STAYS): a form of
+    that word, or a stay to record."""
+    children = children_of(macros)
+    affixes = affix_entries(macros)
+    # affixes labelled productive on the whole, in their head (an infix is)
+    productive = {
+        anchor_of(macro.parent) for macro in macros
+        if macro.name == "Category" and macro.parent is not None
+        and macro.parent.name == "Headword" and "prod." in label_list(macro)
+    }
+    building: set[str] = set()
+    for macro in macros:
+        if macro.name == FORM_MACRO:
+            building |= {
+                anchor_of(child) for child in children[macro]
+                if child.name == "Ref" and child.container is macro.arguments[2]
+            }
+    for macro in macros:
+        if macro.name != "Etymology":
+            continue
+        entry = macro.parent
+        if entry is None or entry.name != "Headword" or anchor_of(entry) in FORM_STAYS:
+            continue
+        parts = [anchor_of(child) for child in children[macro] if child.name == "Ref"]
+        words = [part for part in parts if part not in affixes]
+        marks = [part for part in parts if part in affixes]
+        if len(words) == 1 and marks and all(
+            mark in building and (mark in productive or mark.startswith("<")) for mark in marks
+        ):
+            yield entry, "headwords like forms", (
+                f"headword {anchor_of(entry)!r} is {words[0]!r} with {', '.join(marks)}, "
+                f"which build forms: a form of {words[0]!r}, or a ruled stay in FORM_STAYS"
+            )
+
+
 def label_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
-    """The notices on labels: a form typed unlike its affix's family."""
-    return affix_form_types(macros)
+    """The notices on labels: a form typed unlike its affix's family; a
+    headword built as forms are."""
+    yield from affix_form_types(macros)
+    yield from headwords_like_forms(macros)
 
 
 def variant_labels(macro: Macro) -> str:
@@ -3347,6 +3400,11 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield macro, "\\Redirect must not end in a hand-written period; the macro sets it"
         if not items or any(len(item.arguments) > 1 for item in items):
             yield macro, "\\Redirect targets are anchors, separated by commas"
+        elif len(items) > 1:
+            yield macro, (
+                "\\Redirect has one target: the spelling is a variant of one word, "
+                "the other words its headword or variant"
+            )
         for reference, message, valid in redirect_targets(macro, items, headwords, forms):
             if message is not None:
                 yield reference, message
@@ -3355,8 +3413,42 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             for form in word_forms(display.text):
                 redirected[(form, reference.arguments[0].text.strip())].append(variant_labels(macro))
 
+    # two headwords each giving the other as a variant: one word, one headword
+    variant_of: dict[str, set[str]] = defaultdict(set)
+    for macro in macros:
+        if macro.name in VARIANTS and macro.parent is not None and enclosing_form(macro) is None:
+            entry = enclosing_headword(macro)
+            if entry is not None:
+                variant_of[anchor_of(entry)] |= word_forms(macro.arguments[0].text)
+    spelling_of = {anchor: word_forms(macro.arguments[1].text) for anchor, macro in headwords.items()}
+    spelled_by: dict[str, set[str]] = defaultdict(set)
+    for anchor, spellings in spelling_of.items():
+        for spelling in spellings:
+            spelled_by[spelling].add(anchor)
+    for anchor, macro in headwords.items():
+        others = {other for spelling in variant_of[anchor] for other in spelled_by[spelling]}
+        for other in sorted(others):
+            if anchor < other and spelling_of[anchor] & variant_of[other]:
+                yield macro, (
+                    f"headwords {anchor!r} and {other!r} give each other as a variant: "
+                    "one is the headword, the other its variant with a \\Redirect"
+                )
+
+    beside = forms_beside_their_headword(macros, forms)
+    for macro in macros:
+        if macro.name != "Redirect" or macro.option is not None or macro.parent is not None:
+            continue
+        anchor = macro.arguments[1].text.strip()
+        if anchor in beside and word_forms(macro.arguments[0].text) <= word_forms(forms[anchor].arguments[1].text):
+            yield macro, (
+                f"\\Redirect of the form {anchor!r} stands beside its headword, nothing "
+                "between them: drop it"
+            )
+
     for anchor, form in forms.items():
         for spelling in sorted(word_forms(form.arguments[1].text) - spelled_headwords):
+            if anchor in beside:
+                continue
             if (spelling, anchor) not in redirected:
                 yield form, (
                     f"form {anchor!r} has no \\Redirect of its spelling {spelling!r}: "
@@ -3425,6 +3517,44 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"{' (from the variant before it)' if macro in inherited else ''}, its \\Redirect "
                     f"{' or '.join(repr(label or 'none') for label in labels)}"
                 )
+
+
+def forms_beside_their_headword(macros: list[Macro], forms: dict[str, Macro]) -> set[str]:
+    """The forms whose spelling sorts right beside their headword, no
+    headword or other redirect between (the redirects of the headword's own
+    forms not counted), in the headword's letter: a redirect there would send
+    the reader to the next line, so they have none."""
+    keys = entry_keys(macros)
+    by_path: dict[Path, list[tuple[Macro, CollationKey]]] = defaultdict(list)
+    for macro, (key, _) in keys.items():
+        by_path[macro.path].append((macro, key))
+    beside: set[str] = set()
+    for anchor, form in forms.items():
+        head = enclosing_headword(form)
+        if head is None or head not in keys:
+            continue
+        own = {
+            other for other, macro in forms.items() if enclosing_headword(macro) is head
+        }
+        line = [
+            (macro, key) for macro, key in by_path[head.path]
+            if macro is head or macro.name != "Redirect"
+            or not {t.strip() for t in macro.arguments[1].text.split(",")} <= own
+        ]
+        index = next(i for i, (macro, _) in enumerate(line) if macro is head)
+        head_key = line[index][1]
+        key = collation_key(headword_word(form.arguments[1].text), main_ipa(form.arguments[-1].text))
+        if not key or not head_key or key[0] != head_key[0]:
+            continue
+        if key >= head_key:
+            following = line[index + 1][1] if index + 1 < len(line) else None
+            if following is None or following > key:
+                beside.add(anchor)
+        else:
+            preceding = line[index - 1][1] if index > 0 else None
+            if preceding is None or preceding < key:
+                beside.add(anchor)
+    return beside
 
 
 COUNT_NOUN_TYPES = {"n.", "countable n.", "rarely countable n."}

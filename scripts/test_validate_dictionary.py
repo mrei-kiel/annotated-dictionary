@@ -2686,7 +2686,7 @@ REDIRECTS = r"""
 \Redirect[trial]{pxen\textsuperscript{\on{2}}}['en]
 \Redirect[short pl., agent.]{sal}[tsa'u]
 \Redirect{\cp{tse}nge}[tseng]
-\Redirect{tsa\cp{tse}nge}[tsatseng, tseng]
+\Redirect{tsa\cp{tse}nge}[tsatseng]
 """
 
 
@@ -3264,7 +3264,7 @@ class FormTests(unittest.TestCase):
             r" \Grammar{n.} small sound."
         )
         source = TSYIP + pam(rf"\Form{{\cp{{pam}}tsyìp}}{{\Ref{{-tsyìp}}{{x}}}}{{{body}}}")
-        source += "\n" + FORM_REDIRECT
+        source += "\n" + PAMREL + "\n" + FORM_REDIRECT
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         self.assertEqual([message for _, message in check_variants(macros)], [])
 
@@ -3274,6 +3274,8 @@ class FormTests(unittest.TestCase):
 
 
 FORM_REDIRECT = r"\Redirect{\cp{pam}tsyìp}"
+# a headword between pam and pamtsyìp (r before ts)
+PAMREL = r"""\Headword{\B{\cp{pam}rel}}{\Pronunciation{"pam.REl} \Grammar{n.} \Sense{writing.}}"""
 
 
 def form_redirect_errors(*extra: str, body: str = "") -> list[str]:
@@ -3286,16 +3288,62 @@ def form_redirect_errors(*extra: str, body: str = "") -> list[str]:
 
 class FormRedirectTests(unittest.TestCase):
     def test_form_with_a_redirect_through_its_headword_passes(self) -> None:
-        self.assertEqual(form_redirect_errors(FORM_REDIRECT), [])
+        self.assertEqual(form_redirect_errors(PAMREL, FORM_REDIRECT), [])
 
     def test_form_without_a_redirect_is_an_error(self) -> None:
-        messages = form_redirect_errors()
+        messages = form_redirect_errors(PAMREL)
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("'pamtsyìp'", messages[0])
         self.assertIn("\\Redirect", messages[0])
 
+    def test_redirect_with_two_targets_is_an_error(self) -> None:
+        messages = form_redirect_errors(PAMREL, FORM_REDIRECT, r"\Redirect{pa}[pam, pamrel]")
+        self.assertEqual(len([m for m in messages if "one target" in m]), 1, messages)
+
+    def test_headwords_naming_each_other_as_variants_is_an_error(self) -> None:
+        krra = r"""\Headword{\B{\cp{krr}a}}{\Pronunciation{"k\s{r}.a} \Variant{a \cp{krr}}{\Pronunciation{a "k\s{r}}} \Grammar{conj.} \Sense{when.}}"""
+        akrr = r"""\Headword{\B{a \cp{krr}}}{\Pronunciation{a "k\s{r}} \Variant{\cp{krr}a}{\Pronunciation{"k\s{r}.a}} \Grammar{conj.} \Sense{when.}}"""
+        source = akrr + "\n" + krra
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        messages = [message for _, message in check_variants(macros)]
+        self.assertEqual(len([m for m in messages if "each other" in m]), 1, messages)
+
+    def test_headword_naming_another_as_variant_one_way_passes(self) -> None:
+        krra = r"""\Headword{\B{\cp{krr}a}}{\Pronunciation{"k\s{r}.a} \Variant{a \cp{krr}}{\Pronunciation{a "k\s{r}}} \Grammar{conj.} \Sense{when.}}"""
+        akrr = r"""\Headword{\B{a \cp{krr}}}{\Pronunciation{a "k\s{r}} \Grammar{conj.} \Sense{when.}}"""
+        source = akrr + "\n" + krra
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        messages = [message for _, message in check_variants(macros)]
+        self.assertFalse([m for m in messages if "each other" in m], messages)
+
+    def test_form_beside_its_headword_needs_no_redirect(self) -> None:
+        # nothing stands between pam and where pamtsyìp would go
+        self.assertEqual(form_redirect_errors(), [])
+
+    def test_form_redirect_beside_its_headword_is_an_error(self) -> None:
+        messages = form_redirect_errors(FORM_REDIRECT)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("stands beside", messages[0])
+
+    def test_redirect_of_another_form_of_the_headword_does_not_stand_between(self) -> None:
+        # pamrel, a form of pam too, has its redirect dropped beside pam as well
+        pamrel_form = form(r"\cp{pam}rel", body=r"""\Pronunciation{"pam.REl} \Grammar{n.} \Sense{writing.}""")
+        source = TSYIP + pam(pamrel_form + " " + form(r"\cp{pam}tsyìp"))
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        self.assertEqual([message for _, message in check_variants(macros)], [])
+
+    def test_form_of_another_letter_needs_its_redirect(self) -> None:
+        # fìpam would stand in the f chapter, far from pam
+        fipam = form(r"fì\cp{pam}", body=r"""\Pronunciation{fI."pam} \Grammar{n.} \Sense{this sound.}""",
+                     affixes=r"\Ref{-tsyìp}{\mbox{-tsyìp}}")
+        source = TSYIP + pam(fipam)
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        messages = [message for _, message in check_variants(macros)]
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'fìpam'", messages[0])
+
     def test_redirect_naming_the_form_its_display_spells_is_an_error(self) -> None:
-        messages = form_redirect_errors(r"\Redirect{\cp{pam}tsyìp}[pamtsyìp]")
+        messages = form_redirect_errors(PAMREL, r"\Redirect{\cp{pam}tsyìp}[pamtsyìp]")
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("drop the [pamtsyìp]", messages[0])
 
@@ -3310,11 +3358,11 @@ class FormRedirectTests(unittest.TestCase):
             r" \Grammar{n.} small sound."
         )
         self.assertEqual(
-            form_redirect_errors(FORM_REDIRECT, r"\Redirect[short]{pamtsìp}[pamtsyìp]", body=body),
+            form_redirect_errors(PAMREL, FORM_REDIRECT, r"\Redirect[short]{pamtsìp}[pamtsyìp]", body=body),
             [],
         )
         messages = form_redirect_errors(
-            FORM_REDIRECT, r"\Redirect[short]{pamtsìp}[pam]", body=body,
+            PAMREL, FORM_REDIRECT, r"\Redirect[short]{pamtsìp}[pam]", body=body,
         )
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("'pamtsyìp'", messages[0])
@@ -4302,6 +4350,32 @@ def family_notices(*entries: str) -> list[tuple[str, str]]:
 
 def head(display: str, labels: str, body: str = "x.") -> str:
     return r"\Headword{" + display + r"}{\Pronunciation{x} " + labels + " " + body + "}"
+
+
+class HeadwordsLikeFormsTests(unittest.TestCase):
+    PE = head("-pe", r"\Grammar{suf.} \Category{prod.}")
+    TU = head("-tu", r"\Grammar{suf.} \Category{unprod.}")
+    PAM = head("pam", r"\Grammar{n.}", r"\Sense{sound.} \Form{\cp{pam}pe}{-pe}{\Grammar{inter.} \Sense{which sound?}}"
+               r" \Form{\cp{pam}tu}{-tu}{\Grammar{n.} \Sense{sounder.}}")
+
+    def like_forms(self, *entries: str) -> list[str]:
+        return [m for kind, m in family_notices(*entries) if kind == "headwords like forms"]
+
+    def test_headword_of_one_word_and_a_productive_affix_building_forms_is_a_notice(self) -> None:
+        tsampe = head(r"\cp{tsam}pe", r"\Grammar{inter.}", r"\Sense{which war?} \Etymology{tsam, -pe}")
+        messages = self.like_forms(self.PE, self.TU, self.PAM, tsampe)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'tsampe'", messages[0])
+        self.assertIn("form of 'tsam'", messages[0])
+
+    def test_unproductive_affix_two_words_or_a_ruled_stay_pass(self) -> None:
+        tsamtu = head(r"\cp{tsam}tu", r"\Grammar{n.}", r"\Sense{warrior.} \Etymology{tsam, -tu}")
+        two = head(r"\cp{tsam}pampe", r"\Grammar{inter.}", r"\Sense{x.} \Etymology{tsam, pam, -pe}")
+        stay = head(r"\cp{puk}tsyìp", r"\Grammar{n.}", r"\Sense{booklet.} \Etymology{puk, -tsyìp}")
+        tsyip = head("-tsyìp", r"\Grammar{suf.} \Category{prod.}")
+        pam = head("pam", r"\Grammar{n.}", r"\Sense{sound.} \Form{\cp{pam}tsyìp}{-tsyìp}{\Grammar{n.} \Sense{small sound.}}")
+        self.assertEqual(self.like_forms(self.PE, self.TU, self.PAM, tsamtu, two), [])
+        self.assertEqual(self.like_forms(tsyip, pam, stay), [])
 
 
 class LabelFamilyTests(unittest.TestCase):
