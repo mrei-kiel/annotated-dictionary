@@ -833,7 +833,7 @@ class HeadTests(unittest.TestCase):
     def test_U_in_a_pronunciation_is_an_error(self) -> None:
         for body in (
             r"\Pronunciation{sR\uU N} \Pronunciation{sRUN}",
-            r"""\Pronunciation{"Pa.v\uU n} \Pronunciation[coll.]{.vUn}""",
+            r"""\Pronunciation{"Pa.v\uU n} \Pronunciation[coll.]{"Pa.vUn}""",
         ):
             with self.subTest(body=body):
                 messages = head_errors(r"\Headword{\B{x}}{" + body + r" \Grammar{n.} x.}")
@@ -1099,6 +1099,29 @@ class AffixDotTests(unittest.TestCase):
         self.assertEqual(len([m for m in ipa_errors(bad) if "dot" in m]), 1)
 
 
+class WholeWordTests(unittest.TestCase):
+    def test_pronunciation_of_a_word_is_whole(self) -> None:
+        # a colloquial reduction says the whole word: vo.spI."Paw, not .spI.
+        for body in (r"\Pronunciation[coll.]{.spI.} ", r'\Pronunciation{"wEjk\textcorner.} '):
+            with self.subTest(body=body):
+                messages = [m for m in ipa_errors(ipa_entry('"ka.ma', body=body)) if "whole" in m]
+                self.assertEqual(len(messages), 1, messages)
+        entry = ipa_entry('"ka.ma', body=r'\Pronunciation[coll.]{"kma} ')
+        self.assertEqual([m for m in ipa_errors(entry) if "whole" in m], [])
+
+    def test_affix_may_start_or_end_with_a_dot(self) -> None:
+        self.assertEqual(ipa_errors(ipa_entry(".tu", display="-tu", grammar="suf.")), [])
+
+
+class ReefInfixTests(unittest.TestCase):
+    def test_reef_form_of_a_marked_verb_repeats_its_marks(self) -> None:
+        bad = ipa_entry(r'k\ae."m*u.N*E', grammar="vtr.", body=r'\Reef{kämùnge}{k\ae."mU.NE} ')
+        messages = [m for m in ipa_errors(bad) if "infix" in m]
+        self.assertEqual(len(messages), 1, messages)
+        good = ipa_entry(r'k\ae."m*u.N*E', grammar="vtr.", body=r'\Reef{kämùnge}{k\ae."m*U.N*E} ')
+        self.assertEqual([m for m in ipa_errors(good) if "infix" in m], [])
+
+
 class ReefEqualTests(unittest.TestCase):
     def test_reef_form_said_as_the_forest_one_is_an_error(self) -> None:
         entry = ipa_entry(r'"f\s{r}.tu', display=r"\cp{frr}tu", body=r'\Reef{\cp{frr}tu}{"f\s{r}.tu} ')
@@ -1209,10 +1232,13 @@ class IpaNoticeTests(unittest.TestCase):
         self.assertEqual(ipa_errors(entry), [])
 
     def test_fragment_needs_no_stress(self) -> None:
+        # a fragment ending in a dot is reported as a fragment only
         for ipa in (".ka.ma", "ka.ma.", "-ka.ma", "ka.ma-"):
             with self.subTest(ipa=ipa):
                 self.assertEqual(shape_kinds(ipa_entry(ipa)), [])
-                self.assertEqual(ipa_errors(ipa_entry(ipa)), [])
+                messages = ipa_errors(ipa_entry(ipa))
+                self.assertEqual(messages, [m for m in messages if "fragment" in m])
+                self.assertEqual(len(messages), ipa.startswith(".") or ipa.endswith("."))
 
     def test_affix_needs_no_stress_and_may_lack_a_vowel(self) -> None:
         self.assertEqual(shape_kinds(ipa_entry("al.m", display="<alm>", grammar="inf.")), [])

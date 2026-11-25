@@ -2179,6 +2179,11 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield from check_ipa_guards(
                 macro, forest_ipa, "Forest", FOREST_SOUNDS, not affix, affix=affix
             )
+            if not affix and forest_ipa.strip().startswith(".") | forest_ipa.strip().endswith("."):
+                yield macro, (
+                    f"\\Pronunciation {forest_ipa.strip()!r} is a fragment: a pronunciation, "
+                    "a colloquial one too, says the whole word"
+                )
             if macro.option != COLLOQUIAL:
                 main_forest_ipa[macro.path] = forest_ipa
             follows = previous_end.get(macro.path)
@@ -2209,6 +2214,12 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 yield macro, (
                     f"\\Reef {macro.arguments[1].text.strip()!r} is said as the Forest "
                     "pronunciation before it; a Reef form shows how Reef differs: drop it"
+                )
+            if forest_ipa.count(INFIX_DOT) != macro.arguments[1].text.count(INFIX_DOT):
+                yield macro, (
+                    f"\\Reef {macro.arguments[1].text.strip()!r}: the Forest pronunciation "
+                    f"{forest_ipa.strip()!r} marks its infix places with {INFIX_DOT}; mark them "
+                    "in the Reef form too"
                 )
 
     yield from check_affix_dots(macros, affixes)
