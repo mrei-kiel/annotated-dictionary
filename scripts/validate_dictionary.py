@@ -1282,6 +1282,168 @@ def entry_word_types(macros: list[Macro]) -> dict[str, set[str]]:
     return kinds
 
 
+# Derivative glosses that cannot be a cut of their target's: ayngenga's names
+# its target's base (form of aynga) in a bracket, kuma's opens with a usage note.
+GLOSS_CUT_EXCEPTIONS = {"ayngenga", "kuma"}
+GLOSS_LABEL_PATTERN = re.compile(r"\s*\(\\(?:Grammar|Category)\{[^}]*\}\)")
+
+
+def gloss_words(text: str) -> str:
+    """A gloss as words, for comparing a derivative's with its target's: no
+    literal reading, scientific name or source; references as their words,
+    notes as brackets, other markup out, one case."""
+    text = re.sub(r"\\(?:Literally|Scientific|Source)\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}", "", text)
+    text = re.sub(r"\\Ref(?:\[[^\]]*\])?\{[^}]*\}\{([^}]*)\}", r"\1", text)
+    text = re.sub(r"\\Ref(?:\[[^\]]*\])?\{([^}]*)\}", r"\1", text)
+    text = re.sub(r"\\Note\{((?:[^{}]|\{[^{}]*\})*)\}", r"(\1)", text)
+    text = re.sub(r"\\(?:emph|textit|N|B|I)\{((?:[^{}]|\{[^{}]*\})*)\}", r"\1", text)
+    text = text.replace("\\hyp{}", "-").replace("\\slash", "/").replace("\\-", "").replace("~", " ")
+    text = re.sub(r"\\[A-Za-z]+\*?(\[[^\]]*\])?", "", text)
+    text = re.sub(r"[{}`'\"]", "", text)
+    return " ".join(text.split()).strip(" .").casefold()
+
+
+def gloss_items(text: str) -> list[str]:
+    """A gloss's items, split at the commas and semicolons outside brackets."""
+    found, depth, current = [], 0, ""
+    for char in gloss_words(text):
+        depth += (char == "(") - (char == ")")
+        if char in ",;" and depth == 0:
+            found.append(current.strip())
+            current = ""
+        else:
+            current += char
+    found.append(current.strip())
+    return [item for item in found if item]
+
+
+def is_gloss_cut(gloss: list[str], target: list[str]) -> bool:
+    """Every item of the gloss a target item, or one without its brackets, in the target's order."""
+    position = 0
+    for item in gloss:
+        while position < len(target) and item not in (
+            target[position], " ".join(re.sub(r"\([^()]*\)", "", target[position]).split())
+        ):
+            position += 1
+        if position == len(target):
+            return False
+        position += 1
+    return True
+
+
+def part_glosses(owner: Macro, children: dict[Macro, list[Macro]]) -> list[list[str]]:
+    """The gloss items of each sense, use and sub-use of a headword or form:
+    its first sentence, before its examples and lists, without a leading
+    label, note or usage instruction."""
+    found = []
+    stack = list(children[owner])
+    while stack:
+        part = stack.pop(0)
+        if part.name not in PARTS:
+            continue
+        stack[:0] = children[part]
+        body = part.arguments[-1]
+        first = min(
+            (
+                child.start for child in children[part]
+                if child.container is body and child.name in ("Example", "Example*", "Source", FORM_MACRO) + PARTS + LISTS
+            ),
+            default=body.end,
+        )
+        text = part.source[body.start:first]
+        text = re.sub(r"^\s*(\\(?:Grammar|Category|Control)\{[^}]*\}\s*)+", "", text)
+        text = re.sub(r"^\s*\\Note\{(?:[^{}]|\{[^{}]*\})*\}\s*", "", text)
+        text = re.sub(r"^\s*\\emph\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\.\}\s*", "", text)
+        text = re.sub(r"^\s*,?\s*\\emph\{(?:sentence|manner|tag question)\}\s*", "", text)
+        text = re.split(r"(?<!s\.o)(?<!s\.t)(?<!e\.g)(?<!i\.e)\.\s+(?=\\|[A-Z(`])", text.strip())[0]
+        if gloss_words(text):
+            found.append(gloss_items(text))
+    return found
+
+
+def check_derivative_glosses(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """A derivative gloss is its target's gloss or a cut of it (whole items or
+    brackets dropped, nothing added, reordered or reworded; a word type or
+    category label may follow), and every parent glosses a target alike. An
+    affix's derivatives keep their formula (perfective past infix)."""
+    children = children_of(macros)
+    owners = {anchor_of(m): m for m in macros if m.name in ("Headword", FORM_MACRO)}
+    affixes = affix_entries(macros)
+    by_target: dict[str, list[Macro]] = defaultdict(list)
+    for macro in macros:
+        if macro.name != "Derivative":
+            continue
+        target = macro.arguments[0].text.strip()
+        owner = owners.get(target)
+        if owner is None or target in affixes or target in GLOSS_CUT_EXCEPTIONS:
+            continue
+        by_target[target].append(macro)
+        mine = gloss_items(GLOSS_LABEL_PATTERN.sub("", macro.arguments[2].text))
+        glosses = part_glosses(owner, children)
+        if not any(is_gloss_cut(mine, items) for items in glosses + [sum(glosses, [])]):
+            yield macro, (
+                f"\\Derivative {target!r} gloss is not its target's gloss or a cut of it: "
+                "copy the target's words, dropping whole items or brackets"
+            )
+    for target, lines in by_target.items():
+        if len({gloss_words(line.arguments[2].text) for line in lines}) > 1:
+            for line in lines:
+                yield line, f"\\Derivative {target!r} is glossed otherwise elsewhere: one gloss under every parent"
+
+
+def word_order_of_parts(head: str, parts: list[str]) -> list[str] | None:
+    """The parts as they stand in the headword's letters, an infix right
+    after the word it sits in; None where a part cannot be found (a
+    contraction: pa'o in fa)."""
+    def letters(text: str) -> str:
+        return spelling(text).casefold().strip("-+<>‹› ")
+
+    word = letters(head)
+    infixes = [part for part in parts if part.startswith("<")]
+    cut_at: dict[str, int] = {}
+    for part in infixes:
+        found = word.find(letters(part))
+        if found < 0:
+            return None
+        cut_at[part] = found
+        word = word[:found] + word[found + len(letters(part)):]
+    keys: dict[str, float] = {}
+    spans: list[tuple[int, int]] = []
+    # the longer parts first, so a short one (ay+) is not found inside a longer (way)
+    for part in sorted((p for p in parts if p not in infixes), key=lambda p: -len(letters(p))):
+        found = word.find(letters(part))
+        while found >= 0 and any(found < end and start < found + len(letters(part)) for start, end in spans):
+            found = word.find(letters(part), found + 1)
+        if not letters(part) or found < 0:
+            return None
+        spans.append((found, found + len(letters(part))))
+        keys[part] = found + len(letters(part)) / 1000
+    for part, at in cut_at.items():
+        hosts = [key for key in keys.values() if int(key) <= at]
+        keys[part] = (max(hosts) if hosts else 0) + 0.0005
+    return sorted(parts, key=lambda part: keys[part])
+
+
+def part_order_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+    """An \\Etymology whose parts stand otherwise than in the word: word
+    order, an affix after the word it sits on (txewluke < txew, luke; eykil
+    < il, <eyk>). Parts a word holds contracted cannot be placed and pass."""
+    for macro in macros:
+        if macro.name != "Etymology" or macro.parent is None or macro.parent.name != "Headword":
+            continue
+        # the anchors of the comma list, a \Ref item by its anchor
+        listed = re.sub(r"\\Ref(?:\[[^\]]*\])?\{([^}]*)\}(?:\{[^}]*\})?", r"\1", macro.arguments[0].text)
+        parts = [item.strip() for item in listed.split(",") if item.strip()]
+        if len(parts) < 2:
+            continue
+        wanted = word_order_of_parts(macro.parent.arguments[1].text, parts)
+        if wanted is not None and wanted != parts:
+            yield macro, "parts out of word order", (
+                f"\\Etymology of {anchor_of(macro.parent)!r} names {', '.join(parts)}; in word order "
+                f"{', '.join(wanted)}"
+            )
+
+
 def etymology_level_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
     """An \\Etymology naming a part and that part's own part (koaktan < koaktu,
     koak, -an): it names its immediate parts only. A notice, as a few words
@@ -4793,6 +4955,10 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         report_error(macro, message)
         errors += 1
 
+    for macro, message in check_derivative_glosses(macros):
+        report_error(macro, message)
+        errors += 1
+
     notices: Counter[str] = Counter()
     # a head's spelling, for a bold word that names it; homographs name none
     head_spellings: dict[str, list[str]] = defaultdict(list)
@@ -4811,6 +4977,7 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         ),
         ((macro, "one-way \\SeeAlso links", message) for macro, message in relation_notices(macros)),
         etymology_level_notices(macros),
+        part_order_notices(macros),
         source_notices(macros),
         label_notices(macros),
         placement_notices(macros),

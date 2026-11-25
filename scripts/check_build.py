@@ -31,6 +31,8 @@ HEADING_SIZE_MIN = 13.0
 REGISTER_CEILING = 40
 
 TARGET_DISPLAY = re.compile(r"^\\Dictionary@targetdisplay ?\{([^{}]*)\}", re.MULTILINE)
+# a target's anchor and its display's plain spelling ({=8}{'ur})
+TARGET_WITH_DISPLAY = re.compile(r"^\\Dictionary@targetdisplay ?\{([^{}]*)\}\{([^{}\\]*)\}$", re.MULTILINE)
 REGISTER = re.compile(r"\\[gl]__dictionary_[^=\\]*=\\count\d+|\\c@Dictionary\w*=\\count\d+")
 # The log line dictionary.sty writes where a letter begins; before the first,
 # the front matter.
@@ -99,24 +101,31 @@ class Build:
         return self._chunks[page_number]
 
 
+def line_below(chunks: list[Chunk], x: float, y: float, display: str) -> bool:
+    """Whether a line starts just below a target at (x, y): a chunk at its x,
+    or the target's own display at its height wherever pypdf places it (it
+    reports a chunk at the x of the text written before it in the stream:
+    the right column's ’ur at the left column's b)."""
+    word = display.replace("'", "’")
+    return any(
+        0 < y - c.y <= TARGET_RISE_MAX and (-1 <= c.x - x <= TARGET_SHIFT_MAX or c.text == word)
+        for c in chunks
+    )
+
+
 def check_link_targets(build: Build) -> list[str]:
     """Every headword's, redirect's and form's target just above the start of its own line."""
-    anchors = TARGET_DISPLAY.findall(build.aux)
+    displays = dict(TARGET_WITH_DISPLAY.findall(build.aux))
     destinations = build.reader.named_destinations
     cases = []
-    for anchor in anchors:
+    for anchor in TARGET_DISPLAY.findall(build.aux):
         destination = destinations.get(link_name(anchor))
         if destination is None:
             cases.append(f"{anchor}: no target")
             continue
         page = build.reader.get_destination_page_number(destination)
         x, y = float(destination.left), float(destination.top)
-        below = [
-            c
-            for c in build.chunks(page)
-            if -1 <= c.x - x <= TARGET_SHIFT_MAX and 0 < y - c.y <= TARGET_RISE_MAX
-        ]
-        if not below:
+        if not line_below(build.chunks(page), x, y, displays.get(anchor, "")):
             cases.append(f"{anchor}: p. {page + 1}, no line starts below it")
     return cases
 

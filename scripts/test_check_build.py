@@ -33,6 +33,20 @@ class LogTests(unittest.TestCase):
         # badness 10000 only, and none from the narrow columns of the letters
         self.assertEqual(check_build.check_front_matter_lines(SimpleNamespace(log=LOG)), ["lines 23--34"])
 
+    def test_a_target_with_its_line_below_passes(self) -> None:
+        chunks = [check_build.Chunk(302.6, 758.9, 10.9, "’ur")]
+        self.assertTrue(check_build.line_below(chunks, 302.6, 772.5, "'ur"))
+
+    def test_a_line_misplaced_by_the_extraction_is_found_by_its_display(self) -> None:
+        # pypdf reports the right column's ’ur at the x of the left column's b
+        # written just before it in the content stream
+        chunks = [check_build.Chunk(80.5, 758.9, 10.9, "b"), check_build.Chunk(80.5, 758.9, 10.9, "’ur")]
+        self.assertTrue(check_build.line_below(chunks, 302.6, 772.5, "'ur"))
+
+    def test_a_target_with_nothing_below_fails(self) -> None:
+        chunks = [check_build.Chunk(80.5, 758.9, 10.9, "b"), check_build.Chunk(302.6, 700.0, 10.9, "’ur")]
+        self.assertFalse(check_build.line_below(chunks, 302.6, 772.5, "'ur"))
+
     def test_a_log_without_letters_is_front_matter_throughout(self) -> None:
         log = "Underfull \\hbox (badness 10000) in paragraph at lines 5--6\n"
         self.assertEqual(check_build.check_front_matter_lines(SimpleNamespace(log=log)), ["lines 5--6"])

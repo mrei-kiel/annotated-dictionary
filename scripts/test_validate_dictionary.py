@@ -45,6 +45,7 @@ from validate_dictionary import (
     check_lists,
     check_references,
     check_relations,
+    check_derivative_glosses,
     check_examples,
     cut_notices,
     placement_notices,
@@ -60,6 +61,7 @@ from validate_dictionary import (
     name_of,
     relation_notices,
     etymology_level_notices,
+    part_order_notices,
     source_notices,
     strip_comments,
     walk,
@@ -164,6 +166,41 @@ def reference_errors(body: str) -> list[str]:
         if macro.complete
     ]
     return [message for _, message in check_references(macros, headword_displays(macros))]
+
+
+def gloss_errors(*entries: str) -> list[str]:
+    source = "\n".join(entries)
+    macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+    return [message for _, message in check_derivative_glosses(macros)]
+
+
+GLOSS_TARGET = (
+    r"\Headword{\B{tìng nari}}{\I{[tIN na.ri]} \Grammar{vin.}"
+    r" \Sense{look, look out (for s.t.), look at \Literally{give eye} \Note{literally}. \Example{X}{Y}{z}}}"
+)
+
+
+class DerivativeGlossTests(unittest.TestCase):
+    """A derivative gloss is its target's gloss or a cut of it, the same under every parent."""
+
+    def test_the_target_gloss_or_a_cut_passes(self) -> None:
+        for gloss in ("look, look out (for s.t.), look at", "look, look at", "look out", "look (\\Category{ofp.})"):
+            with self.subTest(gloss=gloss):
+                parent = rf"\Headword{{\B{{nari}}}}{{\I{{[na.ri]}} \Grammar{{n.}} \Sense{{eye.}} \Derivatives{{\Derivative{{tìng nari}}{{{gloss}}}}}}}"
+                self.assertEqual(gloss_errors(GLOSS_TARGET, parent), [])
+
+    def test_a_reworded_gloss_is_an_error(self) -> None:
+        parent = r"\Headword{\B{nari}}{\I{[na.ri]} \Grammar{n.} \Sense{eye.} \Derivatives{\Derivative{tìng nari}{watch}}}"
+        messages = gloss_errors(GLOSS_TARGET, parent)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("cut", messages[0])
+
+    def test_two_parents_glossing_one_target_differently_is_an_error(self) -> None:
+        first = r"\Headword{\B{nari}}{\I{[na.ri]} \Grammar{n.} \Sense{eye.} \Derivatives{\Derivative{tìng nari}{look}}}"
+        second = r"\Headword{\B{tìng}}{\I{[tIN]} \Grammar{vtr.} \Sense{give.} \Derivatives{\Derivative{tìng nari}{look at}}}"
+        messages = gloss_errors(GLOSS_TARGET, first, second)
+        self.assertEqual(len(messages), 2, messages)
+        self.assertTrue(all("every parent" in message for message in messages), messages)
 
 
 class VariantDisplayTests(unittest.TestCase):
@@ -756,6 +793,17 @@ class RelationTests(unittest.TestCase):
         errors = [message for _, message in check_relations(macros)]
         self.assertEqual(len(errors), 1, errors)
         self.assertIn("'kintrr'", errors[0])
+
+    def test_parts_out_of_word_order_are_a_notice(self) -> None:
+        # txewluke < txew, luke; eykil < il, <eyk> (an infix after the word it sits in)
+        source = (
+            r"\Headword{\B{txew\cp{lu}ke}}{\I{[t'Ew.lu.kE]} \Grammar{adj.} x. \Etymology{luke, txew}}" "\n"
+            r"\Headword{\B{eykil}}{\I{[Ej.kil]} \Grammar{vtr.} y. \Etymology{il, <eyk>}}" "\n"
+        )
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        notices = [message for _, _, message in part_order_notices(macros)]
+        self.assertEqual(len(notices), 1, notices)
+        self.assertIn("txew, luke", notices[0])
 
     def test_part_beside_its_own_part_is_a_notice(self) -> None:
         # koaktan < koaktu, -an; not koaktu, koak, -an
