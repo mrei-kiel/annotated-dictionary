@@ -220,9 +220,9 @@ TRANSLATION_MACROS = ("Example", "Example*", "Literally")
 # The word types \Grammar holds and the labels \Category holds, each list in
 # the order its labels are written.
 GRAMMAR = (
-    "inter.", "num.", "ord. num.", "pn.", "dem. pn.",
+    "inter.", "num.", "ord. num.", "pn.",
     "n.", "countable n.", "uncountable n.", "rarely countable n.", "plural n.",
-    "prop. n.", "adj.", "adv.", "v.", "vtr.", "vin.", "modal",
+    "adj.", "adv.", "v.", "vtr.", "vin.", "modal",
     "adp.", "adp.+", "conj.", "part.", "intj.", "onom.", "conv.",
     "pref.", "suf.", "inf.", "circumfix", "ph.", "idiom",
 )
@@ -2692,7 +2692,9 @@ def label_list(macro: Macro) -> list[str]:
 def check_label_families(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Word types and categories that keep a family together: v. on si alone,
     num. alone on the Human figures alone, a scientific name under flora,
-    fauna or funga."""
+    fauna or funga; no label said in words, no name in lower case."""
+    yield from labels_in_words(macros)
+    yield from lower_case_names(macros)
     categories: defaultdict[Macro, set[str]] = defaultdict(set)
     for macro in macros:
         if macro.name == "Category" and macro.parent is not None:
@@ -2755,7 +2757,7 @@ def label_in_words(text: str, use_label: bool) -> tuple[str, str] | None:
     return None
 
 
-def labels_in_words(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+def labels_in_words(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """A label said in words in a note, a use label or a derivative's gloss."""
     for macro in macros:
         if macro.name == "Note":
@@ -2770,10 +2772,10 @@ def labels_in_words(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
             continue
         if said is not None:
             name, label = said
-            yield macro, "labels in words", f"{where} says the label {label!r}: write \\{name}{{{label}}}"
+            yield macro, f"{where} says the label {label!r}: write \\{name}{{{label}}}"
 
 
-def lower_case_names(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+def lower_case_names(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """A headword or form with a name category written in lower case."""
     for macro in macros:
         head = macro.parent
@@ -2785,9 +2787,7 @@ def lower_case_names(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
         ):
             letters = [char for char in spelling(display_of(head)) if char.isalpha()]
             if letters and letters[0].islower():
-                yield macro, "lower-case names", (
-                    f"{anchor_of(head)!r} carries a name category but is written in lower case"
-                )
+                yield macro, f"{anchor_of(head)!r} carries a name category but is written in lower case"
 
 
 def affix_form_types(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
@@ -2814,9 +2814,8 @@ def affix_form_types(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
 
 
 def label_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
-    """The notices on labels: said in words, a name in lower case, a form
-    typed unlike its affix's family."""
-    return chain(labels_in_words(macros), lower_case_names(macros), affix_form_types(macros))
+    """The notices on labels: a form typed unlike its affix's family."""
+    return affix_form_types(macros)
 
 
 def variant_labels(macro: Macro) -> str:

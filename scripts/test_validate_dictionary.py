@@ -4074,14 +4074,14 @@ class LabelFamilyTests(unittest.TestCase):
         self.assertIn("ord. num., adj.", messages[0])
         self.assertEqual(family_errors(head("muve", r"\Grammar{ord. num., adj.}")), [])
 
-    def test_a_categorys_row_in_a_derivative_gloss_is_a_notice(self) -> None:
-        notices = family_notices(
+    def test_a_categorys_row_in_a_derivative_gloss_is_an_error(self) -> None:
+        messages = family_errors(
             head("'al", r"\Grammar{vtr.}", r"\Sense{waste.} \Derivatives{\Derivative{le'al}{wasteful (not for people)}}")
         )
-        self.assertEqual(len(notices), 1)
-        self.assertIn("nfp.", notices[0][1])
+        self.assertEqual(len(messages), 1)
+        self.assertIn("nfp.", messages[0])
         self.assertEqual(
-            family_notices(
+            family_errors(
                 head("'al", r"\Grammar{vtr.}", r"\Sense{waste.} \Derivatives{\Derivative{le'al}{wasteful (\Category{nfp.})}}")
             ),
             [],
@@ -4093,9 +4093,9 @@ class LabelFamilyTests(unittest.TestCase):
         )
 
     def test_a_word_type_in_a_note_asks_for_grammar(self) -> None:
-        notices = family_notices(head("x", r"\Grammar{n.}", r"\Sense{evening \Note{adv.}.}"))
-        self.assertEqual(len(notices), 1)
-        self.assertIn(r"\Grammar{adv.}", notices[0][1])
+        messages = family_errors(head("x", r"\Grammar{n.}", r"\Sense{evening \Note{adv.}.}"))
+        self.assertEqual(len(messages), 1)
+        self.assertIn(r"\Grammar{adv.}", messages[0])
 
     def test_v_in_a_sense_or_a_form_is_an_error_too(self) -> None:
         self.assertEqual(
@@ -4139,7 +4139,7 @@ class LabelFamilyTests(unittest.TestCase):
         self.assertIn("tìhawnuwll", messages[0])
         self.assertIn("flora", messages[0])
 
-    def test_a_categorys_row_in_words_is_a_notice(self) -> None:
+    def test_a_categorys_row_in_words_is_an_error(self) -> None:
         for body, label in (
             (r"\Sense{old \Note{not for people}.}", "nfp."),
             (r"\Sense{beautiful \Note{inner beauty, only for people}.}", "ofp."),
@@ -4150,14 +4150,14 @@ class LabelFamilyTests(unittest.TestCase):
             (r"\Sense{x. \Example{X.}{\Note{mil.} Y.}{k}}", "military"),
         ):
             with self.subTest(body=body):
-                notices = family_notices(head("x", r"\Grammar{adj.}", body))
-                self.assertEqual(len(notices), 1, notices)
-                self.assertEqual(notices[0][0], "labels in words")
-                self.assertIn(label, notices[0][1])
+                messages = family_errors(head("x", r"\Grammar{adj.}", body))
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("says the label", messages[0])
+                self.assertIn(label, messages[0])
 
     def test_notes_that_only_mention_a_label_pass(self) -> None:
         self.assertEqual(
-            family_notices(
+            family_errors(
                 head("x", r"\Grammar{adj.}", r"\Sense{dim \Note{of a person}, stupid.}"),
                 head("x", r"\Grammar{n.}", r"\Sense{x \Note{name of a sacred river}.}"),
                 head("x", r"\Grammar{n.} \Category{nfp.}", r"\Sense{\Use[flora]{leaf.} \Use[b]{y.}}"),
@@ -4166,18 +4166,26 @@ class LabelFamilyTests(unittest.TestCase):
             [],
         )
 
-    def test_a_lower_case_headword_with_a_name_category_is_a_notice(self) -> None:
+    def test_a_lower_case_headword_with_a_name_category_is_an_error(self) -> None:
         self.assertEqual(
-            family_notices(
+            family_errors(
                 head(r"Tsu'\cp{tey}", r"\Grammar{n.} \Category{male name}"),
                 head(r"\cp{O}langi", r"\Grammar{n.} \Category{clan name}"),
+                head(r"\cp{Mo}'ara", r"\Grammar{n.}", r"\Sense{gathering place.} \Sense{\Category{name} a valley.}"),
             ),
             [],
         )
-        notices = family_notices(head(r"\cp{swo}tulu", r"\Grammar{n.} \Category{name}"))
-        self.assertEqual(len(notices), 1)
-        self.assertEqual(notices[0][0], "lower-case names")
-        self.assertIn("swotulu", notices[0][1])
+        messages = family_errors(head(r"\cp{swo}tulu", r"\Grammar{n.} \Category{name}"))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("lower case", messages[0])
+        self.assertIn("swotulu", messages[0])
+
+    def test_dem_pn_and_prop_n_are_off_the_list(self) -> None:
+        for grammar in ("dem. pn.", "prop. n."):
+            with self.subTest(grammar=grammar):
+                messages = label_errors(entry(r"\Grammar{" + grammar + "}"))
+                self.assertEqual(len(messages), 1)
+                self.assertIn(repr(grammar), messages[0])
 
     def test_a_form_typed_unlike_most_forms_of_its_affix_is_a_notice(self) -> None:
         def form(display: str, grammar: str) -> str:
