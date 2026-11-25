@@ -1769,7 +1769,7 @@ class LabelTests(unittest.TestCase):
             label_errors(
                 r"\Headword{\B{kxu}}{\Pronunciation{"
                 r"P*aw.nIm} \Grammar{vtr.} \InfixPositions{1,1} avoid.}",
-                r"\Headword{\B{kxu}}{\Pronunciation{t*a.r*on}"
+                r"\Headword{\B{kxu}}{\Pronunciation{t*a.r*on.ta}"
                 r" \Pronunciation{x} \Grammar{vtr.} \Category{nfp.} \InfixPositions{1,2} hunt.}",
                 r"\Headword{\B{kxu}}{\Pronunciation{ta.ta.ta.ta.ta.ta.ta.ta.ta.t*a.ta.t*a}"
                 r" \Grammar{vtr.} \InfixPositions{10,12} hunt.}",
@@ -1800,7 +1800,7 @@ class LabelTests(unittest.TestCase):
         # tìsraw seykì: the positions count in seykì
         messages = label_errors(
             r"""\Headword{x}{\Pronunciation{tI."{}sRaw sEj."k*i} \Grammar{vtr.} \InfixPositions{2,2} x.}""",
-            r"""\Headword{x}{\Pronunciation{"fta s*i} \Grammar{vin.} \InfixPositions{1,1} x.}""",
+            r"""\Headword{x}{\Pronunciation{lEw s\ae."p*i} \Grammar{vin.} \InfixPositions{2,2} x.}""",
         )
         self.assertEqual(messages, [])
         messages = label_errors(
@@ -1809,8 +1809,26 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("names the syllables", messages[0])
 
-    def test_dotted_verb_without_positions_is_an_error(self) -> None:
-        for ipa in (r"""sNEj."k*\ae.P*i""", r"""lEw s\ae."p*i"""):
+    def test_verb_by_the_rule_needs_no_positions(self) -> None:
+        # the last two syllables, or the one of a word of one syllable
+        for ipa in ("P*al", '"P*a.k*u', r"""sNEj."k*\ae.P*i""", '"fta s*i', 't*IN "na.Ri'):
+            with self.subTest(ipa=ipa):
+                self.assertEqual(
+                    label_errors(r"\Headword{x}{\Pronunciation{" + ipa + r"} \Grammar{vtr.} x.}"), []
+                )
+
+    def test_positions_the_rule_gives_are_an_error(self) -> None:
+        for ipa, positions in (("P*al", "1,1"), ('"P*a.k*u', "1,2"), ('"fta s*i', "1,1")):
+            with self.subTest(ipa=ipa):
+                messages = label_errors(
+                    r"\Headword{x}{\Pronunciation{" + ipa + r"} \Grammar{vtr.} \InfixPositions{"
+                    + positions + "} x.}"
+                )
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("drop", messages[0])
+
+    def test_verb_against_the_rule_without_positions_is_an_error(self) -> None:
+        for ipa in ('"P*aw.nIm', r"""lEw s\ae."p*i""", '"swEj.l*u'):
             with self.subTest(ipa=ipa):
                 messages = label_errors(r"\Headword{x}{\Pronunciation{" + ipa + r"} \Grammar{vtr.} x.}")
                 self.assertEqual(len(messages), 1, messages)
@@ -1830,12 +1848,7 @@ class LabelTests(unittest.TestCase):
                 self.assertEqual(len(messages), 1, messages)
                 self.assertIn("infix", messages[0])
 
-    def test_verb_whose_infix_places_no_source_gives_is_exempt(self) -> None:
-        self.assertEqual(
-            label_errors(r"""\Headword{kan'ìn}{\Pronunciation{"kan.PIn} \Grammar{vtr.} x.}"""), []
-        )
-
-    def test_reef_dots_stand_in_the_positions(self) -> None:
+    def test_reef_dots_stand_where_the_forest_ones_do(self) -> None:
         for reef, wanted in (
             (r"""k\ae."m*U.N*E""", 0),
             (r"""k\ae."mU.NE""", 1),
@@ -1843,8 +1856,7 @@ class LabelTests(unittest.TestCase):
         ):
             with self.subTest(reef=reef):
                 messages = label_errors(
-                    r"""\Headword{x}{\Pronunciation{k\ae."m*u.N*E} \Reef{x}{""" + reef + "}"
-                    r" \Grammar{vtr.} \InfixPositions{2,3} x.}"
+                    r"""\Headword{x}{\Pronunciation{k\ae."m*u.N*E} \Reef{x}{""" + reef + r"} \Grammar{vtr.} x.}"
                 )
                 self.assertEqual(len(messages), wanted, messages)
                 if wanted:
@@ -3016,7 +3028,7 @@ class FormTests(unittest.TestCase):
         self.assertEqual([message for _, message in check_variants(macros)], [])
 
     def test_infix_positions_in_a_form_count_its_own_pronunciation(self) -> None:
-        body = r"""\Pronunciation{"z*Ej.k*o} \Grammar{vtr.} \InfixPositions{1,2} \Sense{heal.}"""
+        body = r"""\Pronunciation{"z*Ej.ko} \Grammar{vtr.} \InfixPositions{1,1} \Sense{heal.}"""
         self.assertEqual(form_errors(pam(form(body=body))), [])
 
 

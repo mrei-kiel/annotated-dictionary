@@ -317,11 +317,6 @@ SILENT_MARKS = ("{}", INFIX_DOT, "+", "[", "]")
 # not before a nucleus: zenke takes its second infix after its first syllable
 # (zenängke), as its entry says.
 IRREGULAR_INFIXES = ('"z*EN*.kE',)
-# Verbs built of two verbs whose infix places no source gives yet: they
-# carry no * and no \InfixPositions until one does.
-UNKNOWN_INFIX_VERBS = (
-    "'ongokx", "ftanglen", "kan'ìn", "kanfpìl", "nongspe'", "sweylu", "tungzup", "tsunslu",
-)
 # The verbs a phrase is made a verb with, unstressed in it (IPA, marks dropped).
 LIGHT_VERBS = ("si", "tIN", "slu")
 IPA_VOWELS = ("a", "E", "I", "i", "o", "u", "U", FOREST_U, r"\ae", r"\s{r}", r"\s{l}")
@@ -2481,19 +2476,40 @@ def check_infix_positions(
     if ipa is None:
         return  # the entry is reported for its missing \Pronunciation
     wanted = sorted({int(match.group("first")), int(match.group("second"))})
+    if wanted == infix_rule(ipa) and dotted_syllables(ipa) == wanted:
+        yield macro, (
+            f"\\InfixPositions {positions} names the last two syllables (or the one), which the "
+            "rule gives a verb anyway: drop it"
+        )
     for name, spelled in (("first \\Pronunciation", ipa), ("\\Reef", reef)):
         if spelled is None:
             continue
         # a verb of several words counts the positions in the word holding them
-        holding = [word for word in ipa_words(spelled) if INFIX_DOT in word] or [spelled]
-        if len(holding) > 1:
-            continue
-        dotted = [syllable for syllable, _ in infix_dots(holding[0])]
+        dotted = [syllable for syllable, _ in infix_dots(infix_word(spelled))]
         if dotted != wanted:
             yield macro, (
                 f"\\InfixPositions {positions} names the syllables {wanted}, the entry's "
                 f"{name} {spelled.strip()!r} has its {INFIX_DOT} in {dotted}"
             )
+
+
+def infix_word(ipa: str) -> str:
+    """The word of an IPA spelling that holds its infix dots, its verb in a
+    phrase ("PEn s*i), or the whole spelling."""
+    holding = [word for word in ipa_words(ipa) if INFIX_DOT in word]
+    return holding[0] if len(holding) == 1 else ipa
+
+
+def dotted_syllables(ipa: str) -> list[int]:
+    """The syllables of the infix word that hold a dot, counted in it."""
+    return sorted({syllable for syllable, _ in infix_dots(infix_word(ipa))})
+
+
+def infix_rule(ipa: str) -> list[int]:
+    """Where a verb takes its infixes by the rule: its last two syllables, or
+    its one (counted in the word that holds them)."""
+    count = len(list(ipa_syllables(infix_word(ipa))))
+    return [1] if count < 2 else [count - 1, count]
 
 
 def infix_dots(ipa: str) -> list[tuple[int, bool]]:
@@ -2582,18 +2598,28 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     affixes = affix_entries(macros)
     for entry in sorted(verbs, key=lambda m: (str(m.path), m.start)):
         ipa = first_ipa.get(entry)
-        if ipa is None or anchor_of(entry) in UNKNOWN_INFIX_VERBS or anchor_of(entry) in affixes:
+        if ipa is None or anchor_of(entry) in affixes:
             continue
-        if not infix_dots(ipa):
+        dotted = dotted_syllables(ipa)
+        if not dotted:
             yield entry, (
                 f"verb {anchor_of(entry)!r}: its \\Pronunciation {ipa.strip()!r} marks no infix "
-                f"place; mark them with {INFIX_DOT} and name them in \\InfixPositions"
+                f"place; mark them with {INFIX_DOT}"
             )
         elif entry not in positioned and ipa.strip() not in IRREGULAR_INFIXES:
-            yield entry, (
-                f"verb {anchor_of(entry)!r} with {INFIX_DOT} in its \\Pronunciation {ipa.strip()!r} "
-                "has no \\InfixPositions: name the two syllables, \\InfixPositions{2,3}"
-            )
+            rule = infix_rule(ipa)
+            if dotted != rule:
+                yield entry, (
+                    f"verb {anchor_of(entry)!r} with {INFIX_DOT} in its \\Pronunciation {ipa.strip()!r} "
+                    f"takes its infixes in the syllables {dotted}, not the last two {rule}: name them "
+                    "in \\InfixPositions"
+                )
+            reef = first_reef.get(entry)
+            if reef is not None and dotted_syllables(reef) != dotted:
+                yield entry, (
+                    f"verb {anchor_of(entry)!r}: its \\Reef {reef.strip()!r} has its {INFIX_DOT} in "
+                    f"{dotted_syllables(reef)}, its \\Pronunciation in {dotted}"
+                )
 
     for macro in macros:
         if macro.name in ("Grammar", "Category") and macro.source.startswith(".", macro.end):

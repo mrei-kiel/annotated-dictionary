@@ -35,6 +35,21 @@
 % usenames makes dvipsnames' Plum a colour name (in color, unlike xcolor).
 \RequirePackage [ usenames, dvipsnames ] { color }
 \RequirePackage { multicol }
+% A letter's last columns never run over the page's foot: where balanced
+% columns do not fit, multicol cuts a normal page and balances the rest on
+% the next (\maxbalancingoverflow 0pt; multicol's default lets a column
+% overhang by up to 12pt). Its trial of the balanced column, set to the room
+% left before that test, reports no overfull box: the test decides, and a
+% column it keeps fits.
+\dim_set:Nn \maxbalancingoverflow { 0pt }
+\tl_set_eq:NN \l_tmpa_tl \balance@columns
+\regex_replace_once:nnN { \c{vfuzz} \c{z@} } { \c{vfuzz} \c{maxdimen} } \balance@columns
+\tl_if_eq:NNT \l_tmpa_tl \balance@columns
+  {
+    \PackageError { dictionary }
+      { multicol's~\token_to_str:N \balance@columns \c_space_tl has~changed }
+      { The~patch~that~keeps~its~trial~column~quiet~no~longer~applies. }
+  }
 
 \frenchspacing
 \int_set:Nn \tolerance { 1000 }
@@ -96,7 +111,7 @@
           \__dictionary_heading:nn {#1} {#2}
         }
       ]
-      [ 9 \baselineskip ]
+      [ 8 \baselineskip ]
     \char_set_catcode_active:N \/
   }
   { \end { multicols } \__dictionary_letters_mark:n { out } }
@@ -1374,8 +1389,9 @@
 % display colours with \cp the syllable its first pronunciation stresses,
 % whole as the IPA divides it, and only that (not a secondary ""): a form's,
 % a variant's and a \Reef form's alike. A * marks where an infix goes, set as
-% a centred dot: before the nucleus of its syllable ("P*aw.nIm), in a verb
-% of one word in the syllables its \InfixPositions name. A colloquial one may
+% a centred dot: before the nucleus of its syllable ("P*aw.nIm), in every
+% verb, in its last two syllables or its one unless its \InfixPositions name
+% others (a phrase counted in its verb word). A colloquial one may
 % nasalise o: \~{o} (vonvä'). A \Reef form may also hold U b d g S
 % \t{tS}; it needs a stress only where the \Pronunciation before it has one,
 % and may have as many " as it has. TeX drops the space after a control word, so a command other than
@@ -2358,16 +2374,15 @@
 %   dot (ni."{}\ae, not ni"{}\ae);
 %   {} after a command before a space: \textcorner{} si, but "sR\uU N; a line may
 %   break after a syllable dot, so a long IPA needs no break by hand; * for an
-%   infix's place, right before the nucleus of its syllable ("P*aw.nIm), in a verb
-%   of one word in the syllables its \InfixPositions name, which it then has, in
-%   its \Reef's IPA too; + between a circumfix's parts (tI. + u.s)
+%   infix's place, right before the nucleus of its syllable, in every verb and its
+%   \Reef's IPA: by the rule in its last two syllables or its one ("P*a.k*u, P*al,
+%   "PEn s*i in a phrase's verb word), else where \InfixPositions, which it then
+%   has and only then, name ("P*aw.nIm 1,1); + between a circumfix's parts (tI. + u.s)
 %   a pronunciation of one word of one syllable unstressed and its display
 %   uncoloured (t'at'); in a phrase a word of one syllable coloured whole where
 %   stressed; si, tìng and slu unstressed in a phrase, an si verb's first word
 %   and the other word of two stressed, one syllable or more ("PEn si,
-%   \cp{'en} si; t*IN "ft'I); every verb with its * and \InfixPositions (one
-%   syllable 1,1; a phrase counted in its verb word, "PEn s*i 1,1), save the
-%   verbs of two verbs no source places (UNKNOWN_INFIX_VERBS in the validator); \textcorner after a p, t, k that
+%   \cp{'en} si; t*IN "ft'I); \textcorner after a p, t, k that
 %   closes its syllable (an affix may stress its one syllable and end in a
 %   released stop, \ae.p); no space after a syllable dot; a prefix's IPA ends with a
 %   dot, a syllabic suffix's starts with one; the display's \cp on the syllable
