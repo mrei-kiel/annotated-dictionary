@@ -37,7 +37,10 @@ from validate_dictionary import (
     check_final_marks,
     homograph_key,
     main,
+    check_label_families,
     check_labels,
+    label_notices,
+    Macro,
     check_parts,
     check_lists,
     check_references,
@@ -4035,6 +4038,184 @@ class FinalMarkTests(unittest.TestCase):
             final_mark_findings(
                 r"\Headword{Rini}{\Pronunciation{Ri.ni} \Grammar{n.} \Category{female name}\Sense{, Rini}}"
                 + entry(r"\Sense{\Grammar{adj.}}")
+            ),
+            [],
+        )
+
+
+def family_macros(*entries: str) -> list[Macro]:
+    source = "\n".join(entries)
+    return [macro for macro in walk(source, Path("t.tex"), 0, len(source)) if macro.complete]
+
+
+def family_errors(*entries: str) -> list[str]:
+    return [message for _, message in check_label_families(family_macros(*entries))]
+
+
+def family_notices(*entries: str) -> list[tuple[str, str]]:
+    return [(kind, message) for _, kind, message in label_notices(family_macros(*entries))]
+
+
+def head(display: str, labels: str, body: str = "x.") -> str:
+    return r"\Headword{" + display + r"}{\Pronunciation{x} " + labels + " " + body + "}"
+
+
+class LabelFamilyTests(unittest.TestCase):
+    def test_v_is_the_word_type_of_si_only(self) -> None:
+        self.assertEqual(family_errors(head("si", r"\Grammar{v.} \Category{unprod.}")), [])
+        messages = family_errors(head(r"\cp{txur}plltxe", r"\Grammar{v.}"))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("v.", messages[0])
+        self.assertIn("txurplltxe", messages[0])
+
+    def test_ord_num_alone_is_an_error(self) -> None:
+        messages = family_errors(head(r"\cp{'aw}ve", r"\Grammar{ord. num.}"))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("ord. num., adj.", messages[0])
+        self.assertEqual(family_errors(head("muve", r"\Grammar{ord. num., adj.}")), [])
+
+    def test_a_categorys_row_in_a_derivative_gloss_is_a_notice(self) -> None:
+        notices = family_notices(
+            head("'al", r"\Grammar{vtr.}", r"\Sense{waste.} \Derivatives{\Derivative{le'al}{wasteful (not for people)}}")
+        )
+        self.assertEqual(len(notices), 1)
+        self.assertIn("nfp.", notices[0][1])
+        self.assertEqual(
+            family_notices(
+                head("'al", r"\Grammar{vtr.}", r"\Sense{waste.} \Derivatives{\Derivative{le'al}{wasteful (\Category{nfp.})}}")
+            ),
+            [],
+        )
+
+    def test_a_form_of_si_may_be_typed_v(self) -> None:
+        self.assertEqual(
+            family_errors(head("si", r"\Grammar{v.}", r"\Form{s\cp{o}li}{<ol>}{\Grammar{v.} \Sense{did.}}")), []
+        )
+
+    def test_a_word_type_in_a_note_asks_for_grammar(self) -> None:
+        notices = family_notices(head("x", r"\Grammar{n.}", r"\Sense{evening \Note{adv.}.}"))
+        self.assertEqual(len(notices), 1)
+        self.assertIn(r"\Grammar{adv.}", notices[0][1])
+
+    def test_v_in_a_sense_or_a_form_is_an_error_too(self) -> None:
+        self.assertEqual(
+            len(family_errors(head("tul", r"\Grammar{n.}", r"\Sense{\Grammar{v.} run.}"))), 1
+        )
+        self.assertEqual(
+            len(family_errors(head("tul", r"\Grammar{n.}", r"\Form{tu\cp{lol}}{<ol>}{\Grammar{v.} \Sense{ran.}}"))),
+            1,
+        )
+
+    def test_num_alone_is_the_word_type_of_the_human_figures_only(self) -> None:
+        self.assertEqual(
+            family_errors(
+                head("'eyt", r"\Grammar{num.}"),
+                head("nayn", r"\Grammar{num.}"),
+                head("kew", r"\Grammar{num.}"),
+                head("vol", r"\Grammar{num., adj.}"),
+                head("mawl", r"\Grammar{num., n.}"),
+            ),
+            [],
+        )
+        messages = family_errors(head(r"\cp{pu}kap", r"\Grammar{num.}"))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("pukap", messages[0])
+        self.assertIn("num., adj.", messages[0])
+
+    def test_scientific_name_stands_under_flora_fauna_or_funga(self) -> None:
+        self.assertEqual(
+            family_errors(
+                head("ikran", r"\Grammar{n.} \Category{fauna}", r"\Sense{banshee, \Scientific{x}.}"),
+                head("rìk", r"\Grammar{n.}", r"\Sense{\Use[flora]{leaf, \Scientific{x}.} \Use[b]{y.}}"),
+                head("rìk", r"\Grammar{n.}", r"\Sense{\Use[\Category{funga}]{y, \Scientific{x}.} \Use[b]{y.}}"),
+                head("mìnyu", r"\Grammar{n.}", r"\Sense{turner.} \Sense{\Category{flora} lily, \Scientific{x}.}"),
+                head("ewll", r"\Grammar{n.} \Category{flora}", r"\Form{ewl\cp{lo}}{-o}{\Sense{some plant, \Scientific{x}.}}"),
+                head("'ewll", r"\Grammar{n.}", r"\Sense{plant.} \Derivatives{\Derivative{tìhawnuwll}{spartan, \Scientific{x}}}"),
+            ),
+            [],
+        )
+        messages = family_errors(head("tìhawnuwll", r"\Grammar{n.}", r"\Sense{spartan, \Scientific{x}.}"))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("tìhawnuwll", messages[0])
+        self.assertIn("flora", messages[0])
+
+    def test_a_categorys_row_in_words_is_a_notice(self) -> None:
+        for body, label in (
+            (r"\Sense{old \Note{not for people}.}", "nfp."),
+            (r"\Sense{beautiful \Note{inner beauty, only for people}.}", "ofp."),
+            (r"\Sense{\Use[only for people]{x.} \Use[b]{y.}}", "ofp."),
+            (r"\Sense{nebula \Note{astronomical}.}", "astr."),
+            (r"\Sense{be amazing \Note{slang}.}", "slang"),
+            (r"\Sense{understood \Note{conv.}.}", "conv."),
+            (r"\Sense{x. \Example{X.}{\Note{mil.} Y.}{k}}", "military"),
+        ):
+            with self.subTest(body=body):
+                notices = family_notices(head("x", r"\Grammar{adj.}", body))
+                self.assertEqual(len(notices), 1, notices)
+                self.assertEqual(notices[0][0], "labels in words")
+                self.assertIn(label, notices[0][1])
+
+    def test_notes_that_only_mention_a_label_pass(self) -> None:
+        self.assertEqual(
+            family_notices(
+                head("x", r"\Grammar{adj.}", r"\Sense{dim \Note{of a person}, stupid.}"),
+                head("x", r"\Grammar{n.}", r"\Sense{x \Note{name of a sacred river}.}"),
+                head("x", r"\Grammar{n.} \Category{nfp.}", r"\Sense{\Use[flora]{leaf.} \Use[b]{y.}}"),
+                head("x", r"\Grammar{vin.}", r"\Sense{\Use[of astronomical bodies rising]{rise.} \Use[b]{y.}}"),
+            ),
+            [],
+        )
+
+    def test_a_lower_case_headword_with_a_name_category_is_a_notice(self) -> None:
+        self.assertEqual(
+            family_notices(
+                head(r"Tsu'\cp{tey}", r"\Grammar{n.} \Category{male name}"),
+                head(r"\cp{O}langi", r"\Grammar{n.} \Category{clan name}"),
+            ),
+            [],
+        )
+        notices = family_notices(head(r"\cp{swo}tulu", r"\Grammar{n.} \Category{name}"))
+        self.assertEqual(len(notices), 1)
+        self.assertEqual(notices[0][0], "lower-case names")
+        self.assertIn("swotulu", notices[0][1])
+
+    def test_a_form_typed_unlike_most_forms_of_its_affix_is_a_notice(self) -> None:
+        def form(display: str, grammar: str) -> str:
+            return r"\Form{" + display + r"}{-ve}{\Grammar{" + grammar + r"} \Sense{x.}}"
+
+        entries = [
+            head("mune", r"\Grammar{num., adj.}", form("muve", "ord. num., adj.")),
+            head("pxey", r"\Grammar{num., adj.}", form("pxeyve", "ord. num., adj.")),
+            head("tsìng", r"\Grammar{num., adj.}", form("tsìve", "ord. num., adj.")),
+        ]
+        self.assertEqual(family_notices(*entries), [])
+        notices = family_notices(*entries, head("'aw", r"\Grammar{num., adj.}", form("'awve", "ord. num.")))
+        self.assertEqual(len(notices), 1)
+        self.assertEqual(notices[0][0], "forms typed unlike their affix")
+        self.assertIn("'awve", notices[0][1])
+        self.assertIn("ord. num., adj.", notices[0][1])
+
+    def test_an_affix_without_a_clear_majority_raises_no_notice(self) -> None:
+        def form(display: str, grammar: str) -> str:
+            return r"\Form{" + display + r"}{-o}{\Grammar{" + grammar + r"} \Sense{x.}}"
+
+        self.assertEqual(
+            family_notices(
+                head("a", r"\Grammar{n.}", form("ao", "pn., n.")),
+                head("b", r"\Grammar{n.}", form("bo", "pn., n.")),
+                head("c", r"\Grammar{n.}", form("co", "adv.")),
+                head("d", r"\Grammar{n.}", form("do", "n.")),
+            ),
+            [],
+        )
+        # three of five: no clear family either
+        self.assertEqual(
+            family_notices(
+                head("a", r"\Grammar{n.}", form("ao", "n., adv.")),
+                head("b", r"\Grammar{n.}", form("bo", "n., adv.")),
+                head("c", r"\Grammar{n.}", form("co", "n., adv.")),
+                head("d", r"\Grammar{n.}", form("do", "pn.")),
+                head("e", r"\Grammar{n.}", form("eo", "adv.")),
             ),
             [],
         )

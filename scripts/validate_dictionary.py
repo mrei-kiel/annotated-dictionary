@@ -2662,6 +2662,163 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 )
 
 
+# The one verb typed v.: the auxiliary, its forms too; every other verb says
+# vtr., vin. or both.
+PLAIN_VERB = "si"
+# The Human figures and zero, numbers that are no adjective: num. alone. Every
+# other cardinal is num., adj., a fraction num., n.
+BARE_NUMBERS = ("'eyt", "nayn", "kew")
+# The categories under which a scientific name stands.
+SPECIES_CATEGORIES = {"flora", "fauna", "funga"}
+# The categories of a name, which is written with a capital.
+NAME_CATEGORIES = {"name", "male name", "female name", "family name", "clan name"}
+# A category's row said in words, matched anywhere in a note or a use label:
+# beautiful \Note{inner beauty, only for people}.
+CATEGORY_PHRASES = {
+    "not for people": "nfp.",
+    "only for people": "ofp.",
+}
+# Words that say a category only as a note's whole item: \Note{astronomical},
+# not \Use[of astronomical bodies rising], which says what the subject is;
+# mil., an abbreviation no list holds.
+CATEGORY_ITEMS = {"astronomical": "astr.", "mil.": "military"}
+
+
+def label_list(macro: Macro) -> list[str]:
+    """The comma list of labels a \\Grammar or \\Category holds."""
+    return [item.strip() for item in macro.arguments[0].text.split(",") if item.strip()]
+
+
+def check_label_families(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """Word types and categories that keep a family together: v. on si alone,
+    num. alone on the Human figures alone, a scientific name under flora,
+    fauna or funga."""
+    categories: defaultdict[Macro, set[str]] = defaultdict(set)
+    for macro in macros:
+        if macro.name == "Category" and macro.parent is not None:
+            categories[macro.parent].update(label_list(macro))
+    for macro in macros:
+        if macro.name == "Grammar" and not in_gloss(macro):
+            entry = enclosing_form(macro) or enclosing_headword(macro)
+            if entry is None:
+                continue
+            types = label_list(macro)
+            headword = enclosing_headword(macro)
+            if "v." in types and (headword is None or anchor_of(headword) != PLAIN_VERB):
+                yield macro, (
+                    f"{anchor_of(entry)!r} typed v.: only the auxiliary {PLAIN_VERB} is; "
+                    "write vtr. or vin., or both, vtr., vin."
+                )
+            if types == ["num."] and anchor_of(entry) not in BARE_NUMBERS:
+                yield macro, (
+                    f"{anchor_of(entry)!r} typed num. alone: a cardinal is num., adj., a fraction "
+                    f"num., n.; num. alone only on {', '.join(BARE_NUMBERS)}"
+                )
+            if types == ["ord. num."]:
+                yield macro, f"{anchor_of(entry)!r} typed ord. num. alone: an ordinal is ord. num., adj."
+        elif macro.name == "Scientific" and not in_gloss(macro):
+            labelled = False
+            parent = macro.parent
+            while parent is not None and not labelled:
+                labels = set(categories[parent])
+                if parent.name in LABELLED and parent.option:
+                    labels.update(item.strip() for item in parent.option.split(","))
+                labelled = bool(labels & SPECIES_CATEGORIES)
+                parent = parent.parent
+            if not labelled:
+                entry = enclosing_form(macro) or enclosing_headword(macro)
+                name = anchor_of(entry) if entry is not None else "?"
+                yield macro, (
+                    f"scientific name in {name!r} without flora, fauna or funga: give the "
+                    "category to its entry, sense or use"
+                )
+
+
+def label_in_words(text: str, use_label: bool) -> tuple[str, str] | None:
+    """The listed label a note or a use label says in words, with the macro
+    that writes it (Grammar or Category), if any. A use label may hold
+    categories plainly (\\Use[flora]); only their rows in words count there."""
+    lowered = text.lower()
+    for words, label in CATEGORY_PHRASES.items():
+        if words in lowered:
+            return "Category", label
+    if use_label:
+        return None
+    for item in re.split(r"[,;]", text):
+        item = item.strip()
+        if item in CATEGORY_ITEMS:
+            return "Category", CATEGORY_ITEMS[item]
+        if item in CATEGORIES:
+            return "Category", item
+        if item in GRAMMAR:
+            return "Grammar", item
+    return None
+
+
+def labels_in_words(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+    """A label said in words in a note, a use label or a derivative's gloss."""
+    for macro in macros:
+        if macro.name == "Note":
+            said, text = label_in_words(macro.arguments[0].text, use_label=False), macro.arguments[0].text.strip()
+            where = f"\\Note{{{text}}}"
+        elif macro.name in LABELLED and macro.option:
+            said, where = label_in_words(macro.option, use_label=True), f"\\{macro.name}[{macro.option}]"
+        elif macro.name == "Derivative":
+            # a derivative's gloss writes a label as its head does: sad (\Category{nfp.})
+            said, where = label_in_words(macro.arguments[2].text, use_label=True), f"\\Derivative{{{anchor_of(macro)}}}"
+        else:
+            continue
+        if said is not None:
+            name, label = said
+            yield macro, "labels in words", f"{where} says the label {label!r}: write \\{name}{{{label}}}"
+
+
+def lower_case_names(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+    """A headword or form with a name category written in lower case."""
+    for macro in macros:
+        head = macro.parent
+        if (
+            macro.name == "Category"
+            and head is not None
+            and head.name in DERIVED_ANCHOR
+            and set(label_list(macro)) & NAME_CATEGORIES
+        ):
+            letters = [char for char in spelling(display_of(head)) if char.isalpha()]
+            if letters and letters[0].islower():
+                yield macro, "lower-case names", (
+                    f"{anchor_of(head)!r} carries a name category but is written in lower case"
+                )
+
+
+def affix_form_types(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+    """A form whose word type is not the one two thirds or more of its affix's
+    forms have, three forms or more (fì- builds time words and pronouns
+    alike: no family)."""
+    by_affix: defaultdict[str, list[tuple[Macro, str]]] = defaultdict(list)
+    typed: set[Macro] = set()
+    for macro in macros:
+        form = macro.parent
+        if macro.name == "Grammar" and form is not None and form.name == FORM_MACRO and form not in typed:
+            typed.add(form)
+            by_affix[form.arguments[2].text.strip()].append((form, ", ".join(label_list(macro))))
+    for affix, forms in by_affix.items():
+        usual, count = Counter(types for _, types in forms).most_common(1)[0]
+        if len(forms) < 3 or count * 3 < len(forms) * 2:
+            continue
+        for form, types in forms:
+            if types != usual:
+                yield form, "forms typed unlike their affix", (
+                    f"form {anchor_of(form)!r} of {affix} typed {types}: {count} of its "
+                    f"{len(forms)} forms are {usual}"
+                )
+
+
+def label_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+    """The notices on labels: said in words, a name in lower case, a form
+    typed unlike its affix's family."""
+    return chain(labels_in_words(macros), lower_case_names(macros), affix_form_types(macros))
+
+
 def variant_labels(macro: Macro) -> str:
     """A variant's or redirect's labels, normalised for comparison."""
     return ", ".join(label.strip() for label in (macro.option or "").split(",") if label.strip())
@@ -4451,6 +4608,7 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         ),
         ((macro, "one-way \\SeeAlso links", message) for macro, message in relation_notices(macros)),
         source_notices(macros),
+        label_notices(macros),
         placement_notices(macros),
         cut_notices(macros),
         ((macro, f"IPA {kind}", message) for macro, kind, message in ipa_notices(macros)),
@@ -4515,6 +4673,10 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         errors += 1
 
     for macro, message in check_labels(macros):
+        report_error(macro, message)
+        errors += 1
+
+    for macro, message in check_label_families(macros):
         report_error(macro, message)
         errors += 1
 
