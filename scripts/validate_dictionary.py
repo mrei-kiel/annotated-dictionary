@@ -1465,7 +1465,8 @@ def etymology_level_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, s
 
 def relation_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """A \\SeeAlso target whose entry lists the entry in none of its lists and
-    names it in no reference of its text (an inline \\Ref is the link back)."""
+    names it in no reference of its text (an inline \\Ref is the link back).
+    main reports each as an error: See also is mutual."""
     found = relations(macros)
     linked = {(relation.entry, relation.target) for relation in found}
     entries = entry_anchors(macros)
@@ -4959,6 +4960,11 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         report_error(macro, message)
         errors += 1
 
+    # See also is mutual, as Synonym and Opposite are
+    for macro, message in relation_notices(macros):
+        report_error(macro, message)
+        errors += 1
+
     notices: Counter[str] = Counter()
     # a head's spelling, for a bold word that names it; homographs name none
     head_spellings: dict[str, list[str]] = defaultdict(list)
@@ -4975,7 +4981,6 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         abbreviation_notices(
             abbreviation_labels, abbreviations, (macro for macro in macros if macro.path in letter_paths)
         ),
-        ((macro, "one-way \\SeeAlso links", message) for macro, message in relation_notices(macros)),
         etymology_level_notices(macros),
         part_order_notices(macros),
         source_notices(macros),

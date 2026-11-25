@@ -825,7 +825,8 @@ class RelationTests(unittest.TestCase):
         )
         self.assertEqual(notices, [])
 
-    def test_one_way_see_also_is_a_notice(self) -> None:
+    def test_one_way_see_also_is_found(self) -> None:
+        # main reports it as an error: See also is mutual
         errors, notices = relation_findings(kxu=rf"\SeeAlso{{{ref('win')}}}")
         self.assertEqual(errors, [])
         self.assertEqual(len(notices), 1)
@@ -4092,7 +4093,7 @@ class MainTests(unittest.TestCase):
 
     ENTRY = "\n".join((
         r"\Headword{kxu}{\Pronunciation{k'u} \Grammar{n.} \Sense{harm.}}",
-        r"\Headword{ta}{\Pronunciation{ta} \Grammar{adp.} \Sense{from.} \SeeAlso{kxu}}",
+        r"\Headword{ta}{\Pronunciation{ta} \Grammar{adp.} \Sense{from, unlike \B{kxu}.}}",
     ))
     ROWS = frozenset(ALL_LABELS)
 
@@ -4122,13 +4123,19 @@ class MainTests(unittest.TestCase):
         self.assertEqual(status, 0, output)
         self.assertIn("Dictionary validation passed", output)
         # the fixture's table rows are labels no entry uses: notices too
-        self.assertIn(r"rarely used abbreviations, 1 one-way \SeeAlso links; run with --notices", output)
+        self.assertIn("rarely used abbreviations, 1 bold mention; run with --notices", output)
         self.assertNotIn("notice: ", output)
 
     def test_notices_switch_lists_each_notice(self) -> None:
         status, output = self.run_main(self.ENTRY, "--notices")
         self.assertEqual(status, 0, output)
-        self.assertIn(r"10_t.tex:3: notice: \SeeAlso 'kxu' does not list 'ta'", output)
+        self.assertIn(r"10_t.tex:3: notice: \B{kxu} is spelled like 'kxu'", output)
+
+    def test_one_way_see_also_is_an_error(self) -> None:
+        entry = self.ENTRY.replace(r"\Sense{from, unlike \B{kxu}.}", r"\Sense{from.} \SeeAlso{kxu}")
+        status, output = self.run_main(entry)
+        self.assertEqual(status, 1, output)
+        self.assertIn(r"10_t.tex:3: error: \SeeAlso 'kxu' does not list 'ta'", output)
 
     def test_unknown_argument_is_a_usage_error(self) -> None:
         status, output = self.run_main(self.ENTRY, "--all")
