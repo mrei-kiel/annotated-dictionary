@@ -317,6 +317,13 @@ SILENT_MARKS = ("{}", INFIX_DOT, "+", "[", "]")
 # not before a nucleus: zenke takes its second infix after its first syllable
 # (zenängke), as its entry says.
 IRREGULAR_INFIXES = ('"z*EN*.kE',)
+# Verbs built of two verbs whose infix places no source gives yet: they
+# carry no * and no \InfixPositions until one does.
+UNKNOWN_INFIX_VERBS = (
+    "'ongokx", "ftanglen", "kan'ìn", "kanfpìl", "nongspe'", "sweylu", "tungzup", "tsunslu",
+)
+# The verbs a phrase is made a verb with, unstressed in it (IPA, marks dropped).
+LIGHT_VERBS = ("si", "tIN", "slu")
 IPA_VOWELS = ("a", "E", "I", "i", "o", "u", "U", FOREST_U, r"\ae", r"\s{r}", r"\s{l}")
 # Pronunciations the owner has confirmed with \-.
 MARKED_PRONUNCIATIONS: tuple[str, ...] = ()
@@ -1932,19 +1939,31 @@ def check_monosyllables(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
         )
 
 
-def check_si_verb_stress(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
-    """In a verb of a word and si the word carries the stress, one syllable
-    or more ("PEn si), and si none."""
+def check_light_verb_stress(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
+    """si, tìng and slu are unstressed in a phrase, and the word they make a
+    verb with carries the stress, one syllable or more ("PEn si, tIN "ft'I):
+    an si verb's first word, the other word of two."""
     words = list(ipa_words(ipa))
-    if len(words) < 2 or re.sub(r'"|\{\}', "", words[-1]) != "si":
+    light = [index for index, word in enumerate(words) if re.sub(r'["*]|\{\}', "", word) in LIGHT_VERBS]
+    if len(words) < 2 or len(light) != 1:
         return
-    if not primary_stresses(words[0]):
+    word = words[light[0]]
+    if '"' in word:
         yield macro, (
-            f"\\{macro.name} {ipa.strip()!r}: the first word of a verb with si carries the "
-            f"stress, one syllable or more; stress {words[0]!r}"
+            f"\\{macro.name} {ipa.strip()!r}: {word.replace(chr(34), '')!r} is unstressed in "
+            "its phrase; drop the stress"
         )
-    if '"' in words[-1]:
-        yield macro, f"\\{macro.name} {ipa.strip()!r}: si is unstressed in its verb; drop the stress"
+    if re.sub(r'["*]|\{\}', "", word) == "si":
+        partner = 0
+    elif len(words) == 2:
+        partner = 1 - light[0]
+    else:
+        return
+    if not primary_stresses(words[partner]):
+        yield macro, (
+            f"\\{macro.name} {ipa.strip()!r}: {words[partner]!r} carries the phrase's "
+            "stress, one syllable or more; stress it"
+        )
 
 
 def check_ipa_guards(
@@ -2195,7 +2214,7 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 macro, forest_ipa, "Forest", FOREST_SOUNDS, not affix, affix=affix
             )
             if not affix and macro.option != STRESS_UNKNOWN:
-                yield from check_si_verb_stress(macro, forest_ipa)
+                yield from check_light_verb_stress(macro, forest_ipa)
             if not affix and forest_ipa.strip().startswith(".") | forest_ipa.strip().endswith("."):
                 yield macro, (
                     f"\\Pronunciation {forest_ipa.strip()!r} is a fragment: a pronunciation, "
@@ -2461,13 +2480,15 @@ def check_infix_positions(
         return
     if ipa is None:
         return  # the entry is reported for its missing \Pronunciation
-    if len(list(ipa_words(ipa))) > 1:
-        return  # a verb of two words counts the positions in one of them
     wanted = sorted({int(match.group("first")), int(match.group("second"))})
     for name, spelled in (("first \\Pronunciation", ipa), ("\\Reef", reef)):
-        if spelled is None or len(list(ipa_words(spelled))) > 1:
+        if spelled is None:
             continue
-        dotted = [syllable for syllable, _ in infix_dots(spelled)]
+        # a verb of several words counts the positions in the word holding them
+        holding = [word for word in ipa_words(spelled) if INFIX_DOT in word] or [spelled]
+        if len(holding) > 1:
+            continue
+        dotted = [syllable for syllable, _ in infix_dots(holding[0])]
         if dotted != wanted:
             yield macro, (
                 f"\\InfixPositions {positions} names the syllables {wanted}, the entry's "
@@ -2558,14 +2579,17 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 verbs.add(entry)
         elif macro.name == "InfixPositions" and entry is not None:
             positioned.add(entry)
-    for entry in sorted(verbs - positioned, key=lambda m: (str(m.path), m.start)):
+    affixes = affix_entries(macros)
+    for entry in sorted(verbs, key=lambda m: (str(m.path), m.start)):
         ipa = first_ipa.get(entry)
-        if (
-            ipa is not None
-            and infix_dots(ipa)
-            and len(list(ipa_words(ipa))) == 1
-            and ipa.strip() not in IRREGULAR_INFIXES
-        ):
+        if ipa is None or anchor_of(entry) in UNKNOWN_INFIX_VERBS or anchor_of(entry) in affixes:
+            continue
+        if not infix_dots(ipa):
+            yield entry, (
+                f"verb {anchor_of(entry)!r}: its \\Pronunciation {ipa.strip()!r} marks no infix "
+                f"place; mark them with {INFIX_DOT} and name them in \\InfixPositions"
+            )
+        elif entry not in positioned and ipa.strip() not in IRREGULAR_INFIXES:
             yield entry, (
                 f"verb {anchor_of(entry)!r} with {INFIX_DOT} in its \\Pronunciation {ipa.strip()!r} "
                 "has no \\InfixPositions: name the two syllables, \\InfixPositions{2,3}"

@@ -1117,11 +1117,26 @@ class SiVerbStressTests(unittest.TestCase):
     def test_first_word_of_an_si_verb_is_stressed_and_si_not(self) -> None:
         for ipa in ("fta si", '"fta "si', '"u.nil "si'):
             with self.subTest(ipa=ipa):
-                messages = [m for m in ipa_errors(ipa_entry(ipa, grammar="vin.")) if " si" in m]
+                messages = [m for m in ipa_errors(ipa_entry(ipa, grammar="vin.")) if "stress" in m]
                 self.assertEqual(len(messages), 1, messages)
         for ipa in ('"fta si', '"u.nil si', r'pi."{}ak\textcorner{} si'):
             with self.subTest(ipa=ipa):
                 self.assertEqual(ipa_errors(ipa_entry(ipa, grammar="vin.")), [])
+
+    def test_tìng_and_slu_are_unstressed_their_word_stressed(self) -> None:
+        for ipa, errors in (
+            ("tIN ft'I", 1),
+            (""""tIN "ft'I""", 1),
+            ("""tIN "ft'I""", 0),
+            ('tIN "na.Ri', 0),
+            ("slu lEjR", 1),
+            ('slu "lEjR', 0),
+            (r'"\t{ts}awl slu', 0),
+            ("zup nE", 0),  # no light verb: left as it is
+        ):
+            with self.subTest(ipa=ipa):
+                messages = [m for m in ipa_errors(ipa_entry(ipa, grammar="vin.")) if "stress" in m]
+                self.assertEqual(len(messages), errors, messages)
 
 
 class ReefInfixTests(unittest.TestCase):
@@ -1784,21 +1799,40 @@ class LabelTests(unittest.TestCase):
     def test_verb_of_two_words_takes_its_positions_in_one(self) -> None:
         # tìsraw seykì: the positions count in seykì
         messages = label_errors(
-            r"""\Headword{x}{\Pronunciation{tI."{}sRaw sEj."k*i} \Grammar{vtr.} \InfixPositions{2,2} x.}"""
+            r"""\Headword{x}{\Pronunciation{tI."{}sRaw sEj."k*i} \Grammar{vtr.} \InfixPositions{2,2} x.}""",
+            r"""\Headword{x}{\Pronunciation{"fta s*i} \Grammar{vin.} \InfixPositions{1,1} x.}""",
         )
         self.assertEqual(messages, [])
-
-    def test_dotted_verb_of_one_word_without_positions_is_an_error(self) -> None:
-        messages = label_errors(r"""\Headword{x}{\Pronunciation{sNEj."k*\ae.P*i} \Grammar{vtr.} x.}""")
+        messages = label_errors(
+            r"""\Headword{x}{\Pronunciation{"fta s*i} \Grammar{vin.} \InfixPositions{2,2} x.}"""
+        )
         self.assertEqual(len(messages), 1, messages)
-        self.assertIn("\\InfixPositions", messages[0])
+        self.assertIn("names the syllables", messages[0])
+
+    def test_dotted_verb_without_positions_is_an_error(self) -> None:
+        for ipa in (r"""sNEj."k*\ae.P*i""", r"""lEw s\ae."p*i"""):
+            with self.subTest(ipa=ipa):
+                messages = label_errors(r"\Headword{x}{\Pronunciation{" + ipa + r"} \Grammar{vtr.} x.}")
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("\\InfixPositions", messages[0])
         self.assertEqual(
             label_errors(
                 r"""\Headword{x}{\Pronunciation{"z*EN*.kE} \Grammar{vin., modal} x.}""",
-                r"""\Headword{x}{\Pronunciation{lEw s\ae."p*i} \Grammar{vin.} x.}""",
                 r"""\Headword{x}{\Pronunciation{t*a.ron} \Grammar{n.} x.}""",
             ),
             [],
+        )
+
+    def test_verb_without_infix_places_is_an_error(self) -> None:
+        for ipa in ("t'aw", '"ta.Ron', '"fta si'):
+            with self.subTest(ipa=ipa):
+                messages = label_errors(r"\Headword{x}{\Pronunciation{" + ipa + r"} \Grammar{vtr.} x.}")
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("infix", messages[0])
+
+    def test_verb_whose_infix_places_no_source_gives_is_exempt(self) -> None:
+        self.assertEqual(
+            label_errors(r"""\Headword{kan'ìn}{\Pronunciation{"kan.PIn} \Grammar{vtr.} x.}"""), []
         )
 
     def test_reef_dots_stand_in_the_positions(self) -> None:
@@ -1846,7 +1880,7 @@ class LabelTests(unittest.TestCase):
             r"\emph{inf. in}",
             r"~\emph{prod. vtr.}",
             r"\Reef{kxù}{k'U} \emph{n.}",
-            r"\emph{prod.} \Grammar{vtr.}",
+            r"\emph{prod.} \Grammar{n.}",
             r"\emph{dual} \Grammar{pref.}",
         ):
             with self.subTest(head=head):
