@@ -653,6 +653,46 @@ class RelationTests(unittest.TestCase):
         )
         self.assertEqual(errors, [])
 
+    def test_opposite_without_a_word_type_in_common_is_an_error(self) -> None:
+        errors, _ = relation_findings(
+            kxu=rf"\Grammar{{n.}} \Opposite{{{ref('win')}}}",
+            win=rf"\Grammar{{adj.}} \Opposite{{{ref('kxu')}}}",
+        )
+        self.assertEqual(len(errors), 2, errors)
+        self.assertTrue(all("no word type in common" in error for error in errors), errors)
+
+    def test_opposite_sharing_a_word_type_passes(self) -> None:
+        for kxu, win in (
+            ("n., adj.", "adj."),
+            ("vtr.", "vin."),  # one verb transitive, the other not
+            ("adp.", "adp.+"),
+        ):
+            with self.subTest(kxu=kxu, win=win):
+                errors, _ = relation_findings(
+                    kxu=rf"\Grammar{{{kxu}}} \Opposite{{{ref('win')}}}",
+                    win=rf"\Sense{{\Grammar{{{win}}} x.}} \Sense{{\Grammar{{n.}} y.}} \Opposite{{{ref('kxu')}}}",
+                )
+                self.assertEqual(errors, [])
+
+    def test_word_type_inside_a_gloss_gives_the_entry_no_type(self) -> None:
+        # mawfwa, after (\Grammar{conj.}), under maw: maw is no conjunction
+        errors, _ = relation_findings(
+            kxu=rf"\Grammar{{n.}} \Opposite{{{ref('win')}}}",
+            win=(
+                rf"\Grammar{{adj.}} \Opposite{{{ref('kxu')}}}"
+                r" \Derivatives{\Derivative{tseng}{place (\Grammar{n.})}}"
+            ),
+        )
+        self.assertEqual(len(errors), 2 + 1, errors)  # the two opposites and tseng's missing etymology
+        self.assertEqual(sum("no word type in common" in error for error in errors), 2, errors)
+
+    def test_opposite_of_an_untyped_entry_passes(self) -> None:
+        errors, _ = relation_findings(
+            kxu=rf"\Grammar{{n.}} \Opposite{{{ref('win')}}}",
+            win=rf"\Opposite{{{ref('kxu')}}}",
+        )
+        self.assertEqual(errors, [])
+
     def test_one_way_see_also_is_a_notice(self) -> None:
         errors, notices = relation_findings(kxu=rf"\SeeAlso{{{ref('win')}}}")
         self.assertEqual(errors, [])
@@ -2527,9 +2567,67 @@ def variant_errors(*extra: str, entries: str = ENTRIES, redirects: str = REDIREC
     return [message for _, message in check_variants(macros)]
 
 
+SHORT_PLURAL_ENTRIES = ENTRIES + r"""
+\Headword{\B{\cp{ku}ru}}{\Pronunciation{"ku.Ru} \Grammar{n.} queue.}
+\Headword{\B{\cp{hu}ru}}{\Pronunciation{"hu.Ru} \Grammar{n.} pot.}
+"""
+
+
 class VariantTests(unittest.TestCase):
     def test_declared_variants_and_redirects_pass(self) -> None:
         self.assertEqual(variant_errors(), [])
+
+    def test_short_plural_spelled_like_a_headword_without_its_redirect_is_an_error(self) -> None:
+        messages = variant_errors(entries=SHORT_PLURAL_ENTRIES)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'huru'", messages[0])
+        self.assertIn("'kuru'", messages[0])
+
+    def test_plural_with_optional_ay_is_an_error(self) -> None:
+        entries = ENTRIES.replace(
+            r"\Variant[short pl., agent.]{sal}{\Pronunciation{sal}}",
+            r"""\Variant[pl.]{(ay)\cp{sa}'u}{\Pronunciation{aj."sa.Pu} \Pronunciation{"sa.Pu}}"""
+            r" \Variant[short pl., agent.]{sal}{\Pronunciation{sal}}",
+        )
+        messages = variant_errors(
+            r"\Redirect[pl.]{ay\cp{sa}'u}[tsa'u]", r"\Redirect[pl.]{\cp{sa}'u}[tsa'u]", entries=entries
+        )
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("short pl.", messages[0])
+
+    def test_short_plural_with_its_redirect_passes(self) -> None:
+        self.assertEqual(
+            variant_errors(r"\Redirect[short pl.]{\cp{hu}ru}[kuru]", entries=SHORT_PLURAL_ENTRIES), []
+        )
+
+    def test_short_plural_redirected_under_another_label_is_an_error(self) -> None:
+        messages = variant_errors(r"\Redirect[pl.]{\cp{hu}ru}[kuru]", entries=SHORT_PLURAL_ENTRIES)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("short pl.", messages[0])
+
+    def test_short_plural_spelled_like_a_form_without_its_redirect_is_an_error(self) -> None:
+        entries = ENTRIES + r"""
+\Headword{\B{\cp{kxa}ra}}{\Pronunciation{"k'a.Ra} \Grammar{n.} x.}
+\Headword{\B{\cp{ka}ru}}{\Pronunciation{"ka.Ru} \Grammar{vtr.} y.
+  \Form{\cp{ka}ra}{-a}{\Pronunciation{"ka.Ra} \Grammar{adj.} \Sense{z.}}}
+"""
+        messages = variant_errors(entries=entries)
+        self.assertTrue(any("'kxara'" in message for message in messages), messages)
+
+    def test_nouns_that_do_not_lenite_or_are_no_count_nouns_pass(self) -> None:
+        # 'll does not lenite; a name and an uncountable noun take no plural;
+        # an affix spelled like the short plural is no word
+        entries = ENTRIES + r"""
+\Headword{\B{txi}}{\Pronunciation{t'i} \Grammar{n.} x.}
+\Headword{\B{-ti}}{\Pronunciation{.ti} \Grammar{suf.} y.}
+\Headword{\B{\cp{'ll}ngo}}{\Pronunciation{"P\s{l}.No} \Grammar{n.} x.}
+\Headword{\B{\cp{ll}ngo}}{\Pronunciation{"\s{l}.No} \Grammar{adj.} y.}
+\Headword{\B{\cp{Txa}ra}}{\Pronunciation{"t'a.Ra} \Grammar{n.} \Category{male name}}
+\Headword{\B{\cp{pa}ra}}{\Pronunciation{"pa.Ra} \Grammar{uncountable n.} y.}
+\Headword{\B{\cp{ta}ra}}{\Pronunciation{"ta.Ra} \Grammar{vtr.} y.}
+\Headword{\B{\cp{fa}ra}}{\Pronunciation{"fa.Ra} \Grammar{vtr.} y.}
+"""
+        self.assertEqual(variant_errors(entries=entries), [])
 
     def test_redirect_displays_its_variant_as_the_variant_does(self) -> None:
         # the colour too: \cp{tse}nge, not tsenge

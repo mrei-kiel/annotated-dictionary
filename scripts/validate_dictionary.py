@@ -23,7 +23,7 @@ from navi_collation import (
     main_ipa,
 )
 from navi_hyphenation import hyphenate, syllables
-from navi_forms import shows as navi_shows, tokens as navi_tokens
+from navi_forms import LENITION, shows as navi_shows, tokens as navi_tokens
 
 ANCHOR = "anchor"  # defines a hyperlink target
 TARGET = "target"  # links to a hyperlink target
@@ -1137,7 +1137,7 @@ def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     built into words like one, needs no \\Derivatives for the words naming it
     in their \\Etymology: it would list every word built with it. A headword
     ending in such an entry's word (an n. si verb) names it in its
-    \\Etymology."""
+    \\Etymology. An \\Opposite shares a word type with its entry."""
     found = relations(macros)
     affixes = affix_entries(macros)
     listed: dict[tuple[str, str], set[str]] = defaultdict(set)
@@ -1194,6 +1194,17 @@ def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"\\{relation.kind}"
                 )
 
+    types = entry_word_types(macros)
+    for relation in found:
+        if relation.kind != "Opposite":
+            continue
+        entry_types, target_types = types.get(relation.entry, set()), types.get(relation.target, set())
+        if entry_types and target_types and not entry_types & target_types:
+            yield relation.item, (
+                f"\\Opposite {relation.target!r} has no word type in common with "
+                f"{relation.entry!r}; an opposite is a word of the same kind"
+            )
+
     for macro in macros:
         if macro.name != "Headword":
             continue
@@ -1201,6 +1212,20 @@ def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         for word in AFFIX_LIKE_ENTRIES:
             if anchor.endswith(f" {word}") and word not in listed[anchor, "Etymology"]:
                 yield macro, f"{anchor!r} does not name {word!r} in its \\Etymology"
+
+
+def entry_word_types(macros: list[Macro]) -> dict[str, set[str]]:
+    """The word types each entry's \\Grammar labels give it anywhere (head,
+    senses, forms), as kinds of word: a verb whether transitive or not, adp.+
+    as adp., without ph. and idiom, which say how a word is built."""
+    kinds: dict[str, set[str]] = defaultdict(set)
+    for entry, found in entry_labels(macros, ("Grammar",)).items():
+        for macro in found:
+            for label in label_list(macro):
+                if label in ("ph.", "idiom"):
+                    continue
+                kinds[anchor_of(entry)].add("v." if label in VERB_TYPES else label.rstrip("+"))
+    return kinds
 
 
 def relation_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
@@ -3042,7 +3067,9 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Variants in the entries and forms, and the redirects that send their
     spelling to the headword or the form. Every form has a redirect of its
     own spelling. A variant pronounced like its head's first pronunciation
-    has an empty body; sibling variants name their cases in case order."""
+    has an empty body; sibling variants name their cases in case order; a
+    plural and its short plural are two variants, never (ay); a count noun's
+    short plural spelled like another word has its redirect."""
     children = children_of(macros)
 
     headwords = {
@@ -3093,6 +3120,7 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"\\Redirect{{..}}, or \\Redirect{{..}}[{anchor}] where it is spelled otherwise"
                 )
 
+    yield from check_short_plural_redirects(macros, headwords, forms, redirected)
     yield from check_redirect_displays(macros, children, headwords, forms)
     inherited = inherited_labels(macros)
     yield from check_variant_case_order(macros, inherited)
@@ -3109,6 +3137,11 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         if not word.strip():
             yield macro, "\\Variant has an empty word"
         printed_labels = inherited.get(macro, variant_labels(macro)).split(", ")
+        if word.strip().startswith("(ay)"):
+            yield macro, (
+                f"\\Variant {word.strip()!r} writes ay+ as optional: the plural and the "
+                "short plural are two variants, [pl.] and [short pl.], each with its redirect"
+            )
         if macro.name == "Variant*" and any(label in NUMBER_LABELS for label in printed_labels):
             yield macro, (
                 f"\\Variant* {word.strip()!r} is a regular number form; only irregular "
@@ -3148,6 +3181,68 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"{inherited.get(macro, variant_labels(macro)) or 'none'!r}"
                     f"{' (from the variant before it)' if macro in inherited else ''}, its \\Redirect "
                     f"{' or '.join(repr(label or 'none') for label in labels)}"
+                )
+
+
+COUNT_NOUN_TYPES = {"n.", "countable n.", "rarely countable n."}
+
+
+def short_plural(word: str) -> str | None:
+    """The lenited word, the short plural of a count noun; None where nothing
+    lenites. A ' stays before ll and rr, which are vowels."""
+    if word.startswith(("'ll", "'rr")):
+        return None
+    for plain, lenited in LENITION:
+        if word.startswith(plain):
+            return lenited + word[len(plain):]
+    return None
+
+
+def entry_labels(macros: list[Macro], names: tuple[str, ...]) -> dict[Macro, list[Macro]]:
+    """Each entry's label macros of the names given (\\Grammar, \\Category),
+    in its head, senses and forms; not those inside a gloss or example
+    (mawfwa, after (\\Grammar{conj.}), types maw no conjunction)."""
+    labels: dict[Macro, list[Macro]] = defaultdict(list)
+    for macro in macros:
+        entry = enclosing_headword(macro)
+        if macro.name in names and entry is not None and not in_gloss(macro):
+            labels[entry].append(macro)
+    return labels
+
+
+def check_short_plural_redirects(
+    macros: list[Macro],
+    headwords: dict[str, Macro],
+    forms: dict[str, Macro],
+    redirected: dict[tuple[str, str], list[str]],
+) -> Iterator[tuple[Macro, str]]:
+    """A count noun's regular short plural spelled like another headword or
+    form has its \\Redirect[short pl.] to the noun (huru, the short plural of
+    kuru), as the authoring reference asks of a regular number form spelled
+    like another word. A name takes no plural; an affix is no word (-it, fay+)."""
+    spelled: dict[str, set[str]] = defaultdict(set)
+    for anchor, macro in chain(headwords.items(), forms.items()):
+        if any(affix_shape(anchor, macro.arguments[1].text)):
+            continue
+        for word in word_forms(macro.arguments[1].text):
+            spelled[word].add(anchor)
+    found = entry_labels(macros, ("Grammar", "Category"))
+    for anchor, macro in headwords.items():
+        labels = {
+            label for label_macro in found[macro] if enclosing_form(label_macro) is None
+            for label in label_list(label_macro)
+        }
+        if not labels & COUNT_NOUN_TYPES or labels & NAME_CATEGORIES:
+            continue
+        for word in sorted(word_forms(macro.arguments[1].text)):
+            short = short_plural(word) if " " not in word else None
+            if short is None or not spelled[short] - {anchor}:
+                continue
+            if "short pl." not in redirected.get((short, anchor), []):
+                yield macro, (
+                    f"the short plural {short!r} of {anchor!r} is spelled like "
+                    f"{', '.join(repr(other) for other in sorted(spelled[short] - {anchor}))}: "
+                    f"\\Redirect[short pl.]{{..}}[{anchor}]"
                 )
 
 
