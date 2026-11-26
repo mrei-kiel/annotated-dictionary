@@ -2761,6 +2761,7 @@ class ExampleTests(unittest.TestCase):
             r"\Example{Srake?~Kehe.}{Is it? -- No.}{b-x}",
             r"\Example{Ke tsun nulkrr -- txew lok.}{We can't wait--time is up.}{b-x}",
             r"\Example{A: Srake? -- B: Kehe.}{Is it? -- No.}{b-x}",
+            r"\Example{Tsat fpe' -- lu sìltsan.}{That ends--it's good.}{b-x}",  # after a glottal stop
         ):
             with self.subTest(body=body):
                 messages = example_errors(body)

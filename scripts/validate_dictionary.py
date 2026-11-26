@@ -232,31 +232,26 @@ TIE_PATTERN = re.compile(r"(?<!\\)~")
 # a spaced dash, -- ; a dash inside a sentence unspaced, --; never ---, and
 # no speaker letters (A: .. -- B: ..).
 SPEAKER_DASH_PATTERN = re.compile(r"(?<=[.?!…])(['’]*)([ \t]*)(-{2,3})([ \t]*)")
-INNER_DASH_PATTERN = re.compile(r"(?<![.?!…'’\s-])(\s*)(-{2,3})(\s*)(?!-)")
+INNER_DASH_PATTERN = re.compile(
+    r"(?<![.?!…\s-])(?<![.?!…]')(?<![.?!…]'')(?<![.?!…]’)(\s*)(-{2,3})(\s*)(?!-)"
+)
 SPEAKER_LETTER_PATTERN = re.compile(r"(?:^|-- )[A-Z]: ")
 # An italic phrase ending in its sentence's period, \emph{...}: the period goes
 # after the brace; an abbreviation's stays (\emph{.. of a n.}, s.t., e.g.).
 EMPH_PERIOD_PATTERN = re.compile(r"\\emph\{(?P<body>(?:[^{}]|\{[^{}]*\})*?)\.\}")
 LAST_WORD_PATTERN = re.compile(r"[^\s(/{}]+$")
 TEXT_ABBREVIATIONS = frozenset({"s.t.", "s.o.", "e.g.", "i.e.", "etc.", "cf.", "lit.", "fig."})
-
-
-def ends_in_abbreviation(text: str) -> bool:
-    """Whether text's last word is an abbreviation (a label's, n., vin.,
-    or s.t., e.g., ..), whose period is its own."""
-    word = LAST_WORD_PATTERN.search(text.rstrip())
-    labels = {label for label in (*GRAMMAR, *CATEGORIES, *VARIANT_LABELS) if label.endswith(".")}
-    return word is not None and (word[0] in labels or word[0] in TEXT_ABBREVIATIONS)
 # A use of sayings, whose translation may render the meaning, not the lines.
 SAYING_PATTERN = re.compile(r"\b(?:idiom|proverb|expression|saying)\b")
-# What may follow a reading that closes a translation: notes and an end mark.
-NOTES_AND_MARK_PATTERN = re.compile(r"\\Note\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|[.!?]")
-# A literal reading opening with a capital, I and I'm aside.
-LITERAL_CAPITAL_PATTERN = re.compile(r"[(\s]*(?!I\b|I'm\b)[A-Z]")
+# A \Note, its braces nesting twice.
+NOTE_TEXT = r"\\Note\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}"
+# What may follow a reading that closes a translation: notes and an end
+# mark (the build sets the reading before the notes).
+NOTE_AND_MARK_PATTERN = re.compile(r"\s*(?:" + NOTE_TEXT + r"\s*)*[.!?]?\s*")
+# A literal reading opening with a capital, I aside (a name is \N{..}).
+LITERAL_CAPITAL_PATTERN = re.compile(r"[(\s]*(?!I\b)[A-Z]")
 # A translation's closing note stands before its end mark: X \Note{..}.
-NOTE_AFTER_MARK_PATTERN = re.compile(
-    r"[.!?]\s*\\Note\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}\.?$"
-)
+NOTE_AFTER_MARK_PATTERN = re.compile(r"[.!?]\s*" + NOTE_TEXT + r"\.?$")
 # Square brackets hold words supplied in a translation, not a note (a
 # command or i.e. in them).
 SQUARE_PATTERN = re.compile(r"\[[^\[\]]*\]")
@@ -1393,6 +1388,7 @@ def gloss_items(text: str) -> list[str]:
 
 def bracket_cuts(item: str) -> set[str]:
     """An item with each choice of its brackets dropped, the item itself too."""
+    # each subset of the brackets: six at most (64 cuts), more than any gloss has
     brackets = list(re.finditer(r"\([^()]*\)", item))[:6]
     cuts = set()
     for mask in range(1 << len(brackets)):
@@ -4568,6 +4564,19 @@ def example_fields(macro: Macro) -> tuple[str, str, str]:
     return first, second + " ".join(reading.split()), key
 
 
+@cache
+def label_abbreviations() -> frozenset[str]:
+    """The labels that are abbreviations, n., vin., coll."""
+    return frozenset(label for label in (*GRAMMAR, *CATEGORIES, *VARIANT_LABELS) if label.endswith("."))
+
+
+def ends_in_abbreviation(text: str) -> bool:
+    """Whether text's last word is an abbreviation (a label's, n., vin.,
+    or s.t., e.g., ..), whose period is its own."""
+    word = LAST_WORD_PATTERN.search(text.rstrip())
+    return word is not None and (word[0] in label_abbreviations() or word[0] in TEXT_ABBREVIATIONS)
+
+
 def quote_errors(source: str, start: int, end: int) -> Iterator[tuple[int, str]]:
     """Double quotes, ``..'', a single pair only inside them; a period inside
     the closing quote, none after one ending in ! or ?."""
@@ -4595,7 +4604,7 @@ def whole_quote(text: str) -> bool:
     if close < 0 or "``" in text[2:close]:
         return False
     rest = text[close + 2 :].strip(" .")
-    return not rest or rest.startswith(("\\Literally", "\\Note", "("))
+    return not rest or rest.startswith(("\\Note", "("))
 
 
 # A Na'vi word named in a translation, set in italics: after word(s), verb,
@@ -4756,7 +4765,7 @@ def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]
                 and parent.name in ("Example", "Example*")
                 and macro.container is not None
                 and macro.container in parent.arguments
-                and not NOTES_AND_MARK_PATTERN.sub("", macro.source[macro.end : macro.container.end]).strip()
+                and NOTE_AND_MARK_PATTERN.fullmatch(macro.source[macro.end : macro.container.end])
             ):
                 yield macro, (
                     "\\Literally closing an example's translation: write the reading as the "
