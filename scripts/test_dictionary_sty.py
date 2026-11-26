@@ -179,6 +179,9 @@ class DictionaryStyTest(unittest.TestCase):
             self.assertIn("Gohome[lit.gotothetree].a3/b", solid)
             self.assertIn("Plainone.b", solid)
             self.assertIn("Thanks[lit.toyou](first)(second).", solid)
+        with self.subTest("a sense opening with an example on its own line"):
+            self.assertIn("malename.Mma.", solid)
+            self.assertIn("malename.Mmb.", solid)
         with self.subTest("redirects without a blank line"):
             for start in ("ddd", "eee", "kkk"):
                 self.assertTrue(any(line.startswith(start) for line in text.splitlines()), start)

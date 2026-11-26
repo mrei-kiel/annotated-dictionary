@@ -2027,7 +2027,11 @@
       }
     )
   }
+% The body read without its outer spaces, so one opening on a new line (an
+% example under \Sense{) is read by its first token as one on the \Sense line.
 \NewDocumentCommand{\Sense}{m}
+  { \exp_args:Ne \__dictionary_sense:n { \tl_trim_spaces:n {#1} } }
+\cs_new_protected:Npn \__dictionary_sense:n #1
   {
     % the space after the head is the sense's own, whatever the source has;
     % a body opening with a comma runs on without one; a first sense opening
@@ -2713,7 +2717,8 @@
 %   \Grammar{part.} \Sense{, \emph{vocative marker} ..}; a clan name's gloss a
 %   sense of its own, \Category{clan name} \Sense{clan of traveling storytellers.};
 %   in the source each \Sense on a line of its own, its gloss on the \Sense's line
-%   and each example on a line of its own, a part spanning lines closed by its brace
+%   and each example on a line of its own, one opening a sense or use too (on the
+%   line after \Use[idiom]{, a level deeper), a part spanning lines closed by its brace
 %   alone, two spaces per brace level (a form's head and sense may share a line)
 % What a sense holds: a gloss of its own before its first use or example (an
 %   affix's function in italics, \emph{to form adv.s}.; a qualifier of the whole
