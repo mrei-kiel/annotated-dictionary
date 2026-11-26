@@ -85,7 +85,7 @@ def main_ipa(body: str) -> str | None:
 
 
 def normalized_ipa(source: str) -> str:
-    source = source.lower().replace(r"\ae{}", "a")
+    source = re.sub(r"\\ae(?:\{\})?", "a", source.lower())
     source = source.replace(r"\textcorner", "")
     source = source.replace(r"\cdot", "")
     previous = None

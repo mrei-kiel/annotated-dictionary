@@ -363,7 +363,7 @@ DOT_SPACE_PATTERN = re.compile(r"\.\s(?!\s*\+)")
 # Stops that are unreleased where they close a syllable, written \textcorner.
 UNRELEASED_STOPS = ("p", "t", "k")
 TWO_STRESS_WORDS = (
-    '"{}E.an."{}E.an',
+    '"E.an."E.an',
     r'''"t'an.kEl."t\s{r}.t\s{r}''',
     r'''nI."t'an.kEl."t\s{r}.t\s{r}''',
 )
@@ -1810,6 +1810,16 @@ def check_entry_structure(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     for macro in macros:
         headword = enclosing_headword(macro)
         entry = anchor_of(headword) if headword is not None else None
+        if macro.name == "Sense" and macro.arguments[0].text.lstrip().startswith(","):
+            head = enclosing_form(macro) or headword
+            if any(
+                m.name == "Category" and m.parent is head and "clan name" in m.arguments[0].text
+                for m in macros
+            ):
+                yield macro, (
+                    "a clan name's gloss runs on after its label with a comma; give it a "
+                    "\\Sense{gloss.} of its own (clan of ..)"
+                )
         if macro.name in LABELLED:
             if not macro.arguments[-1].text.strip():
                 yield macro, f"\\{macro.name} with an empty body; drop it or give it its text"
@@ -2255,17 +2265,26 @@ def check_swallowed_space(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]
             )
 
 
-# A control word, a control symbol, or {} after a plain letter.
-LETTER_BRACES_PATTERN = re.compile(r"\\[A-Za-z]+|\\.|(?P<letter>[A-Za-z])\{\}")
+# {} after \ae where neither a letter nor a space follows, a control word
+# otherwise, a control symbol, or {} after a plain letter or a stress mark.
+LETTER_BRACES_PATTERN = re.compile(
+    r"(?P<ae>\\ae)\{\}(?![A-Za-z ])|\\[A-Za-z]+|\\.|(?P<letter>[A-Za-z\"])\{\}"
+)
 
 
 def check_letter_braces(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
-    """{} after a plain letter, where no control word swallows anything."""
+    """{} where nothing would be swallowed: after a plain letter, a stress
+    mark, or \\ae before a mark or the end."""
     for match in LETTER_BRACES_PATTERN.finditer(ipa):
-        if match.group("letter"):
+        if match.group("letter") or match.group("ae"):
+            letter = match["letter"]
+            after = (
+                match["ae"] if match["ae"]
+                else "the stress mark" if letter == '"'
+                else f"the letter {letter!r}"
+            )
             yield macro, (
-                f"\\{macro.name} {ipa.strip()!r}: {{}} after the letter {match['letter']!r} "
-                "guards nothing; drop it"
+                f"\\{macro.name} {ipa.strip()!r}: {{}} after {after} guards nothing; drop it"
             )
 
 
@@ -5304,6 +5323,32 @@ def check_leftovers(path: Path, source: str) -> Iterator[tuple[Location, str]]:
             )
 
 
+def head_comment(macro: Macro) -> str:
+    """The comment line a head or redirect stands under: % and its spelling
+    as displayed, ‹› round an infix (no homograph number, no variants)."""
+    return "% " + spelling(display_of(macro)).replace("<", "‹").replace(">", "›")
+
+
+def check_head_comments(path: Path, source: str) -> Iterator[tuple[Location, str]]:
+    """In a letter, the line straight above each \\Headword and \\Redirect
+    is % and the head's spelling as displayed. source is the file as written."""
+    if not CHAPTER_PATTERN.search(source):
+        return
+    lines = source.splitlines()
+    clean = strip_comments(source)
+    for macro in walk(clean, path, 0, len(clean)):
+        if macro.name not in ("Headword", "Redirect") or not macro.complete:
+            continue
+        want = head_comment(macro)
+        above = lines[macro.line - 2].strip() if macro.line > 1 else ""
+        if above != want:
+            said = f"{above!r} stands" if above.startswith("%") else "no comment line stands"
+            yield Location(path, macro.line), (
+                f"\\{macro.name} {name_of(macro)!r}: {said} above it; write {want!r}, "
+                "the head's spelling as displayed"
+            )
+
+
 def abbreviation_rows(source: str) -> tuple[dict[str, int], dict[str, int]]:
     """The Abbreviations chapter's rows, each with its line: the labels
     (\\Abbreviation) and the rows printed as written (\\Abbreviation*)."""
@@ -5570,7 +5615,11 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         text = path.read_text(encoding="utf-8")
         source = strip_comments(text)
         relative = path.relative_to(repository)
-        for location, message in chain(check_hand_markup(relative, source), check_leftovers(relative, text)):
+        for location, message in chain(
+            check_hand_markup(relative, source),
+            check_leftovers(relative, text),
+            check_head_comments(relative, text),
+        ):
             report_error(location, message)
             errors += 1
 

@@ -29,6 +29,7 @@ from validate_dictionary import (
     bold_notices,
     check_displays,
     check_hand_markup,
+    check_head_comments,
     check_leftovers,
     check_marks,
     check_names,
@@ -992,7 +993,7 @@ class HeadTests(unittest.TestCase):
         self.assertEqual(
             head_errors(
                 r"""\Headword{\B{srungsiyu}}{\Pronunciation{"sR\uU N.si.ju} """
-                r"""\Reef{srùngsiyu}{"{}sRUN.si.ju} \Grammar{n.} helper.}""",
+                r"""\Reef{srùngsiyu}{"sRUN.si.ju} \Grammar{n.} helper.}""",
                 r"""\Headword{\B{'opinsrung}}{\Pronunciation{"Po.pin.s*\uU N} """
                 r"""\Pronunciation[coll.]{"pin.v\uU l} \Grammar{n.} x.}""",
                 r"""\Headword{\B{tute}}{\Pronunciation{"tu.tE} \Grammar{n.} person.}""",
@@ -1087,11 +1088,11 @@ class IpaInventoryTests(unittest.TestCase):
         for ipa in (
             r'"Pa.v\uU n',
             r"t'aw",
-            r'"p\ae{}.k\ae.\t{ts}E',
+            r'"p\ae.k\ae.\t{ts}E',
             r'"t\s{r}.t\s{l}.Na',
             r'"Pa.sap\textcorner{} si',
             r'"zo.hi.j*af-fE',
-            r'"{}E.wan',
+            r'"E.wan',
         ):
             with self.subTest(ipa=ipa):
                 self.assertEqual(ipa_errors(ipa_entry(ipa)), [])
@@ -1163,7 +1164,7 @@ class IpaStressTests(unittest.TestCase):
 
     def test_words_with_two_stresses(self) -> None:
         for ipa in (
-            '"{}E.an."{}E.an',
+            '"E.an."E.an',
             r'''"t'an.kEl."t\s{r}.t\s{r}''',
             r'''nI."t'an.kEl."t\s{r}.t\s{r}''',
         ):
@@ -1172,7 +1173,7 @@ class IpaStressTests(unittest.TestCase):
 
     def test_a_stress_mark_starts_a_syllable(self) -> None:
         # at the word's start or after a syllable dot; the secondary mark is two
-        for ipa in ('pE.E"ki.num', 'ni"{}\\ae', 'jom.i"o.aN'):
+        for ipa in ('pE.E"ki.num', 'ni"\\ae', 'jom.i"o.aN'):
             with self.subTest(ipa=ipa):
                 messages = ipa_errors(ipa_entry(ipa))
                 self.assertEqual(len(messages), 1, messages)
@@ -1187,21 +1188,21 @@ class IpaStressTests(unittest.TestCase):
 
     def test_last_word_ending_in_a_control_word_is_checked(self) -> None:
         # the command swallows the space ipa_words split on
-        for ipa in (r"aR.vok\textcorner", r'"{}swo.tu waj.\ae'):
+        for ipa in (r"aR.vok\textcorner", r'"swo.tu waj.\ae'):
             with self.subTest(ipa=ipa):
                 messages = ipa_errors(ipa_entry(ipa))
                 self.assertEqual(len(messages), 1, messages)
                 self.assertIn("no stress", messages[0])
-        self.assertEqual(list(ipa_words(r'"{}swo.tu "waj.\ae')), ['"{}swo.tu', r'"waj.\ae'])
+        self.assertEqual(list(ipa_words(r'"swo.tu "waj.\ae')), ['"swo.tu', r'"waj.\ae'])
 
 
 class IpaSpaceTests(unittest.TestCase):
     def test_space_swallowed_by_a_command_is_an_error(self) -> None:
-        for ipa in (r"jak\textcorner si", r'"{}El.t\uU t\textcorner hEj."ka.haw', r'"v\ae P'):
+        for ipa in (r"jak\textcorner si", r'"El.t\uU t\textcorner hEj."ka.haw', r'"v\ae P'):
             with self.subTest(ipa=ipa):
                 messages = [m for m in ipa_errors(ipa_entry(ipa)) if "drops the space" in m]
                 self.assertEqual(len(messages), 1, messages)
-                self.assertIn("{}", messages[0])
+                self.assertIn("", messages[0])
 
     def test_space_kept_or_meant_passes(self) -> None:
         for ipa in (
@@ -1218,11 +1219,24 @@ class IpaSpaceTests(unittest.TestCase):
             (r'"jom.jo{} lE."RIk\textcorner', 1),
             (r'"Ul.da{} si', 1),
             (r'"jak\textcorner{} si', 0),
-            (r'"{}Ej.tu', 0),  # a stress mark's braces: no rule yet
-            (r'"w\ae{}', 0),  # likewise
         ):
             with self.subTest(ipa=ipa):
-                messages = [m for m in ipa_errors(ipa_entry(ipa)) if "{}" in m and "letter" in m]
+                messages = [m for m in ipa_errors(ipa_entry(ipa)) if "" in m and "letter" in m]
+                self.assertEqual(len(messages), errors, messages)
+
+    def test_braces_after_a_stress_mark_or_a_final_ae_are_an_error(self) -> None:
+        for ipa, errors in (
+            (r'"{}Ej.tu', 1),
+            (r'som."{}wEw', 1),
+            (r'"w\ae{}', 1),
+            (r'\ae{}."t\ae.lE', 1),
+            (r'"Ej.tu', 0),
+            (r'"w\ae', 0),
+            (r'"\ae{}N', 0),  # before a letter: \ae would swallow it
+            (r'"t\ae{} si', 0),  # before a space: likewise
+        ):
+            with self.subTest(ipa=ipa):
+                messages = [m for m in ipa_errors(ipa_entry(ipa)) if "guards nothing" in m]
                 self.assertEqual(len(messages), errors, messages)
 
     def test_space_in_a_dialect_form_is_checked(self) -> None:
@@ -1335,7 +1349,7 @@ class SiVerbStressTests(unittest.TestCase):
             with self.subTest(ipa=ipa):
                 messages = [m for m in ipa_errors(ipa_entry(ipa, grammar="vin.")) if "stress" in m]
                 self.assertEqual(len(messages), 1, messages)
-        for ipa in ('"fta si', '"u.nil si', r'pi."{}ak\textcorner{} si'):
+        for ipa in ('"fta si', '"u.nil si', r'pi."ak\textcorner{} si'):
             with self.subTest(ipa=ipa):
                 self.assertEqual(ipa_errors(ipa_entry(ipa, grammar="vin.")), [])
 
@@ -1371,7 +1385,7 @@ class ReefEqualTests(unittest.TestCase):
         self.assertEqual(len(messages), 1, messages)
 
     def test_reef_form_differing_only_in_braces_is_an_error(self) -> None:
-        entry = ipa_entry(r'"{}sR\uU N', body=r'\Reef{x}{"sR\uU N} ')
+        entry = ipa_entry(r'"sR\uU N', body=r'\Reef{x}{"sR\uU N} ')
         self.assertEqual(len([m for m in ipa_errors(entry) if "Forest" in m]), 1)
 
     def test_reef_form_said_otherwise_passes(self) -> None:
@@ -1395,7 +1409,7 @@ class StressColourTests(unittest.TestCase):
             (r"\cp{ku}ru", '"ku.Ru'),
             (r"A\cp{me}rika", 'a."mE.Ri.ka'),
             (r"Nì\cp{yu} \cp{Yor}kì", 'nI."ju "joR.kI'),
-            (r"pi\cp{ak} si", r'pi."{}ak\textcorner{} si'),
+            (r"pi\cp{ak} si", r'pi."ak\textcorner{} si'),
             (r"\cp{teyng}la", '"tEjN.la'),
             (r"\cp{oe}ru", '"wE.Ru'),
             (r"tsa-\cp{hey}", r'\t{ts}a."hEj'),
@@ -1441,7 +1455,7 @@ class StressColourTests(unittest.TestCase):
 
     def test_forms_variants_and_reef_forms_are_checked(self) -> None:
         for body in (
-            r'\Variant{ayfeyä}{\Pronunciation{aj."fE.j\ae{}}} ',
+            r'\Variant{ayfeyä}{\Pronunciation{aj."fE.j\ae}} ',
             r'\Reef{fleyùl}{"flEj.Ul} ',
             r'\Form{nì\cp{hon}a}{nì-}{\Pronunciation{nI."ho.na} \Grammar{adv.} \Sense{x.}} ',
         ):
@@ -1590,7 +1604,7 @@ class IpaSyllableTests(unittest.TestCase):
             ("txawew", '"t\'a.wEw'),
             ("kelku", r'"kEl.k\uU'),
             ("tute", '"tu.tE'),
-            ("niä", r'ni"{}\ae'),  # a stress mark starts a syllable too
+            ("niä", r'ni"\ae'),  # a stress mark starts a syllable too
         ):
             with self.subTest(display=display):
                 self.assertNotIn("syllables", ipa_kinds(ipa_entry(ipa, display=display)))
@@ -1639,8 +1653,8 @@ class IpaSpellingTests(unittest.TestCase):
             ("oeng", "wEN"),
             ("saa", "sa:"),
             ("ìì", "I:"),
-            ("oìsss", 'o."{}Is:'),
-            ("oìsss si", 'o."{}Is: si'),
+            ("oìsss", 'o."Is:'),
+            ("oìsss si", 'o."Is: si'),
             ("tuté", 'tu."tE'),
             ("oe", '"o.E'),
         ):
@@ -1661,7 +1675,7 @@ class IpaSpellingTests(unittest.TestCase):
             ("kxùm", "gUm"),
             ("srùng", "sRUN"),
             ("tsyìp", r"\t{tS}Ip"),
-            ("säsrùng", 'sE."{}sRUN'),
+            ("säsrùng", 'sE."sRUN'),
             (r"\cp{dùm}tsä'wll", r'"dUm.\t{ts}EP.w\s{l}'),
         ):
             with self.subTest(word=word):
@@ -1840,6 +1854,15 @@ class PartTests(unittest.TestCase):
         messages = structure_errors(affix, word)
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("before the word", messages[0])
+
+    def test_a_clan_names_gloss_stands_on_its_own(self) -> None:
+        head = r"\Headword{Kekunan}{\Pronunciation{x} \Grammar{n.} \Category{clan name}"
+        self.assertEqual(structure_errors(head + r" \Sense{clan of banshee riders.}}"), [])
+        messages = structure_errors(head + r"\Sense{, banshee riders.}}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("clan name", messages[0])
+        # another word's comma form is the macro's
+        self.assertEqual(structure_errors(r"\Headword{ma}{\Pronunciation{ma} \Grammar{part.}\Sense{, \emph{vocative marker}.}}"), [])
 
     def test_entry_without_a_gloss_needs_no_sense(self) -> None:
         self.assertEqual(
@@ -2127,7 +2150,7 @@ class LabelTests(unittest.TestCase):
     def test_verb_of_two_words_takes_its_positions_in_one(self) -> None:
         # tìsraw seykì: the positions count in seykì
         messages = label_errors(
-            r"""\Headword{x}{\Pronunciation{tI."{}sRaw sEj."k*i} \Grammar{vtr.} \InfixPositions{2,2} x.}""",
+            r"""\Headword{x}{\Pronunciation{tI."sRaw sEj."k*i} \Grammar{vtr.} \InfixPositions{2,2} x.}""",
             r"""\Headword{x}{\Pronunciation{lEw s\ae."p*i} \Grammar{vin.} \InfixPositions{2,2} x.}""",
         )
         self.assertEqual(messages, [])
@@ -3156,7 +3179,7 @@ class VariantTests(unittest.TestCase):
     def test_or_variant_takes_no_label_across_other_text(self) -> None:
         self.assertEqual(
             variant_errors(
-                entries=self.OR_AFTER_LABEL.replace(r"{} \Variant{meste}", r"{} \Grammar{n.} \Variant{meste}"),
+                entries=self.OR_AFTER_LABEL.replace(r" \Variant{meste}", r" \Grammar{n.} \Variant{meste}"),
                 redirects=r"\Redirect{meste}[tute]",
             ),
             [],
@@ -4211,9 +4234,9 @@ class HandMarkupTests(unittest.TestCase):
             (r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \InfixSlot{1}}", "not inf."),
             (r"\Sense{x \Spoken{kivol}{[ki.vol]}}", "brackets"),
             (r"\Sense{x \Spoken{kivol}{ki.vol*}}", "nucleus"),
-            (r'\Sense{x \Spoken{niä}{ni"{}\ae}}', "syllable dot"),
+            (r'\Sense{x \Spoken{niä}{ni"\ae}}', "syllable dot"),
             (r'\Sense{x \Spoken{kivol}{"ki. vol}}', "after a syllable dot"),
-            (r'\Sense{x \Spoken{sempul}{"{}sEm.pul}}', r"\uU"),
+            (r'\Sense{x \Spoken{sempul}{"sEm.pul}}', r"\uU"),
             (r"\Sense{x \Use[idiom, !stress change!]{y}}", "no ! in a label"),
             (r"\Derivatives{\Derivative{fteke}{\Note{requires \Ref{<iv>}} so that not}}", "holds a reference"),
         ):
@@ -4320,12 +4343,65 @@ class FrontMatterTests(unittest.TestCase):
         self.assertIn("leftover", found[0][1])
 
 
+def head_comment_errors(*lines: str) -> list[tuple[int, str]]:
+    source = "\n".join((r"\begin{Chapter}{K}{K}", *lines, r"\end{Chapter}"))
+    return [(location.line, message) for location, message in check_head_comments(Path("18_k.tex"), source)]
+
+
+class HeadCommentTests(unittest.TestCase):
+    def test_the_displayed_spelling_above_each_head_passes(self) -> None:
+        self.assertEqual(head_comment_errors(
+            "  % Kiri",
+            r"  \Headword{\cp{Ki}ri}{\Pronunciation{x} \Grammar{n.} \Sense{x.}}",
+            "",
+            "  % ‹eyk›",
+            r"  \Headword{<eyk>}{\Pronunciation{x} \Grammar{inf.} \Sense{x.}}",
+            "",
+            "  % tì- + ‹us›",
+            r"  \Headword[tì-<us>]{tì- + <us>}{\Pronunciation{x} \Grammar{circumfix} \Sense{x.}}",
+            "",
+            "  % ay+",
+            r"  \Headword{ay+}{\Pronunciation{x} \Grammar{pref.} \Sense{x.}}",
+            "",
+            "  % tute",
+            r"  \Headword[tute2]{tute}{\Pronunciation{x} \Grammar{n.} \Sense{x.}}",
+            "",
+            "  % kame",
+            r"  \Redirect[pl.]{\cp{ka}me}[kam]",
+        ), [])
+
+    def test_a_missing_or_other_comment_is_an_error(self) -> None:
+        found = head_comment_errors(
+            r"  \Headword{\cp{Ki}ri}{\Pronunciation{x} \Grammar{n.} \Sense{x.}}",
+            "",
+            "  % kiri",
+            r"  \Headword{\cp{Ki}ri}{\Pronunciation{x} \Grammar{n.} \Sense{x.}}",
+            "",
+            "  % tute 2",
+            r"  \Headword[tute2]{tute}{\Pronunciation{x} \Grammar{n.} \Sense{x.}}",
+            "",
+            "  % srak / srake",
+            r"  \Headword{srak}{\Pronunciation{x} \Grammar{part.} \Sense{x.}}",
+            "",
+            "  %",
+            r"  \Redirect{fil}",
+            "",
+            "  %'aku",
+            r"  \Headword{'aku}{\Pronunciation{x} \Grammar{n.} \Sense{x.}}",
+        )
+        self.assertEqual([line for line, _ in found], [2, 5, 8, 11, 14, 17], found)
+        self.assertIn("% Kiri", found[0][1])
+        self.assertIn("% tute", found[2][1])
+
+
 class MainTests(unittest.TestCase):
     """A run over a repository's .tex files: the errors main reports itself,
     the notices switch and the abbreviations table."""
 
     ENTRY = "\n".join((
+        "% kxu",
         r"\Headword{kxu}{\Pronunciation{k'u} \Grammar{n.} \Sense{harm.}}",
+        "% ta",
         r"\Headword{ta}{\Pronunciation{ta} \Grammar{adp.} \Sense{from, unlike \B{kxu}.}}",
     ))
     ROWS = frozenset(ALL_LABELS)
@@ -4362,13 +4438,13 @@ class MainTests(unittest.TestCase):
     def test_notices_switch_lists_each_notice(self) -> None:
         status, output = self.run_main(self.ENTRY, "--notices")
         self.assertEqual(status, 0, output)
-        self.assertIn(r"10_t.tex:3: notice: \B{kxu} is spelled like 'kxu'", output)
+        self.assertIn(r"10_t.tex:5: notice: \B{kxu} is spelled like 'kxu'", output)
 
     def test_one_way_see_also_is_an_error(self) -> None:
         entry = self.ENTRY.replace(r"\Sense{from, unlike \B{kxu}.}", r"\Sense{from.} \SeeAlso{kxu}")
         status, output = self.run_main(entry)
         self.assertEqual(status, 1, output)
-        self.assertIn(r"10_t.tex:3: error: \SeeAlso 'kxu' does not list 'ta'", output)
+        self.assertIn(r"10_t.tex:5: error: \SeeAlso 'kxu' does not list 'ta'", output)
 
     def test_unknown_argument_is_a_usage_error(self) -> None:
         status, output = self.run_main(self.ENTRY, "--all")
@@ -4378,12 +4454,12 @@ class MainTests(unittest.TestCase):
     def test_macro_missing_an_argument_is_an_error(self) -> None:
         status, output = self.run_main(self.ENTRY + "\n" + r"\Reef{tsa}")
         self.assertEqual(status, 1, output)
-        self.assertIn(r"10_t.tex:4: error: \Reef is missing an argument", output)
+        self.assertIn(r"10_t.tex:6: error: \Reef is missing an argument", output)
 
     def test_empty_anchor_is_an_error(self) -> None:
         status, output = self.run_main(self.ENTRY + "\n" + r"\Headword[]{x}{\Pronunciation{ta} \Grammar{n.}}")
         self.assertEqual(status, 1, output)
-        self.assertIn(r"10_t.tex:4: error: \Headword has an empty anchor", output)
+        self.assertIn(r"10_t.tex:6: error: \Headword has an empty anchor", output)
 
     def test_label_missing_from_the_abbreviations_table_is_an_error(self) -> None:
         status, output = self.run_main(self.ENTRY, rows=self.ROWS - {"dual"})

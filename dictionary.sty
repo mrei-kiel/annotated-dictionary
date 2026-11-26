@@ -2276,7 +2276,9 @@
 
 % Entry authoring reference:
 % \begin{Chapter}{K}{K \I{[k]} (\emph{KeK})} .. \end{Chapter} round a letter's entries,
-%   the bookmark and the heading; an entry holds no blank line
+%   the bookmark and the heading; an entry holds no blank line; on the line straight
+%   above every \Headword and \Redirect, % and its spelling as displayed (% Kiri,
+%   % ‹eyk›, % tì- + ‹us›, % tute for tute²: no homograph number, no variants)
 % An entry holds the package's macros and of other commands only \emph, \textsc,
 %   \hyp (English), \ldots, \$ and \- (English); tipa's \textcorner \t \ae \s \~
 %   and \uU only in IPA (\Pronunciation, \Reef, \Spoken, \I{[]}); any other is an
@@ -2394,9 +2396,10 @@
 %   every u in a closed syllable written \uU, no U and no u/U fragment;
 %   only Forest sounds (see \Pronunciation), Reef's in \Reef;
 %   a stress mark starts its syllable, at the word's start or after the syllable
-%   dot (ni."{}\ae, not ni"{}\ae);
-%   {} after a command before a space: \textcorner{} si, but "sR\uU N, never after
-%   a plain letter (Ul."da si); a line may
+%   dot (ni."\ae, not ni"\ae);
+%   {} after a command before a letter or a space: \textcorner{} si, \ae{}N, but
+%   "sR\uU N, w\ae, never after a plain letter (Ul."da si) or a stress mark ("Ej.tu,
+%   not "{}Ej.tu); a line may
 %   break after a syllable dot, so a long IPA needs no break by hand; * for an
 %   infix's place, right before the nucleus of its syllable, in every verb and its
 %   \Reef's IPA: by the rule in its last two syllables or its one ("P*a.k*u, P*al,
@@ -2508,7 +2511,11 @@
 %   \Sense; \SubUse only in a use; a lone \Use or \SubUse has a label; the
 %   gloss written in the sense, not in an unlabelled first \Use; \Sense sets the
 %   space after the head itself, none before a body opening with a comma:
-%   \Category{clan name}\Sense{, one clan of ..}
+%   \Grammar{part.} \Sense{, \emph{vocative marker} ..}; a clan name's gloss a
+%   sense of its own, \Category{clan name} \Sense{clan of traveling storytellers.};
+%   in the source each \Sense on a line of its own, its gloss on the \Sense's line
+%   and each example on a line of its own, a part spanning lines closed by its brace
+%   alone, two spaces per brace level (a form's head and sense may share a line)
 % What a sense holds: a gloss of its own before its first use or example (an
 %   affix's function in italics, \emph{to form adv.s}.; a qualifier of the whole
 %   sense a \Note, \Sense{\Note{on Earth} country.}), never the gloss left to
