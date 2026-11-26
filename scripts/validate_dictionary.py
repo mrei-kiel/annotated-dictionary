@@ -2893,15 +2893,16 @@ def keeps_rime(forest_ipa: str, rimes: set[tuple[str, ...]]) -> bool:
     )
 
 
-def stops_between_vowels(ipa: str) -> bool:
-    """Whether an IPA holds a plain glottal stop between two vowels of a
-    word, starting a syllable or closing one; rr and ll are vowels too."""
+def stops_between_vowels(ipa: str, stop: str = "P") -> Iterator[bool]:
+    """For each glottal stop of an IPA (the plain one, or the pair \\optP),
+    whether it stands between two vowels of a word, starting a syllable or
+    closing one; the pseudo-vowels rr and ll are no vowels here."""
+    vowels = [sound for sound in IPA_VOWELS if not sound.startswith(r"\s")]
     for word in ipa_words(ipa):
-        sounds = [sound for syllable in ipa_syllable_sounds(word) for sound in syllable]
-        for index in range(1, len(sounds) - 1):
-            if sounds[index] == "P" and sounds[index - 1] in IPA_VOWELS and sounds[index + 1] in IPA_VOWELS:
-                return True
-    return False
+        sounds = ["", *(sound for syllable in ipa_syllable_sounds(word) for sound in syllable), ""]
+        for index, sound in enumerate(sounds):
+            if sound == stop:
+                yield sounds[index - 1] in vowels and sounds[index + 1] in vowels
 
 
 def said_otherwise_in_reef(ipa: str) -> list[str]:
@@ -2913,7 +2914,7 @@ def said_otherwise_in_reef(ipa: str) -> list[str]:
     found: list[str] = []
     if FOREST_U in ipa:
         found.append("[u] or [U]")
-    if stops_between_vowels(ipa):
+    if any(stops_between_vowels(ipa)):
         found.append(f"{REEF_STOP} between vowels")
     if any(stressed is False and PLAIN_AE_PATTERN.search(syllable) for syllable, stressed in stress_syllables(ipa)):
         found.append(f"{REEF_AE} unstressed")
@@ -3017,6 +3018,11 @@ def check_reef_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     continue  # check_reef_ae reports it
                 yield reef, (
                     f"\\Reef {reef_ipa.strip()!r} keeps a Forest sound: Reef says it {said}"
+                )
+            if not all(stops_between_vowels(reef_ipa, REEF_STOP)):
+                yield reef, (
+                    f"\\Reef {reef_ipa.strip()!r} has {REEF_STOP} elsewhere than between two "
+                    "vowels: Reef may leave out a glottal stop only there (rr and ll are no vowels)"
                 )
             if source is not None and not lax_rimes(reef_ipa):
                 yield reef, (
