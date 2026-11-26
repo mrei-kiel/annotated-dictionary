@@ -1391,13 +1391,26 @@ def gloss_items(text: str) -> list[str]:
     return [item for item in found if item]
 
 
+def bracket_cuts(item: str) -> set[str]:
+    """An item with each choice of its brackets dropped, the item itself too."""
+    brackets = list(re.finditer(r"\([^()]*\)", item))[:6]
+    cuts = set()
+    for mask in range(1 << len(brackets)):
+        text, last = "", 0
+        for index, bracket in enumerate(brackets):
+            if mask >> index & 1:
+                text += item[last : bracket.start()]
+                last = bracket.end()
+        cuts.add(" ".join((text + item[last:]).split()))
+    return cuts
+
+
 def is_gloss_cut(gloss: list[str], target: list[str]) -> bool:
-    """Every item of the gloss a target item, or one without its brackets, in the target's order."""
+    """Every item of the gloss a target item, or one without some of its
+    brackets, in the target's order."""
     position = 0
     for item in gloss:
-        while position < len(target) and item not in (
-            target[position], " ".join(re.sub(r"\([^()]*\)", "", target[position]).split())
-        ):
+        while position < len(target) and item not in bracket_cuts(target[position]):
             position += 1
         if position == len(target):
             return False
@@ -4597,6 +4610,35 @@ def is_mention(text: str, position: int) -> bool:
     return bool(MENTION_PATTERN.search(text[:position]))
 
 
+def first_letter(text: str) -> str:
+    """The first letter of a text, its commands and braces dropped."""
+    plain = re.sub(r"\\[A-Za-z]+\*?|[{}]", "", text)
+    match = re.search(r"[^\W\d_]", plain)
+    return match[0] if match else ""
+
+
+def check_example_case(macro: Macro, navi: str, english: str) -> Iterator[tuple[Macro, str]]:
+    """A clause with an end mark starts with a capital; the translation's
+    first letter follows the Na'vi's, but for a meaning in \\emph, a number
+    or I first."""
+    navi_first = first_letter(navi)
+    if navi.lstrip().startswith("…"):
+        return  # a cut out of a sentence
+    if navi_first.islower() and re.search(r"[.!]['’]*$", navi.strip()):
+        yield macro, (
+            f"\\{macro.name}: a clause ending in . or ! starts with a capital; a phrase has "
+            "neither (sentence form or phrase form)"
+        )
+    text = english.strip()
+    if text.startswith(("\\emph", "\\on", "\\Ordinal", "\\Numeral")) or re.match(r"[(`']*I\b", text):
+        return
+    english_first = first_letter(text)
+    if navi_first and english_first and navi_first.isupper() != english_first.isupper():
+        yield macro, (
+            f"\\{macro.name}: the translation's first letter does not follow the Na'vi's case"
+        )
+
+
 def check_dashes(macro: Macro, *texts: str) -> Iterator[tuple[Macro, str]]:
     """An example's dashes: -- spaced at a change of speaker (after an end
     mark), unspaced inside a sentence; never ---; no speaker letters."""
@@ -4624,6 +4666,11 @@ def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]
             translations.setdefault(id(macro.source), []).append((macro.start, macro.end))
     yield from check_repeated_examples(macros)
     yield from check_example_copies(macros)
+    # the examples standing in each part's body, for the notes after them
+    examples_in: dict[int, list[Macro]] = defaultdict(list)
+    for macro in macros:
+        if macro.name in ("Example", "Example*") and macro.container is not None:
+            examples_in[id(macro.container)].append(macro)
     for macro in macros:
         if macro.name in ("Example", "Example*"):
             navi, english = macro.arguments[0].text, macro.arguments[1].text
@@ -4644,6 +4691,7 @@ def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]
             if SLASH_PATTERN.search(top_level(english)):
                 yield macro, f"\\{macro.name} must use / instead of \\slash"
             yield from check_dashes(macro, navi, english)
+            yield from check_example_case(macro, navi, english)
             if re.search(r"[.?!]/", top_level(navi)):
                 yield macro, (
                     f"\\{macro.name}: a / between whole sentences of the Na'vi; write | between "
@@ -4720,6 +4768,17 @@ def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]
                 yield macro, f"literal reading {reading!r}: no quotes round it"
             elif reading.endswith((".", "!", "?")) and not ends_in_abbreviation(reading):
                 yield macro, f"literal reading {reading!r}: no end mark of its own; the translation's ends it"
+        elif (
+            macro.name == "Note"
+            and macro.parent is not None
+            and macro.parent.name in ("Sense", "Use", "SubUse")
+            and macro.container is macro.parent.arguments[-1]
+            and any(
+                sibling.name in ("Example", "Example*") and sibling.start < macro.start
+                for sibling in examples_in.get(id(macro.container), ())
+            )
+        ):
+            yield macro, "\\Note after an example: a note stands before the examples, in the gloss"
         elif macro.name in ("LINK", "href") and enclosing_headword(macro) is not None:
             yield macro, f"\\{macro.name} in an entry must be \\Example or \\Source"
         elif macro.name == "Headword":

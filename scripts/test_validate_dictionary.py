@@ -203,6 +203,16 @@ class DerivativeGlossTests(unittest.TestCase):
         parent = r"\Headword{\B{tsyokx}}{\I{[tsjok]} \Grammar{n.} \Sense{hand.} \Derivatives{\Derivative{hawntsyokx}{glove}}}"
         self.assertEqual(gloss_errors(target, parent), [])
 
+    def test_a_cut_may_drop_one_note_of_two(self) -> None:
+        target = (
+            r"\Headword{\B{fula}}{\I{[fu.la]} \Grammar{conj.}"
+            r" \Sense{that \Note{to introduce a clause} \Note{\Ref{tsala} exists but is rarely in use}.}}"
+        )
+        for gloss, errors in (("that \\Note{to introduce a clause}", 0), ("that", 0), ("that \\Note{to form}", 1)):
+            with self.subTest(gloss=gloss):
+                parent = rf"\Headword{{\B{{fu}}}}{{\I{{[fu]}} \Grammar{{conj.}} \Sense{{or.}} \Derivatives{{\Derivative{{fula}}{{{gloss}}}}}}}"
+                self.assertEqual(len(gloss_errors(target, parent)), errors)
+
     def test_a_gloss_ending_in_an_abbreviation_is_no_final_period(self) -> None:
         def period_errors(gloss: str) -> list[str]:
             source = (
@@ -2848,6 +2858,31 @@ class ExampleTests(unittest.TestCase):
                 messages = [m for m in example_errors(body) if "plain" in m]
                 self.assertEqual(len(messages), errors, messages)
 
+    def test_notes_stand_before_the_examples(self) -> None:
+        for body, errors in (
+            (r"\Sense{by \Note{also \Ref{lisre}}. \Example{Oe.}{I.}{b-x}}", 0),
+            (r"\Sense{x. \Example{Oe.}{I \Note{me}.}{b-x}}", 0),  # a note in a translation
+            (r"\Sense{by. \Example{Oe.}{I.}{b-x} \Note{also \Ref{lisre}}}", 1),
+        ):
+            with self.subTest(body=body):
+                messages = [m for m in example_errors(body) if "before the examples" in m]
+                self.assertEqual(len(messages), errors, messages)
+
+    def test_the_translation_follows_the_navis_case(self) -> None:
+        for body, errors in (
+            (r"\Example{Oel pot ke spaw.}{I don't believe him.}{b-x}", 0),
+            (r"\Example{na aysangek afkew}{like mighty trunks.}{b-x}", 0),
+            (r"\Example{Payìl a lipx tskxeti ripx.}{\emph{persistent effort pays}.}{b-x}", 0),
+            (r"\Example{sìlpey oe}{I hope.}{b-x}", 0),
+            (r"\Example{Zama Lì'u Amip.}{\on{64} new words.}{b-x}", 0),
+            (r"\Example{Ayutralur lu frrnesyul.}{the trees have buds.}{b-x}", 1),
+            (r"\Example{zawr (a) mì na'rìng}{Old news.}{b-x}", 1),
+            (r"\Example{oel pot ke spaw.}{I don't believe him.}{b-x}", 1),
+        ):
+            with self.subTest(body=body):
+                messages = [m for m in example_errors(body) if "case" in m or "capital" in m]
+                self.assertEqual(len(messages), errors, messages)
+
     def test_renderings_and_alternatives_as_ruled(self) -> None:
         for body, errors in (
             (r"\Example{Sweylu txo nga kivä. | Nga sweylu txo kivä.}{You should go.}{b-x}", 0),
@@ -2900,7 +2935,7 @@ class ExampleTests(unittest.TestCase):
         self.assertEqual(example_errors(form.format("fì", same) + form.format("tsa", same)), [])
         for other in (
             r"\Example{Kaltxì!}{Hello.}{b-x}",
-            r"\Example{kaltxì}{Hi.}{b-x}",
+            r"\Example{Kaltxì}{Hi.}{b-x}",
             r"\Example{Kaltxì!}{Hi.}{b-y}",
             r"\Example{Kaltxì!}{Hi.}{b-x}[hello]",
         ):
