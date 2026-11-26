@@ -4596,7 +4596,7 @@ class MainTests(unittest.TestCase):
 
     ENTRY = "\n".join((
         "% kxu",
-        r"\Headword{kxu}{\Pronunciation{k'u} \Reef{kxu}{gu} \Grammar{n.} \Sense{harm.}}",
+        r"\Headword{kxu}{\Pronunciation{k'u} \Reef{gu}{gu} \Grammar{n.} \Sense{harm.}}",
         "% ta",
         r"\Headword{ta}{\Pronunciation{ta} \Grammar{adp.} \Sense{from, unlike \B{kxu}.}}",
     ))
@@ -5156,7 +5156,7 @@ class ReefGlottalStopTests(unittest.TestCase):
         self.assertEqual(reef_form_errors(entry), [])
 
     def test_reef_form_keeping_the_stop_between_identical_vowels_is_an_error(self) -> None:
-        entry = reef_head(r"\cp{ku'}up", r'"k\uU P.\uU p\textcorner', r'''\Reef{\cp{ku'}ùp}{"kuP.Up\textcorner} ''')
+        entry = reef_head(r"\cp{ku'}up", r'"k\uU P.\uU p\textcorner', r"""\Reef{\cp{ku'}ùp}{"ku\optP.Up\textcorner} """)
         messages = reef_form_errors(entry)
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("keeps", messages[0])
@@ -5164,37 +5164,59 @@ class ReefGlottalStopTests(unittest.TestCase):
     def test_a_form_and_a_variant_are_read_too(self) -> None:
         entry = reef_head(
             "x", "x", "",
-            r''' \Form{\cp{la}'ape}{-pe}{\Pronunciation{"la.Pa.pE} \Variant{pe\cp{la}'a}{\Pronunciation{pE."la.Pa}} \Grammar{inter.} \Sense{x.}}''',
+            r""" \Form{\cp{la}'ape}{-pe}{\Pronunciation{"la.Pa.pE} \Variant{pe\cp{la}'a}{\Pronunciation{pE."la.Pa}} \Grammar{inter.} \Sense{x.}}""",
         )
         self.assertEqual(len(reef_form_errors(entry)), 2)
 
-    def test_stop_between_other_vowels_or_after_a_consonant_passes(self) -> None:
-        for display, ipa in ((r"\cp{fra}'u", '"fRa.Pu'), (r"tan\cp{'i}", 'tan."Pi'), ("'a'", "PaP")):
+    def test_head_with_a_stop_between_other_vowels_needs_a_reef_form(self) -> None:
+        messages = reef_form_errors(reef_head(r"\cp{fra}'u", '"fRa.Pu'))
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn(r"\optP", messages[0])
+
+    def test_its_reef_form_keeps_the_stop_in_its_spelling_and_writes_the_pair(self) -> None:
+        good = reef_head(r"\cp{fra}'u", '"fRa.Pu', r"""\Reef{\cp{fra}'u}{"fRa.\optP u} """)
+        self.assertEqual(reef_form_errors(good), [])
+        for reef in (r"""\Reef{\cp{fra}'u}{"fRa.Pu} """, r"""\Reef{\cp{fra}u}{"fRa.u} """):
+            with self.subTest(reef=reef):
+                self.assertEqual(len(reef_form_errors(reef_head(r"\cp{fra}'u", '"fRa.Pu', reef))), 1)
+
+    def test_stop_after_a_consonant_or_at_an_edge_passes(self) -> None:
+        for display, ipa in ((r"tan\cp{'i}", 'tan."Pi'), ("'a'", "PaP"), (r"\cp{lì'}fya", '"lIP.fja')):
             with self.subTest(display=display):
                 self.assertEqual(reef_form_errors(reef_head(display, ipa)), [])
 
 
 class ReefSpellingTests(unittest.TestCase):
-    def test_reef_form_spelled_as_its_head_but_for_its_u_and_stop_passes(self) -> None:
-        for display, reef in (
-            ("puk", "pùk"), (r"\cp{la}'um", r"\cp{la}ùm"), ("tsun", "tsun"), ("Anuk", "Anùk"),
+    def test_reef_form_in_its_heads_letters_as_reef_says_them_passes(self) -> None:
+        for display, reef, ipa in (
+            ("puk", "pùk", r"pUk\textcorner"), ("tsun", "tsun", r"\t{ts}un"), ("Anuk", "Anùk", r"a.nUk\textcorner"),
+            ("txon", "don", "don"), ("syaw", "shaw", "Saw"), ("tsyal", "chal", r"\t{tS}al"),
+            (r"a\cp{txkxe}", r"ad\cp{ge}", 'ad."gE'), ("kxitx", "gitx", "git'"), ("spxam", "spxam", "sp'am"),
+            (r"tìkan\cp{kxa}", r"tìkan\cp{ga}", 'tI.kan."ga'),
         ):
             with self.subTest(display=display):
-                entry = reef_head(display, "x", rf"\Reef{{{reef}}}{{x}} ")
+                entry = reef_head(display, "x", rf"\Reef{{{reef}}}{{{ipa}}} ")
                 self.assertEqual(reef_form_errors(entry), [])
 
-    def test_reef_form_spelled_otherwise_is_an_error(self) -> None:
+    def test_reef_form_in_other_letters_is_an_error(self) -> None:
         for display, reef in (
-            (r"kaw\cp{no}mum", r"kaw\cp{no}nùm"), (r"\cp{txum}nga'", r"\cp{txù}nga'"), (r"\cp{kur}fyan", r"\cp{kùr}fya"),
+            (r"kaw\cp{no}mum", r"kaw\cp{no}nùm"), (r"\cp{txum}nga'", r"\cp{dù}nga'"), (r"\cp{kur}fyan", r"\cp{kùr}fya"),
         ):
             with self.subTest(display=display):
                 messages = reef_form_errors(reef_head(display, "x", rf"\Reef{{{reef}}}{{x}} "))
                 self.assertEqual(len(messages), 1, messages)
                 self.assertIn("spelled", messages[0])
 
+    def test_reef_form_not_spelled_as_reef_says_it_is_an_error(self) -> None:
+        for display, reef, ipa in (("txon", "txon", "don"), ("syaw", "syaw", "Saw"), ("kxitx", "gid", "git'")):
+            with self.subTest(reef=reef):
+                messages = reef_form_errors(reef_head(display, "x", rf"\Reef{{{reef}}}{{{ipa}}} "))
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("as Reef says it", messages[0])
+
     def test_named_exception_passes(self) -> None:
-        entry = reef_head("x", "x", "", r" \Form{pe\cp{kxi}num}{pe+}{\Pronunciation{x} \Reef{pee\cp{kxi}nùm}{x} \Grammar{inter.} \Sense{x.}}")
-        self.assertEqual(reef_form_errors(entry), [])
+        form = r' \Form{pe\cp{kxi}num}{pe+}{\Pronunciation{x} \Reef{pee\cp{gi}nùm}{pE.E."gi.nUm} \Grammar{inter.} \Sense{x.}}'
+        self.assertEqual(reef_form_errors(reef_head("x", "x", "", form)), [])
 
 
 class ReefDerivedTests(unittest.TestCase):
@@ -5258,29 +5280,29 @@ class ReefSaidOtherwiseTests(unittest.TestCase):
                 self.assertIn("Reef says", messages[0])
 
     def test_its_reef_form_passes(self) -> None:
-        self.assertEqual(reef_form_errors(reef_head("syawm", "sjawm", r"\Reef{syawm}{Sawm} ")), [])
+        self.assertEqual(reef_form_errors(reef_head("syawm", "sjawm", r"\Reef{shawm}{Sawm} ")), [])
 
     def test_head_with_an_ejective_starting_a_syllable_needs_a_reef_form(self) -> None:
         for display, ipa, said in (
-            ("txon", "t'on", "[d]"), (r"hol\cp{pxay}", 'hol."p\'aj', "[b]"), (r"a\cp{txkxe}", 'at\'."k\'E', "[g]"),
+            ("txon", "t'on", "[d]"), (r"hol\cp{pxay}", """hol."p'aj""", "[b]"), (r"a\cp{txkxe}", """at'."k'E""", "[g]"),
         ):
             with self.subTest(display=display):
                 messages = reef_form_errors(reef_head(display, ipa))
                 self.assertEqual(len(messages), 1, messages)
                 self.assertIn(said, messages[0])
-        self.assertEqual(reef_form_errors(reef_head("txon", "t'on", r"\Reef{txon}{don} ")), [])
+        self.assertEqual(reef_form_errors(reef_head("txon", "t'on", r"\Reef{don}{don} ")), [])
 
     def test_ejective_after_a_consonant_or_closing_a_word_passes(self) -> None:
-        for display, ipa in (("spxam", "sp'am"), ("'awkx", "Pawk'"), (r"\cp{wopx}til", '"wop\'.til')):
+        for display, ipa in (("spxam", "sp'am"), ("'awkx", "Pawk'"), (r"\cp{wopx}til", """"wop'.til""")):
             with self.subTest(display=display):
                 self.assertEqual(reef_form_errors(reef_head(display, ipa)), [])
 
     def test_reef_form_keeping_an_ejective_reef_voices_is_an_error(self) -> None:
-        for reef in ('at\'."gE', 'ad."k\'E'):
+        for reef, ipa in ((r"atx\cp{ge}", """at'."gE"""), (r"ad\cp{kxe}", """ad."k'E""")):
             with self.subTest(reef=reef):
-                entry = reef_head(r"a\cp{txkxe}", 'at\'."k\'E', rf"\Reef{{a\cp{{txkxe}}}}{{{reef}}} ")
+                entry = reef_head(r"a\cp{txkxe}", """at'."k'E""", rf"\Reef{{{reef}}}{{{ipa}}} ")
                 self.assertEqual(len(reef_form_errors(entry)), 1)
-        entry = reef_head(r"a\cp{txkxe}", 'at\'."k\'E', r'\Reef{a\cp{txkxe}}{ad."gE} ')
+        entry = reef_head(r"a\cp{txkxe}", """at'."k'E""", r'\Reef{ad\cp{ge}}{ad."gE} ')
         self.assertEqual(reef_form_errors(entry), [])
 
     def test_head_with_a_closed_u_or_an_unstressed_ae_needs_a_reef_form(self) -> None:
@@ -5293,7 +5315,7 @@ class ReefSaidOtherwiseTests(unittest.TestCase):
                 self.assertEqual(reef_form_errors(reef_head(display, ipa, reef)), [])
 
     def test_reef_form_keeping_the_forest_u_is_an_error(self) -> None:
-        entry = reef_head("txun", r"t'\uU n", r"\Reef{txun}{d\uU n} ")
+        entry = reef_head("tsun", r"\t{ts}\uU n", r"\Reef{tsun}{\t{ts}\uU n} ")
         self.assertEqual(len(reef_form_errors(entry)), 1)
 
     def test_stressed_ae_and_open_u_pass(self) -> None:

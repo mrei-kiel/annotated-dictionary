@@ -344,8 +344,12 @@ INFIX_DOT = "*"
 FOREST_U = r"\uU"
 # Reef IPA: an unstressed ä may be spoken ae or E, written \aeE.
 REEF_AE = r"\aeE"
+# Reef IPA: a glottal stop between two different vowels may be left out,
+# written \optP.
+REEF_STOP = r"\optP"
 IPA_TOKEN_PATTERN = re.compile(
-    r"(?P<alternation>(?:" + re.escape(FOREST_U) + "|" + re.escape(REEF_AE) + r")(?![A-Za-z])\s*)"
+    r"(?P<alternation>(?:" + "|".join(re.escape(pair) for pair in (FOREST_U, REEF_AE, REEF_STOP))
+    + r")(?![A-Za-z])\s*)"
     r"|(?P<command>\\(?:[A-Za-z]+\s*|[^A-Za-z])(?:\{[^{}]*\})?)"
     r"|(?P<silent>\$[^$]*\$|\{\}|[\[\]*+])"
     r"|(?P<boundary>[.\"\-\s])"
@@ -361,7 +365,7 @@ FOREST_SOUNDS = (
     "p", "t", "k", "'", "P", "f", "s", "h", "v", "z", "m", "n", "N", "l", "R",
     "w", "j", r"\t{ts}", r"\s{r}", r"\s{l}", r"\textcorner", LENGTH,
 )
-REEF_SOUNDS = FOREST_SOUNDS + ("U", REEF_AE, "b", "d", "g", "S", r"\t{tS}")  # \uU: check_reef_forms
+REEF_SOUNDS = FOREST_SOUNDS + ("U", REEF_AE, REEF_STOP, "b", "d", "g", "S", r"\t{tS}")  # \uU: check_reef_forms
 # A colloquial pronunciation may nasalise a vowel: vonvä' [v\~{o}."v\ae{}P].
 COLLOQUIAL_SOUNDS = {r"\~{o}"}
 UNUSUAL_MARKS = (r"\-",)
@@ -408,8 +412,10 @@ SPELLING_SOUNDS: dict[str, tuple[tuple[str, ...], ...]] = {
 }
 REEF_SPELLING_SOUNDS = {
     **SPELLING_SOUNDS,
-    "ù": (("U",),), "ä": ((r"\ae",), (REEF_AE,)), "px": (("p", "'"), ("b",)), "tx": (("t", "'"), ("d",)),
-    "kx": (("k", "'"), ("g",)), "tsy": ((r"\t{tS}",),), "sy": (("S",),),
+    "ù": (("U",),), "ä": ((r"\ae",), (REEF_AE,)), "'": (("P",), (REEF_STOP,)),
+    # Reef writes its own sounds: d g b, sh, ch; n and g may meet (tìkanganga'), s and h too
+    "b": (("b",),), "d": (("d",),), "g": (("g",),), "ng": (("N",), ("n", "g")),
+    "sh": (("S",), ("s", "h")), "ch": ((r"\t{tS}",),),
 }
 
 OPTION_PATTERN = re.compile(r"\s*\[(?P<option>[^\]{}]*)\]")
@@ -2844,8 +2850,12 @@ NAVI_VOWELS = "aäeiìouù"
 STOP_BETWEEN_VOWELS_PATTERN = re.compile(rf"(?<=[{NAVI_VOWELS}])'(?=[{NAVI_VOWELS}])", re.IGNORECASE)
 STOP_BETWEEN_IDENTICAL_PATTERN = re.compile(rf"([{NAVI_VOWELS}])'(?=\1)", re.IGNORECASE)
 # Reef forms spelled otherwise than their head, by the Reef spelling: pe+ before
-# 'e keeps both vowels (peekxinùm).
-REEF_SPELLED_OTHERWISE = {"peekxinùm": "pekxinum"}
+# 'e keeps both vowels (peeginùm).
+REEF_SPELLED_OTHERWISE = {"peeginùm": "pekxinum"}
+# The letters a Reef spelling may write for its head's: the voiced stops for
+# the ejectives, sh and ch for sy and tsy. Whether a Reef form writes them is
+# read from its IPA, which its spelling spells.
+REEF_LETTERS = (("tsy", "ch"), ("sy", "sh"), ("tx", "d"), ("kx", "g"), ("px", "b"))
 # The Forest clusters Reef says as one sound, in one syllable: sy [S], tsy [tS].
 REEF_CLUSTERS = ((("s", "j"), "[S]"), ((r"\t{ts}", "j"), r"[\t{tS}]"))
 # The ejectives Reef voices where they start a syllable, and where they close
@@ -2853,10 +2863,15 @@ REEF_CLUSTERS = ((("s", "j"), "[S]"), ((r"\t{ts}", "j"), r"[\t{tS}]"))
 REEF_VOICED = {"p": "b", "t": "d", "k": "g"}
 
 
-def reef_as_forest(word: str) -> str:
-    """A Reef spelling as Forest writes it: ù as u; the glottal stop between
-    vowels dropped, as it is from the Forest spelling compared with it."""
-    return STOP_BETWEEN_VOWELS_PATTERN.sub("", word.replace("ù", "u").replace("Ù", "U"))
+def reef_letters(word: str) -> str:
+    """A spelling, Forest's or Reef's, in the letters the two share: ù as u,
+    every ejective as its voiced stop, sy and tsy as sh and ch, the glottal
+    stop between identical vowels dropped, in lower case. A Reef form and
+    its head agree in it."""
+    word = STOP_BETWEEN_IDENTICAL_PATTERN.sub(r"\1", word.lower().replace("ù", "u"))
+    for forest, reef in REEF_LETTERS:
+        word = word.replace(forest, reef)
+    return word
 
 
 def lax_rimes(reef_ipa: str) -> set[tuple[str, ...]]:
@@ -2878,14 +2893,29 @@ def keeps_rime(forest_ipa: str, rimes: set[tuple[str, ...]]) -> bool:
     )
 
 
+def stops_between_vowels(ipa: str) -> bool:
+    """Whether an IPA holds a plain glottal stop between two vowels of a
+    word, starting a syllable or closing one; rr and ll are no vowels here."""
+    vowels = [sound for sound in IPA_VOWELS if not sound.startswith(r"\s")]
+    for word in ipa_words(ipa):
+        sounds = [sound for syllable in ipa_syllable_sounds(word) for sound in syllable]
+        for index in range(1, len(sounds) - 1):
+            if sounds[index] == "P" and sounds[index - 1] in vowels and sounds[index + 1] in vowels:
+                return True
+    return False
+
+
 def said_otherwise_in_reef(ipa: str) -> list[str]:
     """What of an IPA Reef says otherwise, each named by Reef's sound: sy and
     tsy in a syllable, an ejective starting a syllable, and one closing a
     syllable before a voiced stop (in a Reef IPA, where the next is voiced);
-    Forest's closed u, tense or lax in Reef, and its unstressed ä."""
+    Forest's closed u, tense or lax in Reef, its unstressed ä, and a glottal
+    stop between vowels, which Reef may leave out."""
     found: list[str] = []
     if FOREST_U in ipa:
         found.append("[u] or [U]")
+    if stops_between_vowels(ipa):
+        found.append(f"{REEF_STOP} between vowels")
     if any(stressed is False and PLAIN_AE_PATTERN.search(syllable) for syllable, stressed in stress_syllables(ipa)):
         found.append(f"{REEF_AE} unstressed")
     for word in ipa_words(ipa):
@@ -2913,8 +2943,10 @@ def check_reef_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     closing one before such a one, a closed u or an unstressed ä; as the form or variant of a head
     with a lax ù, as a phrase on a word with a Reef form, or as a headword
     whose \\Etymology names a word with a lax ù, where its own pronunciation
-    keeps that syllable. Such a one's Reef form has the lax U too. A Reef form is spelled as its head, but for ù and
-    the glottal stop between vowels, and keeps none between identical ones."""
+    keeps that syllable. Such a one's Reef form has the lax U too. A Reef
+    form is spelled as Reef says it, its head's
+    letters but for ù, d g b, sh and ch, and keeps no glottal stop between
+    identical vowels; one that Reef may leave out stays, \\optP in the IPA."""
     heads = [macro for macro in macros if macro.name in ("Headword", FORM_MACRO, *VARIANTS)]
     reef_of: dict[int, Macro] = {}
     for macro in macros:
@@ -2974,12 +3006,13 @@ def check_reef_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"\\Reef {reef_word!r} keeps a glottal stop between identical vowels: "
                     "Reef always leaves it out"
                 )
-            wanted = REEF_SPELLED_OTHERWISE.get(reef_word, reef_as_forest(reef_word))
-            if wanted != STOP_BETWEEN_VOWELS_PATTERN.sub("", word):
+            if reef_letters(REEF_SPELLED_OTHERWISE.get(reef_word, reef_word)) != reef_letters(word):
                 yield reef, (
                     f"\\Reef {reef_word!r} is not spelled as its head {word!r}: a Reef form "
-                    "differs in ù and in the glottal stop between vowels only"
+                    "differs in ù, d g b, sh, ch and the glottal stop between identical vowels only"
                 )
+            elif (message := spelling_notice(reef.arguments[0].text, reef_ipa, True)) is not None:
+                yield reef, f"\\Reef {message}: a Reef form is spelled as Reef says it"
             for said in said_otherwise_in_reef(reef_ipa):
                 if said.startswith(REEF_AE):
                     continue  # check_reef_ae reports it
@@ -5211,7 +5244,7 @@ ENTRY_COMMANDS = frozenset(
     {name.rstrip("*") for name in SIGNATURES if name not in OUTSIDE_ENTRIES}
     | {"B", "N", "I", "cp", "on", "emph", "textsc", "$", "-"}
 )
-IPA_COMMANDS = frozenset({"textcorner", "t", "ae", "aeE", "s", "~", "uU"})
+IPA_COMMANDS = frozenset({"textcorner", "t", "ae", "aeE", "optP", "s", "~", "uU"})
 OWN_MESSAGE_COMMANDS = frozenset(
     {
         "em", "cb", "See", "ding", "slash", "FormMark", "DialectForm", "\\", "textup", "textsuperscript", "frac",
