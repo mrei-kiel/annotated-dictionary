@@ -136,8 +136,12 @@ FORM_STAYS = frozenset({
     "skxirtsyìp", "snatanhìtsyìp", "srungtsyìp", "säfleltsyìp", "säwäsultsyìp",
     "trrpxìvitsyìp", "tskxaytsyìp", "tsongtsyìp", "txeptsyìp", "tìsyortsyìp", "utraltsyìp",
     "vultsyìp", "yawntutsyìp",
-    # causatives, agent nouns, a pronoun and a ke- word ruled to stay
-    "eykil", "reykol", "tsweykayon", "mìnyu", "zeykoyu", "mohe", "keve'o",
+    # causatives, agent nouns and a pronoun ruled to stay
+    "eykil", "reykol", "tsweykayon", "mìnyu", "zeykoyu", "mohe",
+    # fì- on a word other than a n.
+    "fìtxan",
+    # ke- on a word other than an adj.
+    "ke'aw", "keve'o",
 })
 # Each list's symbol, as its row in the Abbreviations chapter starts.
 LIST_SYMBOLS = {
@@ -3552,10 +3556,12 @@ def label_list(macro: Macro) -> list[str]:
 def check_label_families(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Word types and categories that keep a family together: v. on si alone,
     num. alone on the Human figures alone, a scientific name under flora,
-    fauna or funga; no label said in words, no name in lower case."""
+    fauna or funga; no label said in words, no name in lower case; no
+    headword built as forms are, unless ruled a stay."""
     yield from labels_in_words(macros)
     yield from lower_case_names(macros)
     yield from unmarked_affixes(macros)
+    yield from headwords_like_forms(macros)
     categories: defaultdict[Macro, set[str]] = defaultdict(set)
     for macro in macros:
         if macro.name == "Category" and macro.parent is not None:
@@ -3700,11 +3706,11 @@ def affix_form_types(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
                 )
 
 
-def headwords_like_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+def headwords_like_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """A headword whose \\Etymology is one word and affixes that each build
     forms elsewhere and are productive on the whole (\\Category{prod.}, or an
-    infix), not one the owner has ruled a headword (FORM_STAYS): a form of
-    that word, or a stay to record."""
+    infix), not one the owner has ruled a headword (FORM_STAYS): an error, to
+    be written a form of that word or recorded a stay."""
     children = children_of(macros)
     affixes = affix_entries(macros)
     # affixes labelled productive on the whole, in their head (an infix is)
@@ -3732,17 +3738,15 @@ def headwords_like_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]
         if len(words) == 1 and marks and all(
             mark in building and (mark in productive or mark.startswith("<")) for mark in marks
         ):
-            yield entry, "headwords like forms", (
+            yield entry, (
                 f"headword {anchor_of(entry)!r} is {words[0]!r} with {', '.join(marks)}, "
                 f"which build forms: a form of {words[0]!r}, or a ruled stay in FORM_STAYS"
             )
 
 
 def label_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
-    """The notices on labels: a form typed unlike its affix's family; a
-    headword built as forms are."""
+    """The notices on labels: a form typed unlike its affix's family."""
     yield from affix_form_types(macros)
-    yield from headwords_like_forms(macros)
 
 
 # One thing said one way across like entries (the wording rulings): spellings,

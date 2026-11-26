@@ -8,6 +8,7 @@ import io
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from validate_dictionary import (
     CATEGORIES,
@@ -5224,15 +5225,23 @@ class HeadwordsLikeFormsTests(unittest.TestCase):
     PAM = head("pam", r"\Grammar{n.}", r"\Sense{sound.} \Form{\cp{pam}pe}{-pe}{\Grammar{inter.} \Sense{which sound?}}"
                r" \Form{\cp{pam}tu}{-tu}{\Grammar{n.} \Sense{sounder.}}")
 
-    def like_forms(self, *entries: str) -> list[str]:
-        return [m for kind, m in family_notices(*entries) if kind == "headwords like forms"]
+    TSAMPE = head(r"\cp{tsam}pe", r"\Grammar{inter.}", r"\Sense{which war?} \Etymology{tsam, -pe}")
 
-    def test_headword_of_one_word_and_a_productive_affix_building_forms_is_a_notice(self) -> None:
-        tsampe = head(r"\cp{tsam}pe", r"\Grammar{inter.}", r"\Sense{which war?} \Etymology{tsam, -pe}")
-        messages = self.like_forms(self.PE, self.TU, self.PAM, tsampe)
+    def like_forms(self, *entries: str) -> list[str]:
+        return [m for m in family_errors(*entries) if "FORM_STAYS" in m]
+
+    def test_headword_of_one_word_and_a_productive_affix_building_forms_is_an_error(self) -> None:
+        messages = self.like_forms(self.PE, self.TU, self.PAM, self.TSAMPE)
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("'tsampe'", messages[0])
         self.assertIn("form of 'tsam'", messages[0])
+        self.assertNotIn("headwords like forms", [kind for kind, _ in family_notices(self.PE, self.TU, self.PAM, self.TSAMPE)])
+
+    def test_the_same_headword_ruled_a_stay_or_written_a_form_passes(self) -> None:
+        with mock.patch("validate_dictionary.FORM_STAYS", frozenset({"tsampe"})):
+            self.assertEqual(self.like_forms(self.PE, self.TU, self.PAM, self.TSAMPE), [])
+        tsam = head("tsam", r"\Grammar{n.}", r"\Sense{war.} \Form{\cp{tsam}pe}{-pe}{\Grammar{inter.} \Sense{which war?}}")
+        self.assertEqual(self.like_forms(self.PE, self.TU, self.PAM, tsam), [])
 
     def test_unproductive_affix_two_words_or_a_ruled_stay_pass(self) -> None:
         tsamtu = head(r"\cp{tsam}tu", r"\Grammar{n.}", r"\Sense{warrior.} \Etymology{tsam, -tu}")
