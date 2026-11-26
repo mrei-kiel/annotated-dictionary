@@ -243,6 +243,8 @@ LAST_WORD_PATTERN = re.compile(r"[^\s(/{}]+$")
 TEXT_ABBREVIATIONS = frozenset({"s.t.", "s.o.", "e.g.", "i.e.", "etc.", "cf.", "lit.", "fig."})
 # A use of sayings, whose translation may render the meaning, not the lines.
 SAYING_PATTERN = re.compile(r"\b(?:idiom|proverb|expression|saying)\b")
+# A use that holds one saying, by its label: an idiom or a proverb.
+ONE_SAYING_PATTERN = re.compile(r"\b(?:idiom|proverb)\b")
 # A \Note, its braces nesting twice.
 NOTE_TEXT = r"\\Note\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}"
 # What may follow a reading that closes a translation: notes and an end
@@ -1598,6 +1600,16 @@ def in_variant(macro: Macro) -> bool:
     return False
 
 
+def enclosing_use(macro: Macro) -> Macro | None:
+    """The \\Use a macro stands in, directly or in one of its \\SubUse, if any."""
+    parent = macro.parent
+    while parent is not None:
+        if parent.name == "Use":
+            return parent
+        parent = parent.parent
+    return None
+
+
 def enclosing_form(macro: Macro) -> Macro | None:
     """The \\Form a macro stands in, if any."""
     parent = macro.parent
@@ -1733,6 +1745,21 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 yield macro, (
                     f"\\{macro.name} in a \\{part.name}; it belongs to the whole headword"
                 )
+
+    # an idiom or proverb has a use of its own: one \Phrase at most in such a use
+    phrases: dict[Macro, int] = {}
+    for macro in macros:
+        if macro.name == "Phrase":
+            use = enclosing_use(macro)
+            if use is not None and ONE_SAYING_PATTERN.search(use.option or ""):
+                phrases[use] = phrases.get(use, 0) + 1
+    for use, count in phrases.items():
+        if count > 1:
+            yield use, (
+                f"{count} \\Phrase in one \\Use[{use.option}]: an idiom or proverb use holds "
+                "one saying, so give each a \\Use of its own (a construction with many "
+                "fillers takes a label of its own and a \\SubUse per phrase)"
+            )
 
     for scope in macros:
         if scope.name not in ("Headword", FORM_MACRO) + PARTS:

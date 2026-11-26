@@ -1941,6 +1941,26 @@ class PartTests(unittest.TestCase):
         self.assertEqual(len(messages), 3)
         self.assertTrue(all("lone" in message for message in messages))
 
+    def test_two_phrases_in_one_idiom_or_proverb_use_are_an_error(self) -> None:
+        messages = part_errors(
+            kxu(r"\Grammar{n.} \Sense{harm. \Use[idiom]{\Phrase{a}{x}. \Phrase{b}{y}.}}"),
+            kxu(r"\Grammar{n.} \Sense{harm. \Use[proverb]{\SubUse[u]{\Phrase{a}{x}.} \SubUse[v]{\Phrase{b}{y}.}}}"),
+            kxu(r"\Grammar{n.} \Sense{harm. \Use[conv. idiom]{\Phrase{a}{x}. \Phrase{b}{y}. \Phrase{c}{z}.}}"),
+            kxu(r"\Grammar{n.} \Sense{harm. \Use[idiom, poetic]{\Phrase{a}{x}. \Phrase{b}{y}.}}"),
+        )
+        self.assertEqual(len(messages), 4)
+        self.assertTrue(all("one saying" in message for message in messages))
+
+    def test_one_phrase_a_use_or_phrases_of_a_construction_pass(self) -> None:
+        self.assertEqual(
+            part_errors(
+                kxu(r"\Grammar{n.} \Sense{harm. \Use[idiom]{\Phrase{a}{x}. \Example*{A b.}{C.}} \Use[idiom]{\Phrase{b}{y}.}}"),
+                kxu(r"\Grammar{n.} \Sense{harm. \Use[with the dative]{\Phrase{a}{x}. \Phrase{b}{y}.}}"),
+                kxu(r"\Grammar{n.} \Sense{harm. \Use[with a n.]{\SubUse{\Phrase{a}{x}.} \SubUse{\Phrase{b}{y}.}}}"),
+            ),
+            [],
+        )
+
     def test_word_type_in_the_head_and_a_sense_is_an_error(self) -> None:
         messages = part_errors(kxu(r"\Grammar{n.} \Sense{\Grammar{vtr.} harm.} \Sense{x.}"))
         self.assertEqual(len(messages), 1)
