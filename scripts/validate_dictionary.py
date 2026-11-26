@@ -1199,6 +1199,12 @@ def relations(macros: list[Macro]) -> list[Relation]:
     return found
 
 
+def unnumbered(anchor: str) -> str:
+    """An anchor without the number a homograph's written one ends in
+    (za-2, kelutral2): its spelling, affix marks and all."""
+    return anchor.rstrip("0123456789")
+
+
 def affix_entries(macros: Iterable[Macro]) -> set[str]:
     """Headword anchors of the affixes, entries with an affix among their word
     types whose headword carries an affix mark (-tsyìp, fì-, ay+, <eyk>), and
@@ -1214,7 +1220,7 @@ def affix_entries(macros: Iterable[Macro]) -> set[str]:
         if entry is None or not types & set(AFFIX_TYPES):
             continue
         anchor = entry.arguments[0].text.strip()
-        if anchor.startswith("-") or anchor.endswith(("-", "+")) or "<" in anchor:
+        if is_affix(anchor) or "<" in anchor:
             affixes.add(anchor)
     return affixes
 
@@ -1859,7 +1865,9 @@ WORD_TYPE_LABEL_PATTERN = re.compile(r"(?:as )?(?:vtr|vin)\.|(?:in)?transitive u
 
 
 def is_affix(anchor: str) -> bool:
-    return anchor.startswith(("-", "<")) or anchor.endswith(("-", "+"))
+    """Whether an anchor carries an affix mark; one spelled like another
+    affix carries it before its number (za-2)."""
+    return anchor.startswith(("-", "<")) or unnumbered(anchor).endswith(("-", "+"))
 
 
 def check_entry_structure(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
@@ -2053,8 +2061,13 @@ NUMBERED_DISPLAYS = ("Headword", "Redirect", "Ref", "Derivative")
 def affix_shape(name: str, display: str) -> tuple[bool, bool, bool]:
     """The affix marks a word is printed with, read from its name (see
     name_of): -x, x- or x+, ‹x›. A word and an affix of the same letters are
-    told apart by them, not by a number."""
-    return name.startswith("-"), name.endswith(("-", "+")), "<" in display or "‹" in display
+    told apart by them, not by a number; two affixes of the same letters and
+    marks are homographs, the newer one's anchor ending in its number."""
+    return (
+        name.startswith("-"),
+        unnumbered(name).endswith(("-", "+")),
+        "<" in display or "‹" in display,
+    )
 
 
 def spelling(display: str) -> str:

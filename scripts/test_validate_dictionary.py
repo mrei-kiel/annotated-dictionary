@@ -703,6 +703,16 @@ class RelationTests(unittest.TestCase):
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         self.assertEqual([message for _, message in check_relations(macros)], [])
 
+    def test_etymology_to_an_affix_spelled_like_another_needs_no_derivative(self) -> None:
+        source = (
+            r"\Headword{\B{za-}}{\I{[za]} \Grammar{pref.} toward.}" "\n"
+            r"\Headword[za-2]{\B{za-}}{\I{[za]} \Grammar{num., pref.} 64.}" "\n"
+            r"\Headword{\B{kxu}}{\I{[k'u]} \Grammar{n.} harm. \Etymology{za-2}}" "\n"
+        )
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        self.assertEqual(affix_entries(macros), {"si", "za-", "za-2"})
+        self.assertEqual([message for _, message in check_relations(macros)], [])
+
     def test_word_with_an_affix_type_but_no_affix_mark_lists_its_derivatives(self) -> None:
         # sì, conj. and suf., is spelled as a word: what is built with it is
         # listed under it
@@ -1352,6 +1362,11 @@ class WholeWordTests(unittest.TestCase):
 
     def test_affix_may_start_or_end_with_a_dot(self) -> None:
         self.assertEqual(ipa_errors(ipa_entry(".tu", display="-tu", grammar="suf.")), [])
+
+    def test_affix_spelled_like_another_may_end_with_a_dot(self) -> None:
+        first = ipa_entry("za.", display="za-", grammar="pref.")
+        second = first.replace(r"\Headword{", r"\Headword[za-2]{")
+        self.assertEqual(ipa_errors(first, second), [])
 
 
 class SiVerbStressTests(unittest.TestCase):
@@ -3821,6 +3836,12 @@ class HomographTests(unittest.TestCase):
 
     def test_affix_and_word_are_not_homographs(self) -> None:
         self.assertEqual(homograph_errors(word(r"\B{eyk}"), word(r"‹\B{eyk}›")), [])
+
+    def test_affixes_spelled_alike_are_homographs(self) -> None:
+        # za- (toward) and za- (64): the newer one's anchor ends in its
+        # number, not in its mark, and is an affix all the same
+        self.assertEqual(homograph_errors(word("za-"), word("za-", anchor="za-2")), [])
+        self.assertEqual(homograph_errors(word("-pe"), word("-pe", anchor="-pe2")), [])
 
     def test_words_reading_alike_but_told_apart_are_an_error(self) -> None:
         # a written anchor without the affix mark makes pe+ a word, not an
