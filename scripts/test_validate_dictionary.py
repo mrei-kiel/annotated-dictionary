@@ -1952,10 +1952,9 @@ class PartTests(unittest.TestCase):
             kxu(r"\Grammar{n.} \Sense{harm. \Use[proverb]{\SubUse[u]{\Phrase{a}{x}.} \SubUse[v]{\Phrase{b}{y}.}}}"),
             kxu(r"\Grammar{n.} \Sense{harm. \Use[conv. idiom]{\Phrase{a}{x}. \Phrase{b}{y}. \Phrase{c}{z}.}}"),
             kxu(r"\Grammar{n.} \Sense{harm. \Use[idiom, poetic]{\Phrase{a}{x}. \Phrase{b}{y}.}}"),
-            kxu(r"\Grammar{n.} \Sense{harm. \Use[ph.]{\Phrase{a}{x}. \Phrase{b}{y}.}}"),
             kxu(r"\Grammar{n.} \Sense{harm. \Use[conv.]{\Phrase{a}{x}. \Phrase{b}{y}.}}"),
         )
-        self.assertEqual(len(messages), 6)
+        self.assertEqual(len(messages), 5)
         self.assertTrue(all("one saying" in message for message in messages))
 
     def test_one_phrase_a_use_or_phrases_of_a_construction_pass(self) -> None:
@@ -1979,11 +1978,11 @@ class PartTests(unittest.TestCase):
     def test_copies_of_a_saying_under_two_labels_are_an_error(self) -> None:
         messages = saying_errors(
             kxu(r"\Grammar{n.} \Sense{harm. \Use[idiom]{\Phrase{a b}{x}.}}"),
-            kxu(r"\Grammar{n.} \Sense{harm. \Use[ph.]{\Phrase{a b}{x}.}}"),
+            kxu(r"\Grammar{n.} \Sense{harm. \Use[conv.]{\Phrase{a b}{x}.}}"),
         )
         self.assertEqual(len(messages), 1)
         self.assertIn("idiom", messages[0])
-        self.assertIn("ph.", messages[0])
+        self.assertIn("conv.", messages[0])
 
     def test_copies_of_a_saying_alike_or_in_another_use_pass(self) -> None:
         self.assertEqual(
@@ -5366,7 +5365,7 @@ class WordingTests(unittest.TestCase):
             ("idioms", "idiom"), ("proverbial expression", "proverb"), ("conv. phrase", "conv."),
             ("metaphorically", "fig."), ("of weather", "of the weather"), ("locally", "local"),
             ("of telling time", "to tell time"), ("colloquially", "coll."), ("idiom, conv.", "conv. idiom"),
-            ("phrase", "ph."), ("set phrase", "ph."), ("rhyming expression", "proverb"),
+            ("phrase", "conv."), ("set phrase", "conv."), ("rhyming expression", "proverb"),
         ):
             with self.subTest(label=label):
                 self.assertOneError(head("x", r"\Grammar{n.}", r"\Sense{\Use[" + label + r"]{x.} \Use[b]{y.}}"), repr(ruled))

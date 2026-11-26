@@ -243,9 +243,9 @@ LAST_WORD_PATTERN = re.compile(r"[^\s(/{}]+$")
 TEXT_ABBREVIATIONS = frozenset({"s.t.", "s.o.", "e.g.", "i.e.", "etc.", "cf.", "lit.", "fig."})
 # A use of sayings, whose translation may render the meaning, not the lines.
 SAYING_PATTERN = re.compile(r"\b(?:idiom|proverb|expression|saying)\b")
-# A use that holds one saying, by its label: an idiom, a proverb, a formula
-# of conversation or a set phrase; what the pattern finds is the saying's kind.
-ONE_SAYING_PATTERN = re.compile(r"\b(?:idiom|proverb)\b|\bconv\.|\bph\.")
+# A use that holds one saying, by its label: an idiom, a proverb or what is
+# said in conversation; what the pattern finds is the saying's kind.
+ONE_SAYING_PATTERN = re.compile(r"\b(?:idiom|proverb)\b|\bconv\.")
 # A \Note, its braces nesting twice.
 NOTE_TEXT = r"\\Note\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}"
 # What may follow a reading that closes a translation: notes and an end
@@ -1757,7 +1757,7 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     for use, count in phrases.items():
         if count > 1:
             yield use, (
-                f"{count} \\Phrase in one \\Use[{use.option}]: an idiom, proverb, conv. or ph. "
+                f"{count} \\Phrase in one \\Use[{use.option}]: an idiom, proverb or conv. "
                 "use holds one saying, so give each a \\Use of its own (a construction with many "
                 "fillers takes a label of its own and a \\SubUse per phrase)"
             )
@@ -3774,7 +3774,7 @@ WORDING_PATTERNS = (
 LOSING_LABELS = {
     "idioms": "idiom", "idiomatic use": "idiom", "idiomatic uses": "idiom",
     "proverbial expression": "proverb", "conv. phrase": "conv.", "conversational expressions": "conv.",
-    "expression": "conv.", "phrase": "ph.", "set phrase": "ph.", "idiom, conv.": "conv. idiom",
+    "expression": "conv.", "phrase": "conv.", "set phrase": "conv.", "idiom, conv.": "conv. idiom",
     "rhyming expression": "proverb",
     "metaphorically": "fig.", "metaphorical": "fig.", "of weather": "of the weather",
     "for astronomical bodies setting": "of astronomical bodies setting", "locally": "local",
@@ -3837,7 +3837,7 @@ def head_word_types(entry: Macro, children: dict[Macro, list[Macro]]) -> set[str
 
 def check_sayings(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """The copies of one saying, the \\Phrase or \\Example that opens a use
-    labelled idiom, proverb, conv. or ph.: every copy that opens such a use
+    labelled idiom, proverb or conv.: every copy that opens such a use
     is of the same kind, and none stands bare in a \\Sense (one inside
     another use, a case form's or a construction's, shows that use)."""
     children = children_of(macros)
