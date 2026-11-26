@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lay out the letters' source as validate_dictionary's check_source_layout
-wants it: each part on a line of its own, a closing brace of a part begun on
-an earlier line alone, two spaces of indent per open brace, single spaces,
+wants it: each part on a line of its own, a closing brace of a part's body
+begun on an earlier line alone (an argument of text stays whole), two spaces of indent per open brace, single spaces,
 one blank line round each entry, one newline at the end. Nothing of it prints.
 
 usage: format_dictionary.py [file.tex ...]   (default: every letter)
@@ -12,16 +12,21 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from validate_dictionary import BLOCK_MACRO_PATTERN, CHAPTER_PATTERN, strip_comments
+from validate_dictionary import BLOCK_MACRO_PATTERN, CHAPTER_PATTERN, body_closes, strip_comments
 
 
 def break_parts(lines: list[str]) -> list[str]:
-    """Each part starts its line and each brace closing a part begun on an
-    earlier line stands alone; a comment stays with the line's last piece."""
+    """Each part starts its line and each brace closing a part's body begun on
+    an earlier line stands alone; an argument of text stays whole; a comment
+    stays with the line's last piece."""
     out: list[str] = []
     opened: list[int] = []  # the output line each open brace stands on
     in_chapter = False
-    for line in lines:
+    clean = strip_comments("\n".join(lines))
+    closes = body_closes(clean, Path("letter.tex"))
+    offset = 0  # where the line starts in clean
+    for line, code in zip(lines, clean.split("\n")):
+        line_start, offset = offset, offset + len(code) + 1
         text = line.strip()
         if text.startswith("\\begin{Chapter}") or text.startswith("\\end{Chapter}"):
             in_chapter = text.startswith("\\begin")
@@ -30,7 +35,6 @@ def break_parts(lines: list[str]) -> list[str]:
         if not in_chapter:
             out.append(line)
             continue
-        code = strip_comments(line)
         comment = line[len(code):]
         start = len(opened)
         form_head = code.lstrip().startswith("\\Form")
@@ -50,7 +54,7 @@ def break_parts(lines: list[str]) -> list[str]:
                 continue
             if character == "{":
                 opened.append(len(out))
-            elif character == "}" and opened and opened.pop() < len(out):
+            elif character == "}" and opened and opened.pop() < len(out) and line_start + index in closes:
                 if piece.strip():
                     out.append(piece.rstrip())
                 out.append("}")

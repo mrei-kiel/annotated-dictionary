@@ -4942,6 +4942,12 @@ class SourceLayoutTests(unittest.TestCase):
         self.assertEqual([line for line, _ in found], [9, 19], found)
         self.assertIn("closing brace", found[0][1])
 
+    def test_an_argument_spanning_lines_may_close_after_text(self) -> None:
+        lines = list(LAID_OUT)
+        lines[5:6] = [r"      \Example{Oel ngati", r"        kameie.}{I see you.}{k}"]
+        lines[19:20] = [r"      \Derivative{tìkameie}{understanding,", r"        insight}"]
+        self.assertEqual(layout_errors(*lines), [])
+
     def test_two_closing_braces_on_a_line_are_an_error(self) -> None:
         lines = list(LAID_OUT)
         lines[13:15] = ["      }}"]

@@ -64,6 +64,12 @@ class FormatTests(unittest.TestCase):
             ),
         )
 
+    def test_an_argument_spanning_lines_stays_whole(self) -> None:
+        lines = list(LAID_OUT)
+        lines[5:6] = [r"      \Example{Oel ngati", r"        kameie.}{I see you.}{k}"]
+        source = letter(*lines)
+        self.assertEqual(format_source(source), source)
+
     def test_a_file_without_a_letter_is_left_alone(self) -> None:
         self.assertEqual(format_source("x  y \n\n\n"), "x  y \n\n\n")
 

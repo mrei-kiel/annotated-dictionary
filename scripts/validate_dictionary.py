@@ -6125,12 +6125,27 @@ BLOCK_MACRO_PATTERN = re.compile(
 )
 
 
+# The parts whose last argument is a body of further parts, closed by its
+# brace alone where it spans lines; an argument of text may close anywhere.
+BODY_PARTS = frozenset({"Headword", FORM_MACRO, "Sense", "Use", "SubUse", "Derivatives"})
+
+
+def body_closes(clean: str, path: Path) -> set[int]:
+    """Where a part's body closes in clean, the source without comments."""
+    return {
+        macro.arguments[-1].end
+        for macro in walk(clean, path, 0, len(clean))
+        if macro.name in BODY_PARTS and macro.complete
+    }
+
+
 def check_source_layout(path: Path, source: str) -> Iterator[tuple[Location, str]]:
     """A letter's source laid out one way, though none of it prints: no tab,
     no trailing space, no two spaces inside a line; two spaces of indent per
     open brace, a line opening with } one level less; each part
-    (BLOCK_MACRO_PATTERN) starting its line, a brace that closes a part begun
-    on an earlier line alone on its line; one blank line before each entry and
+    (BLOCK_MACRO_PATTERN) starting its line, a brace that closes a part's body
+    (BODY_PARTS) begun on an earlier line alone on its line, an argument of
+    text closing where it ends; one blank line before each entry and
     before the chapter's end, none inside an entry, never two; one newline at
     the file's end. source is the file as written."""
     if not CHAPTER_PATTERN.search(source):
@@ -6145,7 +6160,11 @@ def check_source_layout(path: Path, source: str) -> Iterator[tuple[Location, str
     opened: list[int] = []  # the line each open brace stands on
     previous = "code"  # the line before: blank, comment or code
     in_chapter = False
-    for number, (line, code) in enumerate(zip(lines, strip_comments("\n".join(lines)).split("\n")), 1):
+    clean = strip_comments("\n".join(lines))
+    closes = body_closes(clean, path)
+    offset = 0  # where the line starts in clean
+    for number, (line, code) in enumerate(zip(lines, clean.split("\n")), 1):
+        line_start, offset = offset, offset + len(code) + 1
         location = Location(path, number)
         text = line.strip()
         if "\t" in line:
@@ -6196,14 +6215,15 @@ def check_source_layout(path: Path, source: str) -> Iterator[tuple[Location, str
                 continue
             if character == "{":
                 opened.append(number)
-            elif character == "}" and opened and opened.pop() < number:
+            elif character == "}" and opened and opened.pop() < number and line_start + index in closes:
                 closes_earlier = True
             index += 1
         if misplaced is not None:
             yield location, f"\\{misplaced} after other text on its line: a part starts a line of its own"
         if closes_earlier and code.strip() != "}":
             yield location, (
-                "the closing brace of a part begun on an earlier line stands alone on its line, one brace a line"
+                "the closing brace of a part's body begun on an earlier line stands alone on its line, "
+                "one brace a line"
             )
         previous = kind
 
