@@ -187,7 +187,7 @@
     \group_begin:
       \language \c__dictionary_navi_language_int
       \cs_set_eq:NN \__dictionary_navi:n \use:n
-      \exp_args:NV \__dictionary_text:n \l__dictionary_navi_out_tl
+      \exp_args:NV \__dictionary_slashes:n \l__dictionary_navi_out_tl
     \group_end:
   }
 \bool_new:N \l__dictionary_navi_later_word_bool
@@ -877,7 +877,8 @@
       \hangindent = 0.3cm \scan_stop:
       \__dictionary_word_place:n {#1}
       \__dictionary_display:n {#2} \__dictionary_homograph_number:
-      \unskip \c_space_tl \ignorespaces #3
+      \__dictionary_hyphens:Nn \l__dictionary_body_tl {#3}
+      \unskip \c_space_tl \exp_after:wN \ignorespaces \l__dictionary_body_tl
       \unskip
       \int_compare:nNnT { \g__dictionary_senses_int } = { 0 } { \__dictionary_close_head: }
       \par
@@ -886,13 +887,122 @@
   }
 
 % Text arguments of structural macros take a plain /, set as \slash with any
-% spaces around it removed. A / inside braces is left alone.
+% spaces around it removed. A / inside braces is left alone. A - between two
+% letters is set as \hyp (\__dictionary_hyphens:Nn).
 \tl_new:N \l__dictionary_text_tl
 \cs_new_protected:Npn \__dictionary_text:n #1
+  {
+    \__dictionary_hyphens:Nn \l__dictionary_text_tl {#1}
+    \tl_replace_all:Nnn \l__dictionary_text_tl { / } { \__dictionary_slash: }
+    \tl_use:N \l__dictionary_text_tl
+  }
+% The same for Na'vi, its hyphens as they stand.
+\cs_new_protected:Npn \__dictionary_slashes:n #1
   {
     \tl_set:Nn \l__dictionary_text_tl {#1}
     \tl_replace_all:Nnn \l__dictionary_text_tl { / } { \__dictionary_slash: }
     \tl_use:N \l__dictionary_text_tl
+  }
+% English text, #2, into #1 with each - between two words set as \hyp{},
+% which lets TeX hyphenate the word after it too (well-being breaks in
+% being). A word ends in a letter or a command's argument (\on{24}-hour) and
+% starts with a letter or \emph. Read at the top level and inside \emph, never
+% in another command's braces: Na'vi, a key, IPA or a reference keep their
+% hyphens. A word's letters are ASCII (catcode letter); -- and --- are dashes.
+\tl_new:N \l__dictionary_hyphen_tl
+\tl_new:N \l__dictionary_hyphen_group_tl
+\bool_new:N \l__dictionary_hyphen_letter_bool
+\bool_new:N \l__dictionary_hyphen_descend_bool
+\cs_new_protected:Npn \__dictionary_hyphens:Nn #1#2
+  {
+    \tl_if_in:nnTF {#2} { - }
+      { \__dictionary_hyphens_read:Nn #1 {#2} }
+      {
+        \tl_if_in:nnTF {#2} { \emph }
+          { \__dictionary_hyphens_read:Nn #1 {#2} }
+          { \tl_set:Nn #1 {#2} }
+      }
+  }
+\cs_new_protected:Npn \__dictionary_hyphens_read:Nn #1#2
+  {
+    \group_begin:
+      \tl_build_begin:N \l__dictionary_hyphen_tl
+      \bool_set_false:N \l__dictionary_hyphen_letter_bool
+      \bool_set_false:N \l__dictionary_hyphen_descend_bool
+      \__dictionary_hyphens_next: #2 \q_stop
+      \tl_build_end:N \l__dictionary_hyphen_tl
+    \exp_args:NNNV \group_end:
+    \tl_set:Nn #1 \l__dictionary_hyphen_tl
+  }
+% The next token of the input: a space, a group or a single token, read up
+% to \q_stop.
+\cs_new_protected:Npn \__dictionary_hyphens_next:
+  {
+    \peek_catcode:NTF \c_space_token
+      { \__dictionary_hyphens_space:w }
+      {
+        \peek_catcode:NTF \c_group_begin_token
+          { \__dictionary_hyphens_group:n }
+          { \__dictionary_hyphens_token:N }
+      }
+  }
+\use:n { \cs_new_protected:Npn \__dictionary_hyphens_space:w } ~
+  {
+    \tl_build_put_right:Nn \l__dictionary_hyphen_tl { ~ }
+    \bool_set_false:N \l__dictionary_hyphen_letter_bool
+    \__dictionary_hyphens_next:
+  }
+% A group: read inside after \emph, else kept as it is; it ends a word.
+\cs_new_protected:Npn \__dictionary_hyphens_group:n #1
+  {
+    \bool_if:NTF \l__dictionary_hyphen_descend_bool
+      {
+        \__dictionary_hyphens:Nn \l__dictionary_hyphen_group_tl {#1}
+        \tl_build_put_right:Ne \l__dictionary_hyphen_tl
+          { { \exp_not:V \l__dictionary_hyphen_group_tl } }
+      }
+      { \tl_build_put_right:Nn \l__dictionary_hyphen_tl { {#1} } }
+    \bool_set_true:N \l__dictionary_hyphen_letter_bool
+    \bool_set_false:N \l__dictionary_hyphen_descend_bool
+    \__dictionary_hyphens_next:
+  }
+\cs_new_protected:Npn \__dictionary_hyphens_token:N #1
+  {
+    \token_if_eq_meaning:NNF #1 \q_stop
+      {
+        \bool_lazy_and:nnTF
+          { \l__dictionary_hyphen_letter_bool }
+          { \token_if_eq_charcode_p:NN #1 - }
+          { \__dictionary_hyphens_dash: }
+          {
+            \tl_build_put_right:Nn \l__dictionary_hyphen_tl {#1}
+            \token_if_letter:NTF #1
+              { \bool_set_true:N \l__dictionary_hyphen_letter_bool }
+              { \bool_set_false:N \l__dictionary_hyphen_letter_bool }
+            \token_if_eq_meaning:NNTF #1 \emph
+              { \bool_set_true:N \l__dictionary_hyphen_descend_bool }
+              { \bool_set_false:N \l__dictionary_hyphen_descend_bool }
+            \__dictionary_hyphens_next:
+          }
+      }
+  }
+% A - after a word: \hyp{} if a letter or \emph follows.
+\cs_new_protected:Npn \__dictionary_hyphens_dash:
+  {
+    \bool_set_false:N \l__dictionary_hyphen_letter_bool
+    \bool_set_false:N \l__dictionary_hyphen_descend_bool
+    \peek_catcode:NTF a
+      { \__dictionary_hyphens_put:n { \hyp { } } }
+      {
+        \peek_meaning:NTF \emph
+          { \__dictionary_hyphens_put:n { \hyp { } } }
+          { \__dictionary_hyphens_put:n { - } }
+      }
+  }
+\cs_new_protected:Npn \__dictionary_hyphens_put:n #1
+  {
+    \tl_build_put_right:Nn \l__dictionary_hyphen_tl {#1}
+    \__dictionary_hyphens_next:
   }
 
 \int_new:N \g__dictionary_derivative_int
@@ -1712,6 +1822,7 @@
 % \Control{+} or \Control{-}: a perception verb's control, before its gloss:
 % (+control).
 \NewDocumentCommand \Control { m } { ( \texttt {#1} \emph { control } ) }
+\tl_new:N \l__dictionary_note_tl
 % \Note{used with \Ref{tsnì}}: a usage note, in italics and brackets; a
 % reference, \B, \Spoken and IPA in it upright, as in a use label.
 \NewDocumentCommand \Note { m }
@@ -1722,7 +1833,8 @@
       \cs_set_eq:NN \B \__dictionary_label_bold:n
       \cs_set_eq:NN \Spoken \__dictionary_label_spoken:nn
       \cs_set_eq:NN \I \__dictionary_label_ipa:n
-      \emph {#1}
+      \__dictionary_hyphens:Nn \l__dictionary_note_tl {#1}
+      \exp_args:NV \emph \l__dictionary_note_tl
     \group_end:
     )
   }
@@ -1847,6 +1959,7 @@
     \__dictionary_lone_body:nn {#1} {#2}
     \bool_gset_true:N \g__dictionary_after_part_bool
   }
+\tl_new:N \l__dictionary_body_tl
 % A lone sense's body: a list after it starts a new line only if a part in
 % it asked for one, as when the sense was unwritten. A form's body starts
 % with its head.
@@ -1857,7 +1970,8 @@
       { \bool_gset_false:N \g__dictionary_in_head_bool }
     \int_gincr:N \g__dictionary_depth_int
     \seq_gpush:Nn \g__dictionary_parts_seq {#1}
-    \ignorespaces #2 \unskip
+    \__dictionary_hyphens:Nn \l__dictionary_body_tl {#2}
+    \exp_after:wN \ignorespaces \l__dictionary_body_tl \unskip
     \seq_gpop:NN \g__dictionary_parts_seq \l__dictionary_part_tl
     \int_gdecr:N \g__dictionary_depth_int
   }
@@ -2334,7 +2448,8 @@
 %   above every \Headword and \Redirect, % and its spelling as displayed (% Kiri,
 %   % ‹eyk›, % tì- + ‹us›, % tute for tute²: no homograph number, no variants)
 % An entry holds the package's macros and of other commands only \emph, \textsc,
-%   \hyp (English), \$ and \- (English); tipa's \textcorner \t \ae \s \~
+%   \$ and \- (English); a plain - between English words (well-being,
+%   \on{24}-hour), which the build sets as \hyp, never \hyp by hand; tipa's \textcorner \t \ae \s \~
 %   and \uU only in IPA (\Pronunciation, \Reef, \Spoken, \I{[]}); any other is an
 %   error, letters typed as they are (Noël); quotes straight and double, ``..'', `..' only
 %   inside them, no curly ’ “”, a period inside the closing quote (``no.''), none after
@@ -2344,8 +2459,9 @@
 % Punctuation: one end mark (no ?. or !.), an italic phrase's period after its
 %   brace (\emph{to solicit agreement}., an abbreviation's in it: \emph{.. of a n.}), no period after an example's last
 %   brace and no mark after a relation list's, no space before . , or ;, an
-%   ellipsis the one mark … (never \ldots, \dots or . . .), i.e., and e.g., with their periods, no period in a
-%   number (\on{1000}, \on{10,000}); round brackets pair, `` is closed by '' and
+%   ellipsis the one mark … (never \ldots, \dots or . . .), i.e., and e.g., with their periods, every digit in English
+%   in \on (I'm \on{24}), a number whole in one, a comma only from five digits
+%   (\on{1000}, \on{10,000}); round brackets pair, `` is closed by '' and
 %   ` by ', within a gloss, note, label or translation; a gloss, a use's or
 %   sub-use's body before its first example or use, and a translation end in
 %   . ? or !, read past closing quotes and notes;
@@ -2365,7 +2481,9 @@
 % \Example{Oe new kivä. | Oel new futa kivä.}{I want to go.}{ln-frommerian-email}
 %   for an example citing a source key from 05_sources.tex, the origin of a line
 %   from a film or game before the key (\Example{Tsun tivam.}{..}[a]{wiki-..});
-%   | between renderings, {|} for a verse break, the translation broken by | at
+%   | between renderings, whole sentences or phrases, / only between words of one
+%   (Oe pähem kay/maw trrpxìvi amrr.), / between a translation's alternatives, never
+%   \emph{or}; {|} for a verse break, the translation broken by | at
 %   the same places, never /{}; a space between an example's sentences; ' -- ' at a
 %   change of speaker (Srake? -- Kehe.), no speaker letters (A: ..), -- unspaced
 %   inside a sentence (nulkrr--txew lok), never ---; no tie (~) in an entry, a

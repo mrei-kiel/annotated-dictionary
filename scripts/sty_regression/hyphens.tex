@@ -1,0 +1,23 @@
+% A - between two letters of English text is set as \hyp, so the word after
+% it may break too: in a narrow column none of these long words stands whole.
+% Na'vi, keys and IPA keep their hyphens.
+\documentclass[a4paper,11pt]{report}
+\usepackage{dictionary}
+\DefineSite{b}{b}{blog}
+\DefineSource{k-x}{b}{https://example.org/}
+\begin{document}
+\begin{Chapter}{T}{T}
+\begin{minipage}{1.4cm}
+\Headword{aaa}{\Pronunciation{a} \Grammar{n.} \Sense{well-incomprehensibilities.}}
+\Headword{bbb}{\Pronunciation{b} \Grammar{n.} \Sense{\emph{to form well-incomprehensibilities}.}}
+\Headword{ccc}{\Pronunciation{c} \Grammar{n.} \Sense{x \Note{well-incomprehensibilities}.}}
+\Headword{ddd}{\Pronunciation{d} \Grammar{n.} \Sense{x.
+  \Example{Fay-hil.}{The well-incomprehensibilities.}{k-x}
+  \Use[well-incomprehensibilities]{y.}}}
+\Headword{eee}{\Pronunciation{e} \Grammar{n.} \Sense{x.}
+  \Derivatives{\Derivative{aaa}{well-incomprehensibilities}}}
+\Headword{fff}{\Pronunciation{f} \emph{sentence-incomprehensibilities} \Grammar{n.}
+  \Sense{the \on{24}-incomprehensibilities.}}
+\end{minipage}
+\end{Chapter}
+\end{document}

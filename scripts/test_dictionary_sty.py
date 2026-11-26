@@ -200,6 +200,16 @@ class DictionaryStyTest(unittest.TestCase):
             for link in links:
                 self.assertEqual([float(n) for n in link["/Border"]], [0, 0, 0])
 
+    def test_hyphens_in_english(self) -> None:
+        built = build(self.directory, "hyphens")
+        self.assertEqual(built.returncode, 0, built.log[-2000:])
+        text = built.text()
+        # the word after each hyphen broke as well
+        self.assertNotIn("incomprehensibilities", text)
+        # Na'vi and the key as written: the example cites its source
+        self.assertIn("Fay-hil", re.sub(r"\s+", "", text))
+        self.assertNotIn("Unknown source", built.log_joined)
+
     def test_spacing(self) -> None:
         built = build(self.directory, "spacing")
         self.assertEqual(built.returncode, 0)

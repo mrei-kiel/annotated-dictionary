@@ -2848,6 +2848,17 @@ class ExampleTests(unittest.TestCase):
                 messages = [m for m in example_errors(body) if "plain" in m]
                 self.assertEqual(len(messages), errors, messages)
 
+    def test_renderings_and_alternatives_as_ruled(self) -> None:
+        for body, errors in (
+            (r"\Example{Sweylu txo nga kivä. | Nga sweylu txo kivä.}{You should go.}{b-x}", 0),
+            (r"\Example{Oe pähem kay/maw trrpxìvi amrr.}{I'll be there in five/ten minutes.}{b-x}", 0),
+            (r"\Example{Sweylu txo nga kivä./Nga sweylu txo kivä.}{You should go.}{b-x}", 1),
+            (r"\Example{Oe.}{I want to go. \emph{or} I'd like to go.}{b-x}", 1),
+        ):
+            with self.subTest(body=body):
+                messages = [m for m in example_errors(body) if "|" in m or "or}" in m]
+                self.assertEqual(len(messages), errors, messages)
+
     def test_a_tie_in_an_entry_is_an_error(self) -> None:
         for body, errors in (
             (r"\Sense{replace s.t.~with s.t. else.}", 1),
@@ -4064,12 +4075,19 @@ class SoftHyphenTests(unittest.TestCase):
 
     def test_hyp_in_navi_is_an_error(self) -> None:
         messages = self.errors(r"\Example{Fìsyulang aean\hyp{}na\hyp{}ta'leng.}{x}{b-x}")
-        self.assertEqual(len(messages), 2, messages)
+        self.assertEqual(len([m for m in messages if "Na'vi" in m]), 2, messages)
         self.assertIn("\\hyp", messages[0])
 
-    def test_mbox_and_hyp_in_english_are_left_alone(self) -> None:
-        self.assertEqual(self.errors(r"\Sense{a \mbox{well-known} pseudo\hyp{}vowel.}"), [])
-        self.assertEqual(self.errors(r"\Example{Oe.}{a pseudo\hyp{}vowel}{b-x}"), [])
+    def test_mbox_in_english_is_left_alone(self) -> None:
+        self.assertEqual(self.errors(r"\Sense{a \mbox{well-known} sound.}"), [])
+
+    def test_hyp_in_english_is_an_error(self) -> None:
+        for source in (r"\Sense{a well\hyp{}known sound.}", r"\Example{Oe.}{a well\hyp{}known sound}{b-x}"):
+            with self.subTest(source=source):
+                messages = self.errors(source)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("plain -", messages[0])
+        self.assertEqual(self.errors(r"\Sense{a well-known sound.}"), [])
 
     def test_em_group_is_an_error(self) -> None:
         messages = self.errors(r"\Sense{drop ({\em of a liquid}).}")
@@ -4313,7 +4331,7 @@ class HandMarkupTests(unittest.TestCase):
         self.assertEqual(
             chapter_markup(
                 r"\Headword{x}{\Pronunciation{\t{ts}a.\ae{}P\textcorner} \Pronunciation[coll.]{v\~{o}.s\uU n}"
-                r" \Reef{x}{\s{r}} \Grammar{n.} \Sense{\emph{x}, \textsc{see}, one\hyp{}two …"
+                r" \Reef{x}{\s{r}} \Grammar{n.} \Sense{\emph{x}, \textsc{see}, one-two …"
                 r" \Example{Oe.}{a cap for \$\on{16}, a dream\-walker.}{k} \I{[\ae]} \N{y} \N*{z}"
                 r' \B{\cp{y}} \Spoken{kivol}{"ki.vol} \Note{x}}}'
             ),
@@ -4981,6 +4999,19 @@ class WordingTests(unittest.TestCase):
         self.assertEqual(len(messages), 1, messages)
         for word in words:
             self.assertIn(word, messages[0])
+
+    def test_a_digit_in_english_stands_in_on(self) -> None:
+        for sense, errors in (
+            (r"\Sense{zero, \on{0}. \Example{Oe.}{I'm \on{24} years old.}{k-k}}", 0),
+            (r"\Sense{x, \Numeral{8}, \Fraction{1}{8}, \Ordinal{3}. \Example{Oe.}{At \on{4}:\on{50}.}{k-k}}", 0),
+            (r"\Sense{zero, 0.}", 1),
+            (r"\Sense{x. \Example{Oe.}{I'm 24 years old.}{k-k}}", 1),
+            (r"\Sense{x. \Example{Oe.}{the \on{18},\on{000} beads.}{k-k}}", 1),
+            (r"\Sense{x. \Example{Oe.}{a \on{1.000} beads.}{k-k}}", 1),
+        ):
+            with self.subTest(sense=sense):
+                messages = [m for m in wording_errors(head("x", r"\Grammar{n.}", sense)) if "digit" in m or "\\on" in m]
+                self.assertEqual(len(messages), errors, messages)
 
     def test_the_ruled_forms_pass(self) -> None:
         self.assertEqual(

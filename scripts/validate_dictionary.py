@@ -3441,7 +3441,7 @@ WORDING_WORD_PATTERN = re.compile(
 )
 # A form ruled out wherever English text holds it, and what to write.
 WORDING_PATTERNS = (
-    (re.compile(r"pseudo\\hyp\{\}vowel"), "pseudovowel"),
+    (re.compile(r"pseudo(?:\\hyp\{\}|-)vowel"), "pseudovowel"),
     (re.compile(r"\\N\*?\{Omatikaya\}"), "Omaticaya, the clan's English name"),
     (re.compile(r"\bi\.e\.,"), "i.e. without a comma"),
     (re.compile(r"\be\.g\.[,:]"), "e.g. and a space"),
@@ -3468,6 +3468,14 @@ NOTE_AFTER_PERIOD_PATTERN = re.compile(
     r"(?=$|\\Example|\\Source|\\Use|\\SubUse)"
 )
 NAVI_ARGUMENT_PATTERN = re.compile(r"\\(?:B|N\*?|I)\s*\{[^{}]*\}")
+# A number in English text is set in old-style figures, \on{24}: the digits
+# outside the number macros and Na'vi; a number whole in one \on, a comma
+# only from five digits.
+NUMBER_MACRO_PATTERN = re.compile(
+    r"\\(?:on|Numeral|Ordinal|B|N\*?|I|InfixSlot)\s*\{[^{}]*\}|\\(?:Fraction|Spoken)\s*\{[^{}]*\}\s*\{[^{}]*\}"
+)
+DIGIT_PATTERN = re.compile(r"\d")
+SPLIT_NUMBER_PATTERN = re.compile(r"\\on\{\d{1,3}\}[.,]\\on\{\d{3}\}|\\on\{\d+\.\d|\\on\{\d,\d{3}\}")
 PLACEHOLDER_PATTERN = re.compile(r"\b(?:something|someone|somebody)\b")
 # The tì- and sä- nouns' notes: abstract concept, particular instance.
 UNRULED_ABSTRACT_NOTES = frozenset({
@@ -3511,6 +3519,10 @@ def check_wording(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     form per use label family; an infix's function in italics, `to form the'
     for a tense; a verb's gloss a bare infinitive; a note before the period."""
     for macro, text, _ in english_texts(macros):
+        if DIGIT_PATTERN.search(NUMBER_MACRO_PATTERN.sub(" ", text)):
+            yield macro, "a digit in English text outside \\on{..}: write \\on{24}"
+        if SPLIT_NUMBER_PATTERN.search(text):
+            yield macro, "a number split over two \\on or with a period: write \\on{1000}, \\on{18,000}"
         for pattern, ruled in WORDING_PATTERNS:
             for match in pattern.finditer(text):
                 yield macro, f"{match.group()!r} in English text: write {ruled}"
@@ -4632,6 +4644,15 @@ def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]
             if SLASH_PATTERN.search(top_level(english)):
                 yield macro, f"\\{macro.name} must use / instead of \\slash"
             yield from check_dashes(macro, navi, english)
+            if re.search(r"[.?!]/", top_level(navi)):
+                yield macro, (
+                    f"\\{macro.name}: a / between whole sentences of the Na'vi; write | between "
+                    "renderings, / only between words of one"
+                )
+            if "\\emph{or}" in english:
+                yield macro, (
+                    f"\\{macro.name}: \\emph{{or}} between alternatives in a translation; write /"
+                )
             if NOTE_AFTER_MARK_PATTERN.search(english.strip()):
                 yield macro, (
                     f"\\{macro.name}: a note after the translation's end mark; the mark goes "
@@ -4774,6 +4795,10 @@ NAVI_HAND_MARKUP = (
 REPLACED_MARKUP = (
     (re.compile(r"\\em(?![A-Za-z])"), "\\em, {\\em ..}: write \\emph{..}"),
     (
+        re.compile(r"\\hyp(?![A-Za-z])"),
+        "\\hyp: write a plain - between the words; the build sets it as \\hyp",
+    ),
+    (
         re.compile(r"\\cb(?![A-Za-z])"),
         "\\cb: a source's mark is \\Source{key}, which sets it",
     ),
@@ -4909,13 +4934,13 @@ CHAPTER_MARKUP = (
 OUTSIDE_ENTRIES = ("DefineSite", "DefineOrigin", "DefineSource", "LINK", "href", "HL")
 ENTRY_COMMANDS = frozenset(
     {name.rstrip("*") for name in SIGNATURES if name not in OUTSIDE_ENTRIES}
-    | {"B", "N", "I", "cp", "on", "emph", "textsc", "hyp", "$", "-"}
+    | {"B", "N", "I", "cp", "on", "emph", "textsc", "$", "-"}
 )
 IPA_COMMANDS = frozenset({"textcorner", "t", "ae", "s", "~", "uU"})
 OWN_MESSAGE_COMMANDS = frozenset(
     {
         "em", "cb", "See", "ding", "slash", "FormMark", "DialectForm", "\\", "textup", "textsuperscript", "frac",
-        "HL", "subitem",
+        "HL", "subitem", "hyp",
     }
 )
 # \I{[..]}: IPA in free text.
