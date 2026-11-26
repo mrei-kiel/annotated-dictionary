@@ -5180,6 +5180,11 @@ class ReefGlottalStopTests(unittest.TestCase):
             with self.subTest(reef=reef):
                 self.assertEqual(len(reef_form_errors(reef_head(r"\cp{fra}'u", '"fRa.Pu', reef))), 1)
 
+    def test_rr_and_ll_are_vowels_for_the_stop(self) -> None:
+        self.assertEqual(len(reef_form_errors(reef_head(r"trr\cp{'ong}", r't\s{r}."PoN'))), 1)
+        good = reef_head(r"trr\cp{'ong}", r't\s{r}."PoN', r"""\Reef{trr\cp{'ong}}{t\s{r}."\optP oN} """)
+        self.assertEqual(reef_form_errors(good), [])
+
     def test_stop_after_a_consonant_or_at_an_edge_passes(self) -> None:
         for display, ipa in ((r"tan\cp{'i}", 'tan."Pi'), ("'a'", "PaP"), (r"\cp{lì'}fya", '"lIP.fja')):
             with self.subTest(display=display):

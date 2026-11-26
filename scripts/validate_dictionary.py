@@ -2895,12 +2895,11 @@ def keeps_rime(forest_ipa: str, rimes: set[tuple[str, ...]]) -> bool:
 
 def stops_between_vowels(ipa: str) -> bool:
     """Whether an IPA holds a plain glottal stop between two vowels of a
-    word, starting a syllable or closing one; rr and ll are no vowels here."""
-    vowels = [sound for sound in IPA_VOWELS if not sound.startswith(r"\s")]
+    word, starting a syllable or closing one; rr and ll are vowels too."""
     for word in ipa_words(ipa):
         sounds = [sound for syllable in ipa_syllable_sounds(word) for sound in syllable]
         for index in range(1, len(sounds) - 1):
-            if sounds[index] == "P" and sounds[index - 1] in vowels and sounds[index + 1] in vowels:
+            if sounds[index] == "P" and sounds[index - 1] in IPA_VOWELS and sounds[index + 1] in IPA_VOWELS:
                 return True
     return False
 
