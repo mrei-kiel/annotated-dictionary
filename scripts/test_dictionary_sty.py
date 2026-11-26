@@ -171,6 +171,13 @@ class DictionaryStyTest(unittest.TestCase):
             self.assertIn("dos.t.3.", solid)
             self.assertIn("what?4.", solid)
             self.assertIn("plaingloss.", solid)
+        with self.subTest("an example's literal reading"):
+            self.assertIn("Stepback[lit.moveawayyouall]!", solid)
+            self.assertIn("Fishoutofwater[lit.likeatapirusintheclouds].", solid)
+            self.assertIn("Thankyou[lit.notworthy](inresponsetopraise).", solid)
+            self.assertIn("fiveo’clock[lit.fifthhour]", solid)
+            self.assertIn("Gohome[lit.gotothetree].a3/b", solid)
+            self.assertIn("Plainone.b", solid)
         with self.subTest("redirects without a blank line"):
             for start in ("ddd", "eee", "kkk"):
                 self.assertTrue(any(line.startswith(start) for line in text.splitlines()), start)

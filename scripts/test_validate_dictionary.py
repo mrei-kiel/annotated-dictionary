@@ -2659,8 +2659,8 @@ class SourceTests(unittest.TestCase):
         messages = source_errors(
             definition,
             r"\Example{Tìran hufwe.}{It's breezy.}{b-x} \Example*{tìran hufwe}{it's breezy.}"
-            r" \Example*{Srake srätx (ngat) txo \ldots?}{Would you mind?}"
-            r" \Example{Srake srätx (ngat) txo \ldots?}{Would you mind?}{b-x}",
+            r" \Example*{Srake srätx (ngat) txo …?}{Would you mind?}"
+            r" \Example{Srake srätx (ngat) txo …?}{Would you mind?}{b-x}",
         )
         self.assertEqual(len(messages), 2, messages)
         for message in messages:
@@ -2682,10 +2682,10 @@ class ExampleTests(unittest.TestCase):
             r"\Example{Kaltxì.}{Hello.}{b-x}",
             r"\Example{Oe new kivä. | Oel new futa kivä.}{I want to go.}{b-x}",
             r"\Example{Ut {|} Ayrina'.}{Seeds | Of the tree.}{b-x}",
-            r"\Example*{Kaltxì.}{Hello. \Literally{Hi there.}}",
+            r"\Example*{Kaltxì.}{Hello.}[hi there]",
             r"\emph{n.} sentence \Literally{word thread}.",
             r"sail (\emph{lit. and fig.})",
-            r"\Example{Ke lu.}{It's not. \Literally{It is not.}}{b-x}",
+            r"\Example{Ke lu.}{It's not.}{b-x}[it is not]",
             r"\Example{Ke lu.}{It's not, i.e. \emph{s.t.\slash s.o.}}{b-x}",
         ):
             with self.subTest(body=body):
@@ -2697,12 +2697,24 @@ class ExampleTests(unittest.TestCase):
             r"\Example{Srake? -- Kehe.}{Is it? -- No.}{b-x}",
             r"\Example{Ut {|} Ayrina'.}{Seeds | Of the tree.}{b-x}",
             r"\Example{Ut / ayut.}{Seed/seeds.}{b-x}",
-            r"\Example{Tse \ldots{} za'u.}{Well \dots{} it comes \ldots}{b-x}",
             r"\Example{Tse … za'u.}{Well … it comes.}{b-x}",
-            r"\Example{Ut.}{A seed (cf.~French \emph{graine}).}{b-x}",  # after an abbreviation
+            r"\Example{Ut.}{A seed (cf. French \emph{graine}).}{b-x}",  # after an abbreviation
         ):
             with self.subTest(body=body):
                 self.assertEqual(example_errors(body), [])
+
+    def test_verse_broken_in_the_navi_is_broken_in_the_translation(self) -> None:
+        for body, errors in (
+            (r"\Sense{x. \Example{Ut {|} Ayrina'.}{Seeds | Of the tree.}{b-x}}", 0),
+            (r"\Sense{x. \Example{Ut {|} Ayrina'.}{Seeds of the tree.}{b-x}}", 1),
+            # a saying rendered by its meaning: its reading takes the lines
+            (r"\Sense{x. \Use[proverb]{\Example{Ut {|} Ayrina'.}{\emph{growth}.}{b-x}[seeds | of the tree]}}", 0),
+            (r"\Sense{x. \Use[proverb]{\Example{Ut {|} Ayrina'.}{\emph{growth}.}{b-x}[seeds of the tree]}}", 1),
+            (r"\Sense{x. \Use[idiom]{\Example{Ut {|} Ayrina'.}{Growth is slow.}{b-x}}}", 0),
+        ):
+            with self.subTest(body=body):
+                messages = [m for m in example_errors(body) if "{|}" in m]
+                self.assertEqual(len(messages), errors, messages)
 
     def test_marks_slipped_between_sentences_and_lines_are_errors(self) -> None:
         for body, wanted in (
@@ -2714,15 +2726,143 @@ class ExampleTests(unittest.TestCase):
             (r"\Example{Ut /{} Ayrina'.}{Seeds /{} Of the tree.}{b-x}", "/{}"),
             (r"\Example{Tse \ldots za'u.}{Well.}{b-x}", "\\ldots"),
             (r"\Example{Tse.}{Well \dots it comes.}{b-x}", "\\dots"),
+            (r"\Example{Tse \ldots{} za'u.}{Well \dots{} it comes \ldots}{b-x}", "…"),
+            (r"\Example{Tse . . . za'u.}{Well . . . it comes.}{b-x}", "…"),
         ):
             with self.subTest(body=body):
                 messages = example_errors(body)
                 self.assertGreaterEqual(len(messages), 1, messages)
                 self.assertTrue(any(wanted in m for m in messages), messages)
 
-    def test_an_ellipsis_swallowing_a_space_in_a_gloss_is_an_error(self) -> None:
+    def test_dashes_as_ruled_pass(self) -> None:
+        for body in (
+            r"\Example{Srake? -- Kehe.}{Is it? -- No.}{b-x}",
+            r"\Example{Kä li! -- Slä… -- Nemrey!}{Go! -- But… -- Run!}{b-x}",
+            r"\Example{Ke tsun nulkrr--txew lok.}{We can't wait--time is up.}{b-x}",
+            r"\Example{Fìtrrmì letsranten--Trr 'Rrtayä--new oe.}{On this day--Earth Day--I want.}{b-x}",
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(example_errors(body), [])
+
+    def test_dashes_otherwise_are_errors(self) -> None:
+        for body in (
+            r"\Example{Srake?--Kehe.}{Is it? -- No.}{b-x}",
+            r"\Example{Srake? -- Kehe.}{Is it?---No.}{b-x}",
+            r"\Example{Srake?~Kehe.}{Is it? -- No.}{b-x}",
+            r"\Example{Ke tsun nulkrr -- txew lok.}{We can't wait--time is up.}{b-x}",
+            r"\Example{A: Srake? -- B: Kehe.}{Is it? -- No.}{b-x}",
+        ):
+            with self.subTest(body=body):
+                messages = example_errors(body)
+                self.assertEqual(len(messages), 1, messages)
+
+    def test_quotes_as_ruled_pass(self) -> None:
+        for body in (
+            r"\Sense{in yellow, ``yellow-ly.''}",
+            r"\Sense{x. \Example{Oe.}{She said, ``no.''}{b-x}}",
+            r"\Sense{``know s.o.'s `deal.'''}",
+            r"\Sense{x, ``Wow! Whoa!''}",
+            r"\Sense{x. \Use[conv.]{\Example{Oe.}{Not at all!}{b-x}}}",
+            r"\Sense{x. \Example{Oe.}{He said ``no'' twice.}{b-x}}",
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(example_errors(body), [])
+
+    def test_quotes_otherwise_are_errors(self) -> None:
+        for body, wanted in (
+            (r"\Sense{in yellow, `yellow-ly.'}", "double"),
+            (r"\Sense{in yellow, ``yellow-ly''.}", "inside"),
+            (r"\Sense{x, ``Wow! Whoa!''.}", "inside"),
+            (r"\Sense{x. \Example{Oe.}{``Not at all!''}{b-x}}", "whole translation"),
+            (r"\Sense{x. \Example{Oe.}{``Forgive me.''}{b-x}[may I have forgiveness]}", "whole translation"),
+        ):
+            with self.subTest(body=body):
+                messages = example_errors(body)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(wanted, messages[0])
+
+    def test_the_period_of_an_italic_phrase_after_its_brace(self) -> None:
+        for body, errors in (
+            (r"\Sense{\emph{to form the trial of a n.}, three.}", 0),
+            (r"\Sense{\emph{to turn adj.s into abstract n.s}.}", 0),
+            (r"\Sense{\emph{to make s.o. do s.t.}}", 0),
+            (r"\Sense{\emph{used loosely for the spawn of s.t. bigger}.}", 0),
+            (r"\Sense{\emph{used loosely for the spawn of s.t. bigger.}}", 1),
+            (r"\Sense{\emph{to turn adj.s into abstract n.s.}}", 1),
+        ):
+            with self.subTest(body=body):
+                messages = [m for m in example_errors(body) if "brace" in m]
+                self.assertEqual(len(messages), errors, messages)
+
+    def test_notes_in_a_translation_as_ruled(self) -> None:
+        for body, errors in (
+            (r"\Example{Oe.}{Get going \Note{endearing}!}{b-x}", 0),
+            (r"\Example{Oe.}{only those [vegetables] that are bitter.}{b-x}", 0),
+            (r"\Example{Oe.}{I wish she were here. (But I know she's not.)}{b-x}", 0),
+            (r"\Example{Oe.}{Get going! \Note{endearing}}{b-x}", 1),
+            (r"\Example{Oe.}{Bad result. \Note{x}.}{b-x}", 1),
+            (r"\Example{Oe.}{How old are you? [formal and stiff]}{b-x}", 0),  # words: not told apart
+            (r"\Example{Oe.}{You speak falsely [i.e. you are a liar].}{b-x}", 1),
+            (r"\Example{Oe.}{bones [\emph{Julius Caesar}].}{b-x}", 1),
+        ):
+            with self.subTest(body=body):
+                messages = [m for m in example_errors(body) if "note" in m]
+                self.assertEqual(len(messages), errors, messages)
+
+    def test_literal_readings_as_ruled_pass(self) -> None:
+        for body in (
+            r"\Sense{x. \Example{Oe.}{Step back!}{b-x}[move away you all]}",
+            r"\Sense{x. \Example*{Oe.}{Step back!}[(like a) tapirus in the clouds]}",
+            r"\Sense{x. \Example{Oe.}{Go.}[a]{b-x}[go to \N{Eywa}]}",
+            r"\Sense{extreme shyness \Literally{(like) a touched helicoradian}.}",
+            r"\Sense{x. \Example{Oe.}{I.}{b-x}[I myself]}",
+            # a reading of a word inside the sentence stays there
+            r"\Sense{x. \Example{Oe.}{He used a thousand \Literally{\on{512}} beads.}{b-x}}",
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(example_errors(body), [])
+
+    def test_literal_readings_otherwise_are_errors(self) -> None:
+        for body, wanted in (
+            (r"\Sense{x. \Example{Oe.}{Step back! \Literally{move away}}{b-x}}", "argument"),
+            (r"\Sense{x. \Example{Oe.}{Step back!}{b-x}[Move away]}", "lower case"),
+            (r"\Sense{x. \Example{Oe.}{Step back!}{b-x}[``move away'']}", "quotes"),
+            (r"\Sense{x. \Example{Oe.}{Step back!}{b-x}[move away!]}", "mark"),
+            (r"\Sense{shyness \Literally{``a touched helicoradian''}.}", "quotes"),
+        ):
+            with self.subTest(body=body):
+                messages = example_errors(body)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(wanted, messages[0])
+
+    def test_a_navi_word_left_in_a_translation_is_plain(self) -> None:
+        for body, errors in (
+            (r"\Example{Oe.}{I want to eat \N{teylu}.}{b-x}", 0),
+            (r"\Example{Oe.}{The word \N*{mì} changes it.}{b-x}", 0),
+            (r"\Example{Oe.}{The words \N*{mungwrr} and \N*{nìfkrr} rhyme.}{b-x}", 0),
+            (r"\Example{Oe.}{One uses the verb \N*{var} like \N*{new}.}{b-x}", 0),
+            (r"\Example{Oe.}{The language's most beautiful: \N*{meoauniaea}.}{b-x}", 0),
+            (r"\Example{Oe.}{I want to eat \N*{teylu}.}{b-x}", 1),
+        ):
+            with self.subTest(body=body):
+                messages = [m for m in example_errors(body) if "plain" in m]
+                self.assertEqual(len(messages), errors, messages)
+
+    def test_a_tie_in_an_entry_is_an_error(self) -> None:
+        for body, errors in (
+            (r"\Sense{replace s.t.~with s.t. else.}", 1),
+            (r"\Sense{x \Note{e.g.~\Spoken{ki}{ki}}.}", 1),
+            (r"\Sense{x. \Example{trr lefpom}{good day (cf.~French).}{b-x}}", 1),
+            (r"\Sense{replace s.t. with s.t. else.}", 0),
+        ):
+            with self.subTest(body=body):
+                messages = [m for m in example_errors(body) if "tie" in m]
+                self.assertEqual(len(messages), errors, messages)
+
+    def test_an_ellipsis_written_otherwise_than_as_one_mark_is_an_error(self) -> None:
         messages = example_errors(r"\Use[idiom]{\Phrase{ken \ldots ken}{despite \ldots{} and}.}")
-        self.assertEqual(len(messages), 1, messages)
+        self.assertEqual(len(messages), 2, messages)
+        self.assertEqual(example_errors(r"\Use[idiom]{\Phrase{ken … ken}{despite … and}.}"), [])
 
     def test_one_sentence_twice_in_an_entry_or_form_is_an_error(self) -> None:
         self.assertEqual(
@@ -2751,6 +2891,7 @@ class ExampleTests(unittest.TestCase):
             r"\Example{Kaltxì!}{Hello.}{b-x}",
             r"\Example{kaltxì}{Hi.}{b-x}",
             r"\Example{Kaltxì!}{Hi.}{b-y}",
+            r"\Example{Kaltxì!}{Hi.}{b-x}[hello]",
         ):
             with self.subTest(other=other):
                 messages = example_errors(form.format("fì", same) + form.format("tsa", other))
@@ -2805,8 +2946,8 @@ class ExampleTests(unittest.TestCase):
 
     def test_link_in_an_entry_is_an_error(self) -> None:
         for body, name in (
-            (r"\B{Kaltxì.} Hello.~\LINK{https://x/}{b}", "\\LINK"),
-            (r"\B{Kaltxì.} Hello.~{\color{blue}\href{https://x/}{\textsc{b}}}", "\\href"),
+            (r"\B{Kaltxì.} Hello. \LINK{https://x/}{b}", "\\LINK"),
+            (r"\B{Kaltxì.} Hello. {\color{blue}\href{https://x/}{\textsc{b}}}", "\\href"),
         ):
             with self.subTest(body=body):
                 messages = example_errors(body)
@@ -2825,7 +2966,7 @@ class ExampleTests(unittest.TestCase):
     def test_slash_in_the_english_is_an_error(self) -> None:
         for body in (
             r"\Example{Kaltxì.}{Hi\slash Hello.}{b-x}",
-            r"\Example{Kaltxì.}{Hello. \Literally{hi\slash hello}}{b-x}",
+            r"\Example{Kaltxì.}{Hello.}{b-x}[hi\slash hello]",
         ):
             with self.subTest(body=body):
                 messages = example_errors(body)
@@ -2869,7 +3010,7 @@ class ExampleTests(unittest.TestCase):
             r"\emph{n.} matter (subject), topic.",
             r"\emph{n.} word. \Example{Po.}{We thank you for your teachings about these topics.}{b-x}",
             r"\emph{n.} word. \Example{Po.}{I am interested in the topic.}{b-x}",
-            r"\emph{n.} word. \Example*{Po.}{Hi. \Literally{with the topic}}",
+            r"\emph{n.} word. \Example*{Po.}{Hi.}[with the topic]",
         ):
             with self.subTest(body=body):
                 self.assertEqual(example_errors(body), [])
@@ -4172,7 +4313,7 @@ class HandMarkupTests(unittest.TestCase):
         self.assertEqual(
             chapter_markup(
                 r"\Headword{x}{\Pronunciation{\t{ts}a.\ae{}P\textcorner} \Pronunciation[coll.]{v\~{o}.s\uU n}"
-                r" \Reef{x}{\s{r}} \Grammar{n.} \Sense{\emph{x}, \textsc{see}, one\hyp{}two \ldots{}"
+                r" \Reef{x}{\s{r}} \Grammar{n.} \Sense{\emph{x}, \textsc{see}, one\hyp{}two …"
                 r" \Example{Oe.}{a cap for \$\on{16}, a dream\-walker.}{k} \I{[\ae]} \N{y} \N*{z}"
                 r' \B{\cp{y}} \Spoken{kivol}{"ki.vol} \Note{x}}}'
             ),
@@ -4572,9 +4713,9 @@ class FinalMarkTests(unittest.TestCase):
             r"\Sense{the dative case: \Example{Oe.}{I.}{k}}",
             r"\Sense{x. \Use[as]{\B{a}, \B{b}, \Ref{c}}}",
             r"\Sense{x. \Use[in comparisons]{as \Grammar{adj.} as \Grammar{n.} \Example{Oe.}{I.}{k}}}",
-            r"\Sense{x. \Example{Oe.}{yes, but\ldots{}}{k}}",
+            r"\Sense{x. \Example{Oe.}{yes, but…}{k}}",
             r"\Sense{x. \Example{Oe.}{`five o'clock' \Literally{fifth hour}}{k}}",
-            r"\Sense{x. \Example{Oe.}{``\ldots but that is for another time''}{k}}",
+            r"\Sense{x. \Example{Oe.}{``… but that is for another time''}{k}}",
         ):
             with self.subTest(body=body):
                 self.assertEqual(final_mark_findings(entry(body)), [])

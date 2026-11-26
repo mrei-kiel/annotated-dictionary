@@ -225,16 +225,46 @@ HAND_LITERAL_PATTERN = re.compile(r"(?<![\w'\\-])lit[.:](?!\s*and fig\.)", re.IG
 # translation broken into lines needs a broken Na'vi; a verse saying rendered
 # by its meaning (a proverb's) may run on, so the other way is not checked.
 VERSE_BREAK = "{|}"
-# A tie after a sentence's end inside an example, where a space parts the
-# sentences: the next starts with anything but a lower-case letter (a capital,
-# an apostrophe, a quote, a command). A tie after an abbreviation is let be, and
-# one after ? before a change of speaker, whose dash no rule settles yet.
-SENTENCE_TIE_PATTERN = re.compile(
-    r"(?:!|(?<!\bcf)(?<!\be\.g)(?<!\bi\.e)(?<!\bs\.o)(?<!\bs\.t)(?<!\bDr)(?<!\bMr)(?<!\bMrs)"
-    r"(?<!\bSt)(?<!\bfig)(?<!\betc)\.)~(?=[^\sa-zäìéù])"
+# No tie in an entry: between sentences, after an abbreviation or at a change
+# of speaker a space, or the speaker's dash. \~ is the IPA's nasal mark.
+TIE_PATTERN = re.compile(r"(?<!\\)~")
+# A change of speaker in an example: after the end mark (and closing quotes)
+# a spaced dash, -- ; a dash inside a sentence unspaced, --; never ---, and
+# no speaker letters (A: .. -- B: ..).
+SPEAKER_DASH_PATTERN = re.compile(r"(?<=[.?!…])(['’]*)([ \t]*)(-{2,3})([ \t]*)")
+INNER_DASH_PATTERN = re.compile(r"(?<![.?!…'’\s-])(\s*)(-{2,3})(\s*)(?!-)")
+SPEAKER_LETTER_PATTERN = re.compile(r"(?:^|-- )[A-Z]: ")
+# An italic phrase ending in its sentence's period, \emph{...}: the period goes
+# after the brace; an abbreviation's stays (\emph{.. of a n.}, s.t., e.g.).
+EMPH_PERIOD_PATTERN = re.compile(r"\\emph\{(?P<body>(?:[^{}]|\{[^{}]*\})*?)\.\}")
+LAST_WORD_PATTERN = re.compile(r"[^\s(/{}]+$")
+TEXT_ABBREVIATIONS = frozenset({"s.t.", "s.o.", "e.g.", "i.e.", "etc.", "cf.", "lit.", "fig."})
+
+
+def ends_in_abbreviation(text: str) -> bool:
+    """Whether text's last word is an abbreviation (a label's, n., vin.,
+    or s.t., e.g., ..), whose period is its own."""
+    word = LAST_WORD_PATTERN.search(text.rstrip())
+    labels = {label for label in (*GRAMMAR, *CATEGORIES, *VARIANT_LABELS) if label.endswith(".")}
+    return word is not None and (word[0] in labels or word[0] in TEXT_ABBREVIATIONS)
+# A use of sayings, whose translation may render the meaning, not the lines.
+SAYING_PATTERN = re.compile(r"\b(?:idiom|proverb|expression|saying)\b")
+# What may follow a reading that closes a translation: notes and an end mark.
+NOTES_AND_MARK_PATTERN = re.compile(r"\\Note\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|[.!?]")
+# A literal reading opening with a capital, I and I'm aside.
+LITERAL_CAPITAL_PATTERN = re.compile(r"[(\s]*(?!I\b|I'm\b)[A-Z]")
+# A translation's closing note stands before its end mark: X \Note{..}.
+NOTE_AFTER_MARK_PATTERN = re.compile(
+    r"[.!?]\s*\\Note\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}\.?$"
 )
-# \ldots or \dots before a space and more text: TeX drops the space.
-SWALLOWING_ELLIPSIS_PATTERN = re.compile(r"(\\(?:ldots|dots))(?![A-Za-z]) +(?=[^\s}])")
+# Square brackets hold words supplied in a translation, not a note (a
+# command or i.e. in them).
+SQUARE_PATTERN = re.compile(r"\[[^\[\]]*\]")
+NOTE_IN_SQUARE_PATTERN = re.compile(r"\\|\bi\.e\.|\be\.g\.")
+# Quotes: ``, a closing '' (with a period after it, a slip), a lone `.
+QUOTE_PATTERN = re.compile(r"``|''\.?|(?<![\\`])`")
+# An ellipsis is one mark, …: never \ldots, \dots or spaced periods.
+ELLIPSIS_PATTERN = re.compile(r"\\(?:ldots|dots)(?![A-Za-z])(?:\{\})?|\.(?: \.){2}")
 # "topic" naming the case, which is called topical; the English word stays.
 TOPIC_CASE_PATTERN = re.compile(
     r"\b(?:with|in|or) the topic\b|\btopic (?:case|subordinate)\b"
@@ -561,6 +591,14 @@ def walk(
             display = arguments[0]
             anchor = option if option is not None else derived_anchor(display.text)
             arguments.insert(0, Argument(ANCHOR, anchor, display.start, display.start))
+        # \Example{..}{..}{key}[literal], \Example*{..}{..}[literal]: the
+        # literal reading, walked as a \Literally of the example's
+        literal = None
+        if name in ("Example", "Example*") and len(arguments) == len(roles):
+            parsed_literal = bracketed_label(source, position, end, spaces=False)
+            if parsed_literal is not None:
+                literal_start, literal_end, position = parsed_literal
+                literal = Argument(TEXT, source[literal_start:literal_end], literal_start, literal_end)
 
         macro = Macro(
             name=name,
@@ -585,6 +623,14 @@ def walk(
                 )
             elif argument.role == ANCHORS:
                 yield from anchor_items(macro, argument)
+        if literal is not None:
+            reading = Macro(
+                name="Literally", arguments=(literal,), source=source,
+                start=literal.start - 1, end=literal.end + 1, path=path,
+                line=source.count("\n", 0, literal.start) + 1, parent=macro, container=literal,
+            )
+            yield reading
+            yield from walk(source, path, literal.start, literal.end, reading, literal)
 
 
 def list_items(text: str) -> list[tuple[int, int]]:
@@ -4490,10 +4536,71 @@ def check_example_copies(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
 
 
 def example_fields(macro: Macro) -> tuple[str, str, str]:
-    """An \\Example's Na'vi, translation and key, as written, runs of spaces and
-    line breaks as one space."""
+    """An \\Example's Na'vi, translation (with its literal reading) and key, as
+    written, runs of spaces and line breaks as one space."""
     first, second, key = (" ".join(macro.arguments[i].text.split()) for i in (0, 1, -1))
-    return first, second, key
+    reading = macro.source[macro.arguments[-1].end + 1 : macro.end]
+    return first, second + " ".join(reading.split()), key
+
+
+def quote_errors(source: str, start: int, end: int) -> Iterator[tuple[int, str]]:
+    """Double quotes, ``..'', a single pair only inside them; a period inside
+    the closing quote, none after one ending in ! or ?."""
+    depth = 0
+    for match in QUOTE_PATTERN.finditer(source, start, end):
+        mark = match[0]
+        if mark == "``":
+            depth += 1
+        elif mark == "''":
+            depth = max(depth - 1, 0)
+        elif mark == "`" and depth == 0:
+            yield match.start(), "a single quote, `..': write double quotes, ``..''"
+        elif mark.endswith("."):
+            yield match.start(), f"{mark!r}: the period goes inside the closing quote, .''; none after ! or ?"
+            depth = max(depth - 1, 0)
+
+
+def whole_quote(text: str) -> bool:
+    """Whether a translation is one quoted span, a note or literal reading
+    after it at most."""
+    text = text.strip()
+    if not text.startswith("``"):
+        return False
+    close = text.find("''")
+    if close < 0 or "``" in text[2:close]:
+        return False
+    rest = text[close + 2 :].strip(" .")
+    return not rest or rest.startswith(("\\Literally", "\\Note", "("))
+
+
+# A Na'vi word named in a translation, set in italics: after word(s), verb,
+# phrase or a colon, or joined to one so named by and or like.
+MENTION_PATTERN = re.compile(
+    r"(?:\b(?:words?|verb|phrase)|:|\\N\*\{[^{}]*\} (?:and|like))\s*$"
+)
+
+
+def is_mention(text: str, position: int) -> bool:
+    """Whether the \\N* at position of a translation names the word."""
+    return bool(MENTION_PATTERN.search(text[:position]))
+
+
+def check_dashes(macro: Macro, *texts: str) -> Iterator[tuple[Macro, str]]:
+    """An example's dashes: -- spaced at a change of speaker (after an end
+    mark), unspaced inside a sentence; never ---; no speaker letters."""
+    for text in texts:
+        for match in SPEAKER_DASH_PATTERN.finditer(text):
+            if match.group(2, 3, 4) != (" ", "--", " "):
+                yield macro, (
+                    f"\\{macro.name}: {match[0].strip()!r} at a change of speaker; write ' -- '"
+                )
+        for match in INNER_DASH_PATTERN.finditer(text):
+            if match.group(1, 2, 3) != ("", "--", ""):
+                yield macro, (
+                    f"\\{macro.name}: {match[0]!r} inside a sentence; write -- unspaced"
+                )
+        if SPEAKER_LETTER_PATTERN.search(text):
+            yield macro, f"\\{macro.name}: speaker letters (A: ..); the dash marks the change"
 
 
 def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]]:
@@ -4524,9 +4631,27 @@ def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]
                 )
             if SLASH_PATTERN.search(top_level(english)):
                 yield macro, f"\\{macro.name} must use / instead of \\slash"
-            if any(SENTENCE_TIE_PATTERN.search(text) for text in (navi, english)):
+            yield from check_dashes(macro, navi, english)
+            if NOTE_AFTER_MARK_PATTERN.search(english.strip()):
                 yield macro, (
-                    f"\\{macro.name}: a tie between two sentences; a space parts them"
+                    f"\\{macro.name}: a note after the translation's end mark; the mark goes "
+                    "after the note, X \\Note{..}."
+                )
+            if any(NOTE_IN_SQUARE_PATTERN.search(m[0]) for m in SQUARE_PATTERN.finditer(english)):
+                yield macro, (
+                    f"\\{macro.name}: a note in square brackets, which are for words supplied "
+                    "in the translation; write \\Note{..}"
+                )
+            for star in re.finditer(r"\\N\*", english):
+                if not is_mention(english, star.start()):
+                    yield macro, (
+                        f"\\{macro.name}: a Na'vi word left in a translation is plain, \\N{{..}}; "
+                        "\\N*{..} names a word (the word \\N*{mì})"
+                    )
+            if whole_quote(english):
+                yield macro, (
+                    f"\\{macro.name}: quotes round the whole translation; drop them (a use "
+                    "label marks a formula)"
                 )
             if any("/{}" in text for text in (navi, english)):
                 yield macro, f"\\{macro.name}: /{{}} between verse lines; write {{|}} in the Na'vi, | in the translation"
@@ -4535,17 +4660,66 @@ def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]
                     f"\\{macro.name}: | breaks the translation into lines and the Na'vi has no "
                     f"{VERSE_BREAK}; break both alike"
                 )
+            if VERSE_BREAK in navi and "|" not in top_level(english):
+                reading = next(
+                    (m for m in macros if m.name == "Literally" and m.parent is macro and m.container not in macro.arguments),
+                    None,
+                )
+                part = macro.parent
+                saying = part is not None and part.name in LABELLED and SAYING_PATTERN.search(part.option or "")
+                if reading is not None and "|" not in reading.arguments[0].text:
+                    yield macro, (
+                        f"\\{macro.name}: {VERSE_BREAK} breaks the Na'vi into lines; break its "
+                        "literal reading with | at the same places"
+                    )
+                elif reading is None and not saying:
+                    yield macro, (
+                        f"\\{macro.name}: {VERSE_BREAK} breaks the Na'vi into lines and the "
+                        "translation has no |; break both alike"
+                    )
         elif macro.name == "Literally":
-            if SLASH_PATTERN.search(top_level(macro.arguments[0].text)):
+            reading = macro.arguments[0].text.strip()
+            if SLASH_PATTERN.search(top_level(reading)):
                 yield macro, "\\Literally must use / instead of \\slash"
+            parent = macro.parent
+            if (
+                parent is not None
+                and parent.name in ("Example", "Example*")
+                and macro.container is not None
+                and macro.container in parent.arguments
+                and not NOTES_AND_MARK_PATTERN.sub("", macro.source[macro.end : macro.container.end]).strip()
+            ):
+                yield macro, (
+                    "\\Literally closing an example's translation: write the reading as the "
+                    "example's last argument, \\Example{..}{..}{key}[reading]"
+                )
+            if LITERAL_CAPITAL_PATTERN.match(reading):
+                yield macro, f"literal reading {reading!r}: lower case, as a reading, not a sentence"
+            if reading.startswith(("`", "'")) or reading.endswith("'"):
+                yield macro, f"literal reading {reading!r}: no quotes round it"
+            elif reading.endswith((".", "!", "?")) and not ends_in_abbreviation(reading):
+                yield macro, f"literal reading {reading!r}: no end mark of its own; the translation's ends it"
         elif macro.name in ("LINK", "href") and enclosing_headword(macro) is not None:
             yield macro, f"\\{macro.name} in an entry must be \\Example or \\Source"
         elif macro.name == "Headword":
             body = macro.arguments[2]
-            for match in SWALLOWING_ELLIPSIS_PATTERN.finditer(macro.source, body.start, body.end):
+            for match in ELLIPSIS_PATTERN.finditer(macro.source, body.start, body.end):
+                line = macro.source.count("\n", 0, match.start()) + 1
+                yield Location(macro.path, line), f"{match[0]!r}: write … for an ellipsis"
+            for match in EMPH_PERIOD_PATTERN.finditer(macro.source, body.start, body.end):
+                if not ends_in_abbreviation(match["body"] + "."):
+                    line = macro.source.count("\n", 0, match.start()) + 1
+                    yield Location(macro.path, line), (
+                        "a period inside \\emph{..}'s brace: it goes after the brace, \\emph{..}."
+                    )
+            for position, message in quote_errors(macro.source, body.start, body.end):
+                line = macro.source.count("\n", 0, position) + 1
+                yield Location(macro.path, line), message
+            for match in TIE_PATTERN.finditer(macro.source, body.start, body.end):
                 line = macro.source.count("\n", 0, match.start()) + 1
                 yield Location(macro.path, line), (
-                    f"TeX drops the space after {match[1]}; write {match[1]}{{}} before it"
+                    "a tie (~): write a space (after an abbreviation, between sentences), "
+                    "or -- at a change of speaker"
                 )
             for match in HAND_LITERAL_PATTERN.finditer(macro.source, body.start, body.end):
                 line = macro.source.count("\n", 0, match.start()) + 1
@@ -4735,7 +4909,7 @@ CHAPTER_MARKUP = (
 OUTSIDE_ENTRIES = ("DefineSite", "DefineOrigin", "DefineSource", "LINK", "href", "HL")
 ENTRY_COMMANDS = frozenset(
     {name.rstrip("*") for name in SIGNATURES if name not in OUTSIDE_ENTRIES}
-    | {"B", "N", "I", "cp", "on", "emph", "textsc", "hyp", "ldots", "$", "-"}
+    | {"B", "N", "I", "cp", "on", "emph", "textsc", "hyp", "$", "-"}
 )
 IPA_COMMANDS = frozenset({"textcorner", "t", "ae", "s", "~", "uU"})
 OWN_MESSAGE_COMMANDS = frozenset(
