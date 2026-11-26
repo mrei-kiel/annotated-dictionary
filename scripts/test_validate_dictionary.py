@@ -3884,6 +3884,54 @@ class RegularNumberFormTests(unittest.TestCase):
         self.assertEqual(number_form_errors(PERSON, r"\Redirect[pl.]{ay\cp{stam}pe}[tutampe]"), [])
 
 
+def case_variant_errors(head: tuple[str, str], variant: str) -> list[str]:
+    source = rf"\Headword{{\B{{{head[0]}}}}}{{{head[1]} \Grammar{{pn.}} \Sense{{he. \Use[x]{{{variant}}}}}}}"
+    macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+    return [message for _, message in check_variants(macros) if "as expected" in message]
+
+
+class RegularCaseVariantTests(unittest.TestCase):
+    """A case form spelled and said as its word with the ending is not given."""
+
+    PO = ("po", r"\Pronunciation{po}")
+    OHE = ("ohe", r"""\Pronunciation{"o.hE}""")
+    OE = ("oe", r"""\Pronunciation{"o.E}""")
+
+    def test_case_variant_spelled_and_said_as_expected_is_an_error(self) -> None:
+        for head, variant in (
+            (self.PO, r"\Variant*[agent.]{pol}{\Pronunciation{pol}}"),
+            (self.PO, r"\Variant*[dat.]{por}{\Pronunciation{poR}}"),
+            (self.PO, r"""\Variant*[dat.]{\cp{po}ru}{\Pronunciation{"po.Ru}}"""),
+            (self.PO, r"\Variant*[pat.]{pot}{\Pronunciation{pot\textcorner}}"),
+            (self.PO, r"""\Variant*[pat.]{\cp{po}ti}{\Pronunciation{"po.ti}}"""),
+            (self.PO, r"""\Variant*[top.]{\cp{po}ri}{\Pronunciation{"po.Ri}}"""),
+            (self.PO, r"""\Variant*[gen.]{\cp{po}ä}{\Pronunciation{"po.\ae}}"""),
+            (self.OHE, r"""\Variant*[agent.]{\cp{o}hel}{\Pronunciation{"o.hEl}}"""),
+            (self.OHE, r"""\Variant*[gen.]{\cp{o}heyä}{\Pronunciation{"o.hE.j\ae} \Reef{\cp{o}heyä}{"o.hE.j\aeE}}"""),
+            (self.OHE, r"""\Variant[dat.]{\cp{o}heru}{\Pronunciation{"o.hE.Ru}}"""),
+        ):
+            with self.subTest(variant=variant):
+                messages = case_variant_errors(head, variant)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("drop it", messages[0])
+
+    def test_case_variant_said_otherwise_passes(self) -> None:
+        self.assertEqual(case_variant_errors(self.OE, r"\Variant*[agent.]{oel}{\Pronunciation{wEl}}"), [])
+        self.assertEqual(
+            case_variant_errors(self.OE, r"""\Variant*[dat.]{\cp{oe}ru}{\Pronunciation{"wE.Ru}}"""), []
+        )
+
+    def test_case_variant_spelled_otherwise_passes(self) -> None:
+        self.assertEqual(
+            case_variant_errors(self.PO, r"""\Variant[gen.]{\cp{pe}yä}{\Pronunciation{"pE.j\ae}}"""), []
+        )
+
+    def test_variant_with_another_label_beside_its_case_passes(self) -> None:
+        self.assertEqual(
+            case_variant_errors(self.PO, r"\Variant[short, agent.]{pol}{\Pronunciation{pol}}"), []
+        )
+
+
 def homograph_errors(*entries: str) -> list[str]:
     source = "\n".join(entries)
     macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]

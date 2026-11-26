@@ -4117,6 +4117,53 @@ def regular_number_forms(
     return {(spelling, anchor) for spelling, anchor in found if not spelled[spelling] - {anchor}}
 
 
+# A case ending on a word that ends in a vowel, as it is spelled and said:
+# one joining the last syllable, or a syllable of its own.
+CASE_ENDINGS = {
+    "agent.": (("l", "l"),),
+    "gen.": (("yä", r".j\ae"), ("ä", r".\ae")),
+    "dat.": (("r", "R"), ("ru", ".Ru")),
+    "pat.": (("t", r"t\textcorner"), ("ti", ".ti")),
+    "top.": (("ri", ".Ri"),),
+}
+
+
+def check_regular_case_variants(
+    macros: list[Macro], inherited: dict[Macro, str],
+) -> Iterator[tuple[Macro, str]]:
+    """A case form spelled and said as its word with the ending is not given,
+    starred or not: pol [pol] under po, oheru [ˈo.hɛ.ɾu] under ohe. One said
+    otherwise stays (oel [wɛl] under oe [ˈo.ɛ]), and one spelled otherwise
+    (peyä). Read only for a word ending in a vowel, where the ending leaves
+    the syllables before it alone; -ä stands after o and u, -yä elsewhere."""
+    for macro in macros:
+        if macro.name not in VARIANTS:
+            continue
+        labels = inherited.get(macro, variant_labels(macro))
+        owner = enclosing_form(macro) or enclosing_headword(macro)
+        if labels not in CASE_ENDINGS or owner is None:
+            continue
+        ipa = main_ipa(owner.arguments[-1].text)
+        said = main_ipa(macro.arguments[1].text)
+        if not ipa or not said:
+            continue
+        ipa, said = ipa.strip(), said.strip()
+        spelled = word_forms(macro.arguments[0].text)
+        for base in word_forms(owner.arguments[1].text):
+            if base[-1:] not in "aäeiìou":
+                continue
+            for ending, sound in CASE_ENDINGS[labels]:
+                if ending in ("yä", "ä") and (ending == "ä") != (base[-1] in "ou"):
+                    continue
+                # a second syllable gives the word its stress mark
+                stressed = ipa if '"' in ipa or not sound.startswith(".") else '"' + ipa
+                if base + ending in spelled and said == stressed + sound:
+                    yield macro, (
+                        f"\\{macro.name} {base + ending!r} is spelled and said as expected of "
+                        f"{base!r} with its ending: drop it, the case use holds the examples alone"
+                    )
+
+
 def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Variants in the entries and forms, and the redirects that send their
     spelling to the headword or the form. Every form has a redirect of its
@@ -4225,6 +4272,7 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     yield from check_short_plural_redirects(macros, headwords, forms, redirected)
     yield from check_redirect_displays(macros, children, headwords, forms)
     yield from check_variant_case_order(macros, inherited)
+    yield from check_regular_case_variants(macros, inherited)
     yield from check_variant_bodies(macros, children)
     for macro in macros:
         if macro.name not in VARIANTS:
