@@ -243,8 +243,9 @@ LAST_WORD_PATTERN = re.compile(r"[^\s(/{}]+$")
 TEXT_ABBREVIATIONS = frozenset({"s.t.", "s.o.", "e.g.", "i.e.", "etc.", "cf.", "lit.", "fig."})
 # A use of sayings, whose translation may render the meaning, not the lines.
 SAYING_PATTERN = re.compile(r"\b(?:idiom|proverb|expression|saying)\b")
-# A use that holds one saying, by its label: an idiom or a proverb.
-ONE_SAYING_PATTERN = re.compile(r"\b(?:idiom|proverb)\b")
+# A use that holds one saying, by its label: an idiom, a proverb, a formula
+# of conversation or a set phrase; what the pattern finds is the saying's kind.
+ONE_SAYING_PATTERN = re.compile(r"\b(?:idiom|proverb)\b|\bconv\.|\bph\.")
 # A \Note, its braces nesting twice.
 NOTE_TEXT = r"\\Note\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}"
 # What may follow a reading that closes a translation: notes and an end
@@ -1746,7 +1747,7 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"\\{macro.name} in a \\{part.name}; it belongs to the whole headword"
                 )
 
-    # an idiom or proverb has a use of its own: one \Phrase at most in such a use
+    # a saying has a use of its own: one \Phrase at most in such a use
     phrases: dict[Macro, int] = {}
     for macro in macros:
         if macro.name == "Phrase":
@@ -1756,8 +1757,8 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     for use, count in phrases.items():
         if count > 1:
             yield use, (
-                f"{count} \\Phrase in one \\Use[{use.option}]: an idiom or proverb use holds "
-                "one saying, so give each a \\Use of its own (a construction with many "
+                f"{count} \\Phrase in one \\Use[{use.option}]: an idiom, proverb, conv. or ph. "
+                "use holds one saying, so give each a \\Use of its own (a construction with many "
                 "fillers takes a label of its own and a \\SubUse per phrase)"
             )
 
@@ -3773,7 +3774,8 @@ WORDING_PATTERNS = (
 LOSING_LABELS = {
     "idioms": "idiom", "idiomatic use": "idiom", "idiomatic uses": "idiom",
     "proverbial expression": "proverb", "conv. phrase": "conv.", "conversational expressions": "conv.",
-    "expression": "conv.", "phrase": "conv.", "set phrase": "conv.", "idiom, conv.": "conv. idiom",
+    "expression": "conv.", "phrase": "ph.", "set phrase": "ph.", "idiom, conv.": "conv. idiom",
+    "rhyming expression": "proverb",
     "metaphorically": "fig.", "metaphorical": "fig.", "of weather": "of the weather",
     "for astronomical bodies setting": "of astronomical bodies setting", "locally": "local",
     "locative": "local", "of time": "temporal", "physically": "physical",
@@ -3831,6 +3833,43 @@ def head_word_types(entry: Macro, children: dict[Macro, list[Macro]]) -> set[str
         if child.name == "Grammar" and child.container is entry.arguments[-1]
         for label in label_list(child)
     }
+
+
+def check_sayings(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """The copies of one saying, the \\Phrase or \\Example that opens a use
+    labelled idiom, proverb, conv. or ph.: every copy that opens such a use
+    is of the same kind, and none stands bare in a \\Sense (one inside
+    another use, a case form's or a construction's, shows that use)."""
+    children = children_of(macros)
+    sayings: dict[str, tuple[Macro, tuple[str, ...]]] = {}
+    for use in macros:
+        if use.name != "Use":
+            continue
+        kinds = tuple(sorted(set(ONE_SAYING_PATTERN.findall(use.option or ""))))
+        body = use.arguments[-1]
+        opening = next(
+            (child for child in children[use]
+             if child.container is body and child.name in ("Example", "Example*", "Phrase")),
+            None,
+        )
+        if not kinds or opening is None:
+            continue
+        text = opening.arguments[0].text.strip()
+        first, ruled = sayings.setdefault(text, (use, kinds))
+        if kinds != ruled:
+            yield use, (
+                f"{text!r} is {' '.join(kinds)} here and {' '.join(ruled)} at "
+                f"{first.path.name}:{first.line}: the copies of a saying take one label"
+            )
+    for macro in macros:
+        if macro.name in ("Example", "Example*") and macro.parent is not None and macro.parent.name == "Sense":
+            text = macro.arguments[0].text.strip()
+            if text in sayings:
+                use = sayings[text][0]
+                yield macro, (
+                    f"{text!r} stands in \\Use[{use.option}] at {use.path.name}:{use.line}: "
+                    "put this copy in a use of that label too, with the sentences that use it"
+                )
 
 
 def check_wording(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
@@ -6311,6 +6350,10 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         errors += 1
 
     for macro, message in check_wording(macros):
+        report_error(macro, message)
+        errors += 1
+
+    for macro, message in check_sayings([macro for macro in macros if macro.path in letter_paths]):
         report_error(macro, message)
         errors += 1
 

@@ -42,6 +42,7 @@ from validate_dictionary import (
     main,
     check_label_families,
     check_wording,
+    check_sayings,
     wording_notices,
     check_labels,
     label_notices,
@@ -1740,6 +1741,10 @@ def structure_errors(*entries: str) -> list[str]:
     return [message for _, message in check_entry_structure(macros)]
 
 
+def saying_errors(*entries: str) -> list[str]:
+    return [message for _, message in check_sayings(family_macros(*entries))]
+
+
 def kxu(body: str) -> str:
     return r"\Headword{\B{kxu}}{\Pronunciation{k'u} " + body + "}"
 
@@ -1947,8 +1952,10 @@ class PartTests(unittest.TestCase):
             kxu(r"\Grammar{n.} \Sense{harm. \Use[proverb]{\SubUse[u]{\Phrase{a}{x}.} \SubUse[v]{\Phrase{b}{y}.}}}"),
             kxu(r"\Grammar{n.} \Sense{harm. \Use[conv. idiom]{\Phrase{a}{x}. \Phrase{b}{y}. \Phrase{c}{z}.}}"),
             kxu(r"\Grammar{n.} \Sense{harm. \Use[idiom, poetic]{\Phrase{a}{x}. \Phrase{b}{y}.}}"),
+            kxu(r"\Grammar{n.} \Sense{harm. \Use[ph.]{\Phrase{a}{x}. \Phrase{b}{y}.}}"),
+            kxu(r"\Grammar{n.} \Sense{harm. \Use[conv.]{\Phrase{a}{x}. \Phrase{b}{y}.}}"),
         )
-        self.assertEqual(len(messages), 4)
+        self.assertEqual(len(messages), 6)
         self.assertTrue(all("one saying" in message for message in messages))
 
     def test_one_phrase_a_use_or_phrases_of_a_construction_pass(self) -> None:
@@ -1957,6 +1964,35 @@ class PartTests(unittest.TestCase):
                 kxu(r"\Grammar{n.} \Sense{harm. \Use[idiom]{\Phrase{a}{x}. \Example*{A b.}{C.}} \Use[idiom]{\Phrase{b}{y}.}}"),
                 kxu(r"\Grammar{n.} \Sense{harm. \Use[with the dative]{\Phrase{a}{x}. \Phrase{b}{y}.}}"),
                 kxu(r"\Grammar{n.} \Sense{harm. \Use[with a n.]{\SubUse{\Phrase{a}{x}.} \SubUse{\Phrase{b}{y}.}}}"),
+            ),
+            [],
+        )
+
+    def test_a_saying_bare_in_another_entry_is_an_error(self) -> None:
+        messages = saying_errors(
+            kxu(r"\Grammar{n.} \Sense{harm. \Use[proverb]{\Example*{A b c.}{D.} \Example*{E a b c.}{F.}}}"),
+            kxu(r"\Grammar{n.} \Sense{harm. \Example*{A b c.}{D.} \Example*{E a b c.}{F.}}"),
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn(r"\Use[proverb]", messages[0])
+
+    def test_copies_of_a_saying_under_two_labels_are_an_error(self) -> None:
+        messages = saying_errors(
+            kxu(r"\Grammar{n.} \Sense{harm. \Use[idiom]{\Phrase{a b}{x}.}}"),
+            kxu(r"\Grammar{n.} \Sense{harm. \Use[ph.]{\Phrase{a b}{x}.}}"),
+        )
+        self.assertEqual(len(messages), 1)
+        self.assertIn("idiom", messages[0])
+        self.assertIn("ph.", messages[0])
+
+    def test_copies_of_a_saying_alike_or_in_another_use_pass(self) -> None:
+        self.assertEqual(
+            saying_errors(
+                kxu(r"\Grammar{n.} \Sense{harm. \Use[idiom]{\Example*{A b c.}{D.}}}"),
+                kxu(r"\Grammar{n.} \Sense{harm. \Use[idiom, poetic]{\Example*{A b c.}{D.}}}"),
+                kxu(r"\Grammar{n.} \Sense{harm. \Use[shortened in an idiom]{\Example*{A b c.}{D.}}}"),
+                # a copy that shows a case form or a construction stays in that use
+                kxu(r"\Grammar{n.} \Sense{harm. \Use[dative]{\Example*{A b c.}{D.}} \Use[x]{y.}}"),
             ),
             [],
         )
@@ -5330,6 +5366,7 @@ class WordingTests(unittest.TestCase):
             ("idioms", "idiom"), ("proverbial expression", "proverb"), ("conv. phrase", "conv."),
             ("metaphorically", "fig."), ("of weather", "of the weather"), ("locally", "local"),
             ("of telling time", "to tell time"), ("colloquially", "coll."), ("idiom, conv.", "conv. idiom"),
+            ("phrase", "ph."), ("set phrase", "ph."), ("rhyming expression", "proverb"),
         ):
             with self.subTest(label=label):
                 self.assertOneError(head("x", r"\Grammar{n.}", r"\Sense{\Use[" + label + r"]{x.} \Use[b]{y.}}"), repr(ruled))
