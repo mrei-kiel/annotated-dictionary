@@ -221,6 +221,20 @@ SLASH_PATTERN = re.compile(r"\\slash(?![A-Za-z])")
 # A literal translation written by hand: lit. or lit: not ending a Na'vi word,
 # except "lit. and fig.".
 HAND_LITERAL_PATTERN = re.compile(r"(?<![\w'\\-])lit[.:](?!\s*and fig\.)", re.IGNORECASE)
+# Verse lines: {|} in an example's Na'vi, | in its translation, never /{}. A
+# translation broken into lines needs a broken Na'vi; a verse saying rendered
+# by its meaning (a proverb's) may run on, so the other way is not checked.
+VERSE_BREAK = "{|}"
+# A tie after a sentence's end inside an example, where a space parts the
+# sentences: the next starts with anything but a lower-case letter (a capital,
+# an apostrophe, a quote, a command). A tie after an abbreviation is let be, and
+# one after ? before a change of speaker, whose dash no rule settles yet.
+SENTENCE_TIE_PATTERN = re.compile(
+    r"(?:!|(?<!\bcf)(?<!\be\.g)(?<!\bi\.e)(?<!\bs\.o)(?<!\bs\.t)(?<!\bDr)(?<!\bMr)(?<!\bMrs)"
+    r"(?<!\bSt)(?<!\bfig)(?<!\betc)\.)~(?=[^\sa-zäìéù])"
+)
+# \ldots or \dots before a space and more text: TeX drops the space.
+SWALLOWING_ELLIPSIS_PATTERN = re.compile(r"(\\(?:ldots|dots))(?![A-Za-z]) +(?=[^\s}])")
 # "topic" naming the case, which is called topical; the English word stays.
 TOPIC_CASE_PATTERN = re.compile(
     r"\b(?:with|in|or) the topic\b|\btopic (?:case|subordinate)\b"
@@ -2241,6 +2255,20 @@ def check_swallowed_space(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]
             )
 
 
+# A control word, a control symbol, or {} after a plain letter.
+LETTER_BRACES_PATTERN = re.compile(r"\\[A-Za-z]+|\\.|(?P<letter>[A-Za-z])\{\}")
+
+
+def check_letter_braces(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
+    """{} after a plain letter, where no control word swallows anything."""
+    for match in LETTER_BRACES_PATTERN.finditer(ipa):
+        if match.group("letter"):
+            yield macro, (
+                f"\\{macro.name} {ipa.strip()!r}: {{}} after the letter {match['letter']!r} "
+                "guards nothing; drop it"
+            )
+
+
 def primary_stresses(word: str) -> int:
     return len(PRIMARY_STRESS_PATTERN.findall(word))
 
@@ -2370,6 +2398,7 @@ def check_ipa_guards(
     end in a released stop (\\ae.p) and stress its one syllable."""
     yield from check_ipa_sounds(macro, ipa, dialect, sounds)
     yield from check_swallowed_space(macro, ipa)
+    yield from check_letter_braces(macro, ipa)
     yield from check_dot_spaces(macro, ipa)
     yield from check_stresses(macro, ipa, needs_stress, allowed_stresses)
     if not affix:
@@ -2582,7 +2611,8 @@ def ipa_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
 
 
 def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """Pronunciations and dialect labels in the entry heads."""
+    """Pronunciations and dialect labels in the entry heads, and the head's
+    layout (check_head_layout)."""
     pronounced: dict[Macro, Macro] = {}
     typed: dict[Macro, Macro] = {}
     previous_end: dict[Path, int] = {}
@@ -2665,6 +2695,35 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             )
         if word_type is None:
             yield macro, f"entry {anchor!r} has no \\Grammar"
+    yield from check_head_layout(macros)
+
+
+# What a head macro glued to the one before it prints with no space: another
+# head macro, italics, or a tie in its place. A \Sense glued to its head is
+# left to the macro, which sets what stands there.
+GLUED_HEAD_PATTERN = re.compile(
+    r"~|\\(?:" + "|".join(re.escape(name) for name in HEAD_MACROS + ("emph",)) + r")(?![A-Za-z])"
+)
+
+
+def check_head_layout(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """A headword's or form's head macros stand a space apart, its Reef form
+    before its word type."""
+    typed: set[int] = set()  # heads whose \Grammar has been passed, by id
+    for macro in macros:
+        if macro.name not in HEAD_MACROS or macro.parent is None:
+            continue
+        if macro.parent.name not in ("Headword", FORM_MACRO) or macro.container is not macro.parent.arguments[-1]:
+            continue
+        if GLUED_HEAD_PATTERN.match(macro.source, macro.end):
+            yield macro, (
+                f"\\{macro.name} glued to what follows it in the head: it prints with no "
+                "space; set one space"
+            )
+        if macro.name == "Grammar":
+            typed.add(id(macro.parent))
+        elif macro.name == "Reef" and id(macro.parent) in typed:
+            yield macro, "\\Reef after the head's \\Grammar: a Reef form follows the pronunciation"
 
 
 def said_alike(first: str, second: str) -> bool:
@@ -2819,14 +2878,30 @@ def colour_message(display: str, ipa: str, reef: bool) -> str | None:
 
 def check_stress_colour(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """The colour of a headword's, form's, variant's or Reef form's display
-    against its own first pronunciation (colour_message)."""
+    against its own first pronunciation (colour_message). A variant said as
+    its head is read against the head's, where it is spelled alike."""
     for macro in macros:
         found = head_display_and_ipa(macro)
-        if found is None or found[1] is None or not found[1].strip():
+        if found is None:
             continue
-        message = colour_message(found[0], found[1], macro.name == "Reef")
+        display, ipa = found
+        if macro.name in VARIANTS and not (ipa or "").strip():
+            ipa = head_ipa_if_alike(macro, display)
+        if ipa is None or not ipa.strip():
+            continue
+        message = colour_message(display, ipa, macro.name == "Reef")
         if message is not None:
-            yield macro, f"\\{macro.name} {found[0].strip()!r}: {message}"
+            yield macro, f"\\{macro.name} {display.strip()!r}: {message}"
+
+
+def head_ipa_if_alike(variant: Macro, display: str) -> str | None:
+    """The first pronunciation of the headword or form a variant said as its
+    head stands in, where the two are spelled alike (case aside)."""
+    head = enclosing_form(variant) or enclosing_headword(variant)
+    said = head_display_and_ipa(head) if head is not None else None
+    if said is None or spelling(said[0]).casefold() != spelling(display).casefold():
+        return None
+    return said[1]
 
 
 def check_label_list(
@@ -4430,6 +4505,17 @@ def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]
                 )
             if SLASH_PATTERN.search(top_level(english)):
                 yield macro, f"\\{macro.name} must use / instead of \\slash"
+            if any(SENTENCE_TIE_PATTERN.search(text) for text in (navi, english)):
+                yield macro, (
+                    f"\\{macro.name}: a tie between two sentences; a space parts them"
+                )
+            if any("/{}" in text for text in (navi, english)):
+                yield macro, f"\\{macro.name}: /{{}} between verse lines; write {{|}} in the Na'vi, | in the translation"
+            if "|" in top_level(english) and VERSE_BREAK not in navi:
+                yield macro, (
+                    f"\\{macro.name}: | breaks the translation into lines and the Na'vi has no "
+                    f"{VERSE_BREAK}; break both alike"
+                )
         elif macro.name == "Literally":
             if SLASH_PATTERN.search(top_level(macro.arguments[0].text)):
                 yield macro, "\\Literally must use / instead of \\slash"
@@ -4437,6 +4523,11 @@ def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]
             yield macro, f"\\{macro.name} in an entry must be \\Example or \\Source"
         elif macro.name == "Headword":
             body = macro.arguments[2]
+            for match in SWALLOWING_ELLIPSIS_PATTERN.finditer(macro.source, body.start, body.end):
+                line = macro.source.count("\n", 0, match.start()) + 1
+                yield Location(macro.path, line), (
+                    f"TeX drops the space after {match[1]}; write {match[1]}{{}} before it"
+                )
             for match in HAND_LITERAL_PATTERN.finditer(macro.source, body.start, body.end):
                 line = macro.source.count("\n", 0, match.start()) + 1
                 yield Location(macro.path, line), (

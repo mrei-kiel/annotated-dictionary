@@ -2305,8 +2305,10 @@
 % \Example{Oe new kivä. | Oel new futa kivä.}{I want to go.}{ln-frommerian-email}
 %   for an example citing a source key from 05_sources.tex, the origin of a line
 %   from a film or game before the key (\Example{Tsun tivam.}{..}[a]{wiki-..});
-%   | between renderings, {|} for a verse break; \Example*{..}{..} when
-%   deliberately unsourced, never for Na'vi an \Example cites elsewhere (it takes
+%   | between renderings, {|} for a verse break, the translation broken by | at
+%   the same places, never /{}; a space between an example's sentences, never a
+%   tie (~); \ldots{} before a space, which TeX drops after \ldots;
+%   \Example*{..}{..} when deliberately unsourced, never for Na'vi an \Example cites elsewhere (it takes
 %   that key); \Source[origin]{key} for a source of the word or a note, in a head
 %   after its last label or right after the variant it sources, its \Note between
 %   them (\Variant[coll.]{syìm}{..} \Source{..}), in a sentence after its period,
@@ -2393,7 +2395,8 @@
 %   only Forest sounds (see \Pronunciation), Reef's in \Reef;
 %   a stress mark starts its syllable, at the word's start or after the syllable
 %   dot (ni."{}\ae, not ni"{}\ae);
-%   {} after a command before a space: \textcorner{} si, but "sR\uU N; a line may
+%   {} after a command before a space: \textcorner{} si, but "sR\uU N, never after
+%   a plain letter (Ul."da si); a line may
 %   break after a syllable dot, so a long IPA needs no break by hand; * for an
 %   infix's place, right before the nucleus of its syllable, in every verb and its
 %   \Reef's IPA: by the rule in its last two syllables or its one ("P*a.k*u, P*al,
@@ -2408,10 +2411,13 @@
 %   released stop, \ae.p); no space after a syllable dot; a prefix's IPA ends with a
 %   dot, a syllabic suffix's starts with one; the display's \cp on the syllable
 %   the first \Pronunciation stresses, whole as its dots divide it (\cp{teyng}la
-%   for "tEjN.la), the primary only, in a form, a variant and a \Reef form too;
+%   for "tEjN.la), the primary only, in a form, a variant and a \Reef form too,
+%   a variant said as its head and spelled alike as the head (\Variant[imperf]{\cp{'rr}ko}{});
 %   free-text IPA (\Spoken, \I{[]}) writes a closed u \uU too
 % \Reef{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]), only where Reef says the word
-%   otherwise, with the infix places (*) its Forest pronunciation marks; \Category{rn} after the word type of a word used only in Reef
+%   otherwise, with the infix places (*) its Forest pronunciation marks; \Category{rn} after the word type of a word used only in Reef;
+%   a head's macros one space apart, never glued or tied (\Pronunciation{..}
+%   \Reef{..}{..} \Grammar{n.}), a \Reef before the \Grammar
 % \Variant[pl.]{ay'llngo}{} for another form of the headword, in its entry: in the head,
 %   after the pronunciation; below the head only in a pronoun's case use
 %   (\Use[agentive]{\Variant*[agent.]{oel}{..} ..}), opening a sense it is a form of

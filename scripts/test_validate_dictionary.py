@@ -24,6 +24,7 @@ from validate_dictionary import (
     entry_keys,
     check_abbreviations,
     check_derivatives,
+    check_head_layout,
     check_heads,
     bold_notices,
     check_displays,
@@ -1212,6 +1213,18 @@ class IpaSpaceTests(unittest.TestCase):
             with self.subTest(ipa=ipa):
                 self.assertEqual(ipa_errors(ipa_entry(ipa)), [])
 
+    def test_braces_after_a_plain_letter_are_an_error(self) -> None:
+        for ipa, errors in (
+            (r'"jom.jo{} lE."RIk\textcorner', 1),
+            (r'"Ul.da{} si', 1),
+            (r'"jak\textcorner{} si', 0),
+            (r'"{}Ej.tu', 0),  # a stress mark's braces: no rule yet
+            (r'"w\ae{}', 0),  # likewise
+        ):
+            with self.subTest(ipa=ipa):
+                messages = [m for m in ipa_errors(ipa_entry(ipa)) if "{}" in m and "letter" in m]
+                self.assertEqual(len(messages), errors, messages)
+
     def test_space_in_a_dialect_form_is_checked(self) -> None:
         body = r"\Reef{x}{jak\textcorner si} "
         self.assertEqual(len(ipa_errors(ipa_entry("ja", body=body))), 1)
@@ -1435,9 +1448,63 @@ class StressColourTests(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertEqual(len(colour_errors(coloured(r"\cp{ho}na", '"ho.na', body))), 1)
 
+    def test_variant_said_as_its_head_is_read_against_the_head(self) -> None:
+        for body, errors in (
+            (r"\Variant[imperf]{hona}{} ", 1),
+            (r"\Variant[imperf]{\cp{ho}na}{} ", 0),
+            (r"\Variant{Hona}{} ", 1),
+            (r"\Variant{\cp{Ho}na}{} ", 0),
+            (r"\Variant{zay}{} ", 0),  # spelled otherwise: not read
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(len(colour_errors(coloured(r"\cp{ho}na", '"ho.na', body))), errors)
+
+    def test_variant_said_as_its_head_in_a_form_is_read_against_the_form(self) -> None:
+        form = r"\Form{\cp{ho}na}{x}{\Pronunciation{\"ho.na} \Variant{hona}{} \Grammar{n.} \Sense{x.}} "
+        form = form.replace(r"\"", '"')
+        self.assertEqual(len(colour_errors(coloured(r"\cp{zo}la", '"zo.la', form))), 1)
+
     def test_reef_spelling_is_read_as_reef(self) -> None:
         body = r'\Reef{\cp{fley}ùl}{"flEj.Ul} '
         self.assertEqual(colour_errors(coloured(r"\cp{fley}ul", r'"flEj.\uU l', body)), [])
+
+
+def head_layout_errors(source: str) -> list[str]:
+    macros = [macro for macro in walk(source, Path("t.tex"), 0, len(source)) if macro.complete]
+    return [message for _, message in check_head_layout(macros)]
+
+
+class HeadLayoutTests(unittest.TestCase):
+    def test_head_macros_apart_pass(self) -> None:
+        for head in (
+            r'\Pronunciation{"ho.na} \Grammar{n.} \Category{fauna}',
+            r'\Pronunciation{"ho.na} \Variant[perf]{x}{\Pronunciation{x}} \Grammar{vin.}',
+            r'\Pronunciation{"ho.na} \Reef{x}{"ho.da} \Grammar{n.}',
+            r'\Pronunciation{"ho.na} \Grammar{n.} \Category{clan name}\Sense{, x.}',  # left to the macro
+        ):
+            with self.subTest(head=head):
+                self.assertEqual(head_layout_errors(rf"\Headword{{hona}}{{{head} \Sense{{x.}}}}"), [])
+
+    def test_head_macros_glued_or_tied_are_an_error(self) -> None:
+        for head in (
+            r'\Pronunciation{"ho.na}\Grammar{n.}',
+            r'\Pronunciation{"ho.na}~\Grammar{n.}',
+            r'\Pronunciation{"ho.na} \Variant[perf]{x}{\Pronunciation{x}}\Grammar{vin.}',
+            r'\Pronunciation{"ho.na} \Grammar{n.}\emph{prod.}',
+        ):
+            with self.subTest(head=head):
+                messages = head_layout_errors(rf"\Headword{{hona}}{{{head} \Sense{{x.}}}}")
+                self.assertEqual(len(messages), 1, messages)
+
+    def test_a_forms_head_is_read_too(self) -> None:
+        entry = r'\Headword{hona}{\Pronunciation{"ho.na} \Grammar{n.} \Sense{x.} \Form{x}{y}{\Pronunciation{x}\Grammar{n.} \Sense{x.}}}'
+        self.assertEqual(len(head_layout_errors(entry)), 1)
+
+    def test_reef_form_after_the_word_type_is_an_error(self) -> None:
+        entry = r'\Headword{hona}{\Pronunciation{"ho.na} \Grammar{n.} \Reef{x}{"ho.da} \Sense{x.}}'
+        messages = head_layout_errors(entry)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("\\Reef", messages[0])
 
 
 class IpaNoticeTests(unittest.TestCase):
@@ -2600,6 +2667,39 @@ class ExampleTests(unittest.TestCase):
         ):
             with self.subTest(body=body):
                 self.assertEqual(example_errors(body), [])
+
+    def test_marks_typed_between_sentences_and_lines_pass(self) -> None:
+        for body in (
+            r"\Example{Kaltxì! Oe new.}{Hello! I want. Yes.}{b-x}",
+            r"\Example{Srake? -- Kehe.}{Is it? -- No.}{b-x}",
+            r"\Example{Ut {|} Ayrina'.}{Seeds | Of the tree.}{b-x}",
+            r"\Example{Ut / ayut.}{Seed/seeds.}{b-x}",
+            r"\Example{Tse \ldots{} za'u.}{Well \dots{} it comes \ldots}{b-x}",
+            r"\Example{Tse … za'u.}{Well … it comes.}{b-x}",
+            r"\Example{Ut.}{A seed (cf.~French \emph{graine}).}{b-x}",  # after an abbreviation
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(example_errors(body), [])
+
+    def test_marks_slipped_between_sentences_and_lines_are_errors(self) -> None:
+        for body, wanted in (
+            (r"\Example{Kaltxì!~Oe new.}{Hello! I want.}{b-x}", "tie"),
+            (r"\Example{Kaltxì!}{Hello.~I want.}{b-x}", "tie"),
+            (r"\Example{Kaltxì.~'Awa.}{Hello. One.}{b-x}", "tie"),
+            (r"\Example{Kaltxì.~Ìlä.}{Hello.~``Yes.''}{b-x}", "tie"),
+            (r"\Example{Ut ayrina'.}{Seeds, | Of the tree.}{b-x}", "|"),
+            (r"\Example{Ut /{} Ayrina'.}{Seeds /{} Of the tree.}{b-x}", "/{}"),
+            (r"\Example{Tse \ldots za'u.}{Well.}{b-x}", "\\ldots"),
+            (r"\Example{Tse.}{Well \dots it comes.}{b-x}", "\\dots"),
+        ):
+            with self.subTest(body=body):
+                messages = example_errors(body)
+                self.assertGreaterEqual(len(messages), 1, messages)
+                self.assertTrue(any(wanted in m for m in messages), messages)
+
+    def test_an_ellipsis_swallowing_a_space_in_a_gloss_is_an_error(self) -> None:
+        messages = example_errors(r"\Use[idiom]{\Phrase{ken \ldots ken}{despite \ldots{} and}.}")
+        self.assertEqual(len(messages), 1, messages)
 
     def test_one_sentence_twice_in_an_entry_or_form_is_an_error(self) -> None:
         self.assertEqual(
