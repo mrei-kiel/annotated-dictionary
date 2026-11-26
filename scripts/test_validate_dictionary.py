@@ -3143,9 +3143,7 @@ class VariantTests(unittest.TestCase):
             r"""\Variant[pl.]{(ay)\cp{sa}'u}{\Pronunciation{aj."sa.Pu} \Pronunciation{"sa.Pu}}"""
             r" \Variant[short pl., agent.]{sal}{\Pronunciation{sal}}",
         )
-        messages = variant_errors(
-            r"\Redirect[pl.]{ay\cp{sa}'u}[tsa'u]", r"\Redirect[pl.]{\cp{sa}'u}[tsa'u]", entries=entries
-        )
+        messages = variant_errors(r"\Redirect[pl.]{\cp{sa}'u}[tsa'u]", entries=entries)
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("short pl.", messages[0])
 
@@ -3787,6 +3785,103 @@ class FormRedirectTests(unittest.TestCase):
         )
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("'pamtsyìp'", messages[0])
+
+
+NGA_FORMS = (
+    r"""\Form{ay\cp{nga}}{ay+}{\Pronunciation{aj."Na} \Variant[gen.]{ay\cp{nge}yä}{\Pronunciation{aj."NE.j\ae}} \Grammar{pn.} \Sense{you all.}}"""
+)
+NGA = (
+    r"""\Headword{\B{nga}}{\Pronunciation{Na} \Variant[gen.]{\cp{nge}yä}{\Pronunciation{"NE.j\ae}} \Grammar{pn.} \Sense{you.} """
+    + NGA_FORMS + "}\n" + r"\Redirect[gen.]{\cp{nge}yä}[nga]" + "\n"
+)
+PO = (
+    r"""\Headword{\B{po}}{\Pronunciation{po} \Grammar{pn.} \Sense{he, she.} """
+    r"""\Form{ay\cp{fo}}{ay+}{\Pronunciation{aj."fo} \Grammar{pn.} \Sense{they.}}}""" + "\n"
+)
+OE = (
+    r"""\Headword{\B{\cp{o}e}}{\Pronunciation{"o.E} \Grammar{pn.} \Sense{I.} """
+    r"""\Form{\cp{mo}e}{me+}{\Pronunciation{"mo.E} \Grammar{pn.} \Sense{we two.}}}""" + "\n"
+)
+THING = (
+    r"""\Headword{\B{'u}}{\Pronunciation{Pu} \Variant[pl.]{ay\cp{u}}{\Pronunciation{aj."u}} \Grammar{n.} \Sense{thing.}}""" + "\n"
+)
+THAT = (
+    r"""\Headword{\B{tsaw}}{\Pronunciation{\t{ts}aw} \Variant[short, dat.]{tsar}{\Pronunciation{\t{ts}aR}} """
+    r"""\Variant[short pl., dat.]{sar}{\Pronunciation{saR}} \Grammar{pn.} \Sense{that.}}""" + "\n"
+    + r"\Redirect[short, dat.]{tsar}[tsaw]" + "\n"
+)
+SAR = r"""\Headword{\B{sar}}{\Pronunciation{saR} \Grammar{vtr.} \Sense{use.}}""" + "\n"
+PERSON = (
+    r"""\Headword{\B{tu\cp{tam}pe}}{\Pronunciation{tu."tam.pE} \Variant[pl.]{ay\cp{stam}pe}{\Pronunciation{aj."stam.pE}} """
+    r"""\Grammar{inter.} \Sense{who?}}""" + "\n"
+)
+
+
+def number_form_errors(*lines: str) -> list[str]:
+    source = "".join(lines)
+    macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+    return [message for _, message in check_variants(macros)]
+
+
+class RegularNumberFormTests(unittest.TestCase):
+    """A number form the reader finds by taking its prefix off has no redirect."""
+
+    def test_number_form_with_its_prefix_on_the_headword_needs_no_redirect(self) -> None:
+        self.assertEqual(number_form_errors(NGA), [])
+
+    def test_redirect_of_a_regular_number_form_is_an_error(self) -> None:
+        messages = number_form_errors(NGA, r"\Redirect{ay\cp{nga}}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'aynga'", messages[0])
+        self.assertIn("regular number form", messages[0])
+
+    def test_redirect_of_a_number_forms_case_variant_is_an_error(self) -> None:
+        # ayngeyä is ay+ on ngeyä, which has its own redirect
+        messages = number_form_errors(NGA, r"\Redirect[gen.]{ay\cp{nge}yä}[aynga]")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'ayngeyä'", messages[0])
+        self.assertIn("regular number form", messages[0])
+
+    def test_lenited_number_form_needs_no_redirect(self) -> None:
+        self.assertEqual(number_form_errors(PO), [])
+
+    def test_contracted_number_form_needs_its_redirect(self) -> None:
+        # me+ and oe give moe, not meoe
+        messages = number_form_errors(OE)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'moe'", messages[0])
+        self.assertEqual(number_form_errors(OE, r"\Redirect{\cp{mo}e}"), [])
+
+    def test_numeral_built_with_a_number_prefix_needs_its_redirect(self) -> None:
+        # mevol is sixteen, not the dual of vol
+        vol = (
+            r"""\Headword{\B{vol}}{\Pronunciation{vol} \Grammar{num., adj.} \Sense{eight.} """
+            r"""\Form{\cp{me}vol}{me+}{\Pronunciation{"mE.vol} \Grammar{num., adj.} \Sense{sixteen.}}}""" + "\n"
+        )
+        messages = number_form_errors(vol)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'mevol'", messages[0])
+        self.assertEqual(number_form_errors(vol, r"\Redirect{\cp{me}vol}"), [])
+
+    def test_regular_plural_variant_needs_no_redirect(self) -> None:
+        self.assertEqual(number_form_errors(THING), [])
+        messages = number_form_errors(THING, r"\Redirect[pl.]{ay\cp{u}}['u]")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'ayu'", messages[0])
+        self.assertIn("regular number form", messages[0])
+
+    def test_short_plural_of_a_variant_needs_no_redirect(self) -> None:
+        # sar is tsar lenited
+        self.assertEqual(number_form_errors(THAT), [])
+
+    def test_regular_number_form_spelled_like_another_word_may_have_its_redirect(self) -> None:
+        self.assertEqual(number_form_errors(THAT, SAR, r"\Redirect[short pl., dat.]{sar}[tsaw]"), [])
+
+    def test_plural_on_another_stem_needs_its_redirect(self) -> None:
+        messages = number_form_errors(PERSON)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'aystampe'", messages[0])
+        self.assertEqual(number_form_errors(PERSON, r"\Redirect[pl.]{ay\cp{stam}pe}[tutampe]"), [])
 
 
 def homograph_errors(*entries: str) -> list[str]:

@@ -4046,10 +4046,82 @@ def check_variant_bodies(
             )
 
 
+NUMBER_PREFIXES = {"pl.": "ay", "dual": "me", "trial": "pxe"}
+
+
+def regular_number_forms(
+    macros: list[Macro],
+    headwords: dict[str, Macro],
+    forms: dict[str, Macro],
+    inherited: dict[Macro, str],
+) -> set[tuple[str, str]]:
+    """The spellings a reader finds by taking the number prefix off, each with
+    the anchor of the headword or form it belongs to: they have no redirect.
+
+    A form built with ay+, me+ or pxe+ whose spelling is that prefix on its
+    headword, lenited or not (aynga under nga, ayfo under po; not moe, where
+    me+ and oe run together, nor a numeral: mevol is sixteen, no dual); a variant in such a form that is the prefix on
+    the headword's own variant (ayngeyä beside ngeyä); a variant labelled pl.,
+    dual or trial that is the prefix on its headword, its form or another of
+    their variants (ayu under 'u), and one labelled short pl. that is such a
+    word lenited (sal beside tsal). One spelled like another headword or form
+    is left to the rules for those.
+    """
+    def labels_of(macro: Macro) -> list[str]:
+        return inherited.get(macro, variant_labels(macro)).split(", ")
+
+    def prefixed(prefix: str, bases: set[str]) -> set[str]:
+        lenited = {short for short in map(short_plural, bases) if short is not None}
+        return {prefix + base for base in (bases | lenited if prefix else lenited)}
+
+    # headword or form -> its spellings and those of its variants, the number forms left out
+    words: dict[Macro, set[str]] = defaultdict(set)
+    spelled: dict[str, set[str]] = defaultdict(set)
+    for anchor, macro in chain(headwords.items(), forms.items()):
+        words[macro] |= word_forms(macro.arguments[1].text)
+        for word in words[macro]:
+            spelled[word].add(anchor)
+    for macro in macros:
+        owner = enclosing_form(macro) or enclosing_headword(macro) if macro.name in VARIANTS else None
+        if owner is not None and not set(labels_of(macro)) & set(NUMBER_LABELS):
+            words[owner] |= word_forms(macro.arguments[0].text)
+
+    numerals = {
+        enclosing_form(macro) for macro in macros
+        if macro.name == "Grammar" and "num." in label_list(macro)
+    }
+    found: set[tuple[str, str]] = set()
+    number_forms: dict[Macro, str] = {}
+    for anchor, form in forms.items():
+        affix = form.arguments[2].text.strip()
+        head = enclosing_headword(form)
+        if head is None or form in numerals:
+            continue
+        if not affix.endswith("+") or affix[:-1] not in NUMBER_PREFIXES.values():
+            continue
+        number_forms[form] = affix[:-1]
+        regular = prefixed(affix[:-1], word_forms(head.arguments[1].text))
+        found |= {(spelling, anchor) for spelling in word_forms(form.arguments[1].text) & regular}
+    for macro in macros:
+        owner = enclosing_form(macro) or enclosing_headword(macro) if macro.name in VARIANTS else None
+        if owner is None:
+            continue
+        regular = set()
+        head = enclosing_headword(macro)
+        if owner in number_forms and head is not None:
+            regular |= prefixed(number_forms[owner], words[head])
+        for label in labels_of(macro):
+            if label in NUMBER_LABELS:
+                regular |= prefixed(NUMBER_PREFIXES.get(label, ""), words[owner])
+        found |= {(spelling, anchor_of(owner)) for spelling in word_forms(macro.arguments[0].text) & regular}
+    return {(spelling, anchor) for spelling, anchor in found if not spelled[spelling] - {anchor}}
+
+
 def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Variants in the entries and forms, and the redirects that send their
     spelling to the headword or the form. Every form has a redirect of its
-    own spelling. A variant pronounced like its head's first pronunciation
+    own spelling, unless it is a regular number form: that one, and a regular
+    number variant, has none. A variant pronounced like its head's first pronunciation
     has an empty body; sibling variants name their cases in case order; a
     plural and its short plural are two variants, never (ay); a count noun's
     short plural spelled like another word has its redirect."""
@@ -4070,6 +4142,8 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         spelled_headwords |= word_forms(macro.arguments[1].text)
     # (spelling, headword or form anchor) -> labels of each redirect sending it there
     redirected: dict[tuple[str, str], list[str]] = defaultdict(list)
+    inherited = inherited_labels(macros)
+    regular = regular_number_forms(macros, headwords, forms, inherited)
 
     for macro in macros:
         if macro.name != "Redirect":
@@ -4098,7 +4172,13 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             if not valid:
                 continue
             for form in word_forms(display.text):
-                redirected[(form, reference.arguments[0].text.strip())].append(variant_labels(macro))
+                target = reference.arguments[0].text.strip()
+                redirected[(form, target)].append(variant_labels(macro))
+                if (form, target) in regular:
+                    yield macro, (
+                        f"\\Redirect of {form!r}, a regular number form of {target!r}: "
+                        "the reader takes the prefix off, drop it"
+                    )
 
     # two headwords each giving the other as a variant: one word, one headword
     variant_of: dict[str, set[str]] = defaultdict(set)
@@ -4134,7 +4214,7 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
 
     for anchor, form in forms.items():
         for spelling in sorted(word_forms(form.arguments[1].text) - spelled_headwords):
-            if anchor in beside:
+            if anchor in beside or (spelling, anchor) in regular:
                 continue
             if (spelling, anchor) not in redirected:
                 yield form, (
@@ -4144,7 +4224,6 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
 
     yield from check_short_plural_redirects(macros, headwords, forms, redirected)
     yield from check_redirect_displays(macros, children, headwords, forms)
-    inherited = inherited_labels(macros)
     yield from check_variant_case_order(macros, inherited)
     yield from check_variant_bodies(macros, children)
     for macro in macros:
@@ -4162,7 +4241,7 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         if word.strip().startswith("(ay)"):
             yield macro, (
                 f"\\Variant {word.strip()!r} writes ay+ as optional: the plural and the "
-                "short plural are two variants, [pl.] and [short pl.], each with its redirect"
+                "short plural are two variants, [pl.] and [short pl.]"
             )
         if macro.name == "Variant*" and any(label in NUMBER_LABELS for label in printed_labels):
             yield macro, (
@@ -4190,7 +4269,7 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                         f"\\Redirect to {anchor!r}; drop the * or the redirect"
                     )
                 continue
-            if spelling in spelled_headwords:
+            if spelling in spelled_headwords or (spelling, anchor) in regular:
                 continue
             if labels is None:
                 yield macro, (
