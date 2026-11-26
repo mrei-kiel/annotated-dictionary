@@ -2468,7 +2468,8 @@
 
 % Entry authoring reference:
 % \begin{Chapter}{K}{K \I{[k]} (\emph{KeK})} .. \end{Chapter} round a letter's entries,
-%   the bookmark and the heading; an entry holds no blank line; on the line straight
+%   the bookmark and the heading; one blank line before each entry and before
+%   \end{Chapter}, none inside an entry, never two; on the line straight
 %   above every \Headword and \Redirect, % and its spelling as displayed (% Kiri,
 %   % ‹eyk›, % tì- + ‹us›, % tute for tute²: no homograph number, no variants)
 % An entry holds the package's macros and of other commands only \emph, \textsc,
@@ -2755,7 +2756,12 @@
 %   in the source each \Sense on a line of its own, its gloss on the \Sense's line
 %   and each example on a line of its own, one opening a sense or use too (on the
 %   line after \Use[idiom]{, a level deeper), a part spanning lines closed by its brace
-%   alone, two spaces per brace level (a form's head and sense may share a line)
+%   alone, two spaces per brace level (a form's head and sense may share a line);
+%   every part (\Headword, \Redirect, \Sense, \Use, \SubUse, \Example, \Form,
+%   \Etymology, \SeeAlso, \Opposite, \Synonym, \Derivatives, \Derivative) starts
+%   its line; no tab, no trailing space, no two spaces in a line; the file ends with
+%   one newline. The validator checks it (check_source_layout);
+%   scripts/format_dictionary.py lays the letters out so
 % What a sense holds: a gloss of its own before its first use or example (an
 %   affix's function in italics, \emph{to form adv.s}.; a qualifier of the whole
 %   sense a \Note, \Sense{\Note{on Earth} country.}), never the gloss left to

@@ -1,0 +1,80 @@
+"""Tests for format_dictionary.py, the fixer of the letters' source layout."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import tempfile
+import unittest
+from pathlib import Path
+
+from format_dictionary import format_source, main
+from test_validate_dictionary import LAID_OUT
+from validate_dictionary import check_source_layout
+
+
+def letter(*lines: str) -> str:
+    return "\n".join((r"\begin{Chapter}{K}{K}", *lines, r"\end{Chapter}")) + "\n"
+
+
+# LAID_OUT as it might be typed: parts after other text, a part closed on its
+# last example's line, spaces, tabs and blank lines astray.
+MESSY = (
+    "  % kame",
+    r"  \Headword{\cp{ka}me}{",
+    r'    \Pronunciation{"ka.mE}  \Grammar{vtr.}   ',
+    "",
+    r"    \Sense{see. \Note{spiritually}. \Example{Oel ngati kameie.}{I see you.}{k}",
+    r"\Use[idiom]{",
+    "\t\t\\Example{Kame.}{See.}{k}[see]}",
+    r"    } \Sense{understand.}",
+    r"    \Form{\cp{ka}mie}{-ie-}{\Pronunciation{x} \Grammar{vtr.} \Sense{see, as a wish.",
+    r"        \Example{Kameie.}{I see.}{k}}}",
+    r"    \Form{\cp{ka}mo}{-o}{\Pronunciation{x} \Grammar{vtr.} \Sense{see sometime.}}",
+    r"    \Etymology{ka, me}",
+    r"    \Derivatives{",
+    r"      \Derivative{tìkameie}{understanding}",
+    r"    } \SeeAlso{nume}",
+    r"  }",
+    "  % kamie",
+    r"  \Redirect{\cp{ka}mie}[kame]",
+    "",
+    "",
+)
+
+
+class FormatTests(unittest.TestCase):
+    def test_a_laid_out_letter_stays_as_it_is(self) -> None:
+        source = letter(*LAID_OUT)
+        self.assertEqual(format_source(source), source)
+
+    def test_a_messy_letter_is_laid_out(self) -> None:
+        self.assertEqual(format_source(letter(*MESSY) + "\n"), letter(*LAID_OUT))
+
+    def test_the_result_passes_the_check(self) -> None:
+        formatted = format_source(letter(*MESSY))
+        self.assertEqual(list(check_source_layout(Path("18_k.tex"), formatted)), [])
+
+    def test_a_comment_stays_on_its_line(self) -> None:
+        source = letter("", "  % ta", r"  \Headword{ta}{ % from", r"    \Sense{from.} \SeeAlso{tse} % rare", "  }", "")
+        self.assertEqual(
+            format_source(source),
+            letter(
+                "", "  % ta", r"  \Headword{ta}{ % from", r"    \Sense{from.}", r"    \SeeAlso{tse} % rare", "  }", ""
+            ),
+        )
+
+    def test_a_file_without_a_letter_is_left_alone(self) -> None:
+        self.assertEqual(format_source("x  y \n\n\n"), "x  y \n\n\n")
+
+    def test_main_keeps_each_files_line_endings(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "18_k.tex"
+            path.write_bytes(letter(*MESSY).replace("\n", "\r\n").encode("utf-8"))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main([str(path)]), 0)
+            self.assertEqual(path.read_bytes(), letter(*LAID_OUT).replace("\n", "\r\n").encode("utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

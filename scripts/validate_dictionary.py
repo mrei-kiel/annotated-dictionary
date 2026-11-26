@@ -6117,6 +6117,97 @@ def check_head_comments(path: Path, source: str) -> Iterator[tuple[Location, str
             )
 
 
+# The parts of an entry, each starting a line of its own; a form's \Sense may
+# share its head's line.
+BLOCK_MACRO_PATTERN = re.compile(
+    r"\\(Headword|Redirect|Sense|Use|SubUse|Example\*?|Form|Etymology|SeeAlso|Opposite|Synonym|"
+    r"Derivatives|Derivative)(?![A-Za-z*])"
+)
+
+
+def check_source_layout(path: Path, source: str) -> Iterator[tuple[Location, str]]:
+    """A letter's source laid out one way, though none of it prints: no tab,
+    no trailing space, no two spaces inside a line; two spaces of indent per
+    open brace, a line opening with } one level less; each part
+    (BLOCK_MACRO_PATTERN) starting its line, a brace that closes a part begun
+    on an earlier line alone on its line; one blank line before each entry and
+    before the chapter's end, none inside an entry, never two; one newline at
+    the file's end. source is the file as written."""
+    if not CHAPTER_PATTERN.search(source):
+        return
+    lines = source.split("\n")
+    if source.endswith("\n"):
+        lines.pop()
+    else:
+        yield Location(path, len(lines)), "no newline at the file's end"
+    if lines and not lines[-1].strip():
+        yield Location(path, len(lines)), "a blank line at the file's end: end it with one newline"
+    opened: list[int] = []  # the line each open brace stands on
+    previous = "code"  # the line before: blank, comment or code
+    in_chapter = False
+    for number, (line, code) in enumerate(zip(lines, strip_comments("\n".join(lines)).split("\n")), 1):
+        location = Location(path, number)
+        text = line.strip()
+        if "\t" in line:
+            yield location, "a tab: indent with spaces"
+        if line != line.rstrip():
+            yield location, "trailing space: delete it"
+        if "  " in text:
+            yield location, "two spaces inside a line: one space parts words and macros"
+        kind = "blank" if not text else "comment" if not code.strip() else "code"
+        if kind == "blank":
+            if in_chapter and opened:
+                yield location, "a blank line inside an entry: blank lines stand only between entries"
+            elif previous == "blank":
+                yield location, "two blank lines in a row: one blank line stands between entries"
+            previous = kind
+            continue
+        if text.startswith("\\begin{Chapter}") or text.startswith("\\end{Chapter}"):
+            in_chapter = text.startswith("\\begin")
+            if line != text:
+                yield location, "the chapter's \\begin and \\end stand at the line's start"
+            if not in_chapter and previous != "blank":
+                yield location, "no blank line before the chapter's end: one blank line ends its last entry"
+            previous = "code"
+            continue
+        if not in_chapter:
+            previous = kind
+            continue
+        start = len(opened)
+        if start == 0 and previous == "code":
+            yield location, "no blank line before this line: one blank line stands between entries"
+        expected = 2 * (start + 1) - (2 if code.lstrip().startswith("}") else 0)
+        indent = len(line) - len(line.lstrip(" "))
+        if "\t" not in line and indent != expected:
+            yield location, f"indented {indent} spaces, not {expected}: two spaces per open brace"
+        form_head = code.lstrip().startswith("\\Form")
+        misplaced = None
+        closes_earlier = False
+        index = 0
+        while index < len(code):
+            character = code[index]
+            if character == "\\":
+                match = BLOCK_MACRO_PATTERN.match(code, index)
+                if match and misplaced is None and code[:index].strip():
+                    name = match.group(1)
+                    if not (name == "Sense" and form_head and len(opened) == start + 1):
+                        misplaced = name
+                index += 2
+                continue
+            if character == "{":
+                opened.append(number)
+            elif character == "}" and opened and opened.pop() < number:
+                closes_earlier = True
+            index += 1
+        if misplaced is not None:
+            yield location, f"\\{misplaced} after other text on its line: a part starts a line of its own"
+        if closes_earlier and code.strip() != "}":
+            yield location, (
+                "the closing brace of a part begun on an earlier line stands alone on its line, one brace a line"
+            )
+        previous = kind
+
+
 def abbreviation_rows(source: str) -> tuple[dict[str, int], dict[str, int]]:
     """The Abbreviations chapter's rows, each with its line: the labels
     (\\Abbreviation) and the rows printed as written (\\Abbreviation*)."""
@@ -6393,6 +6484,7 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
             check_hand_markup(relative, source),
             check_leftovers(relative, text),
             check_head_comments(relative, text),
+            check_source_layout(relative, text),
         ):
             report_error(location, message)
             errors += 1
