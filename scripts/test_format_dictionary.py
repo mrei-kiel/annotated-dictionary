@@ -27,7 +27,7 @@ MESSY = (
     r"    \Sense{see. \Note{spiritually}. \Example{Oel ngati kameie.}{I see you.}{k}",
     r"\Use[idiom]{",
     "\t\t\\Example{Kame.}{See.}{k}[see]}",
-    r"    } \Sense{understand.}",
+    r"    } \Sense{ understand. }",
     r"    \Form{\cp{ka}mie}{-ie-}{\Pronunciation{x} \Grammar{vtr.} \Sense{see, as a wish.",
     r"        \Example{Kameie.}{I see.}{k}}}",
     r"    \Form{\cp{ka}mo}{-o}{\Pronunciation{x} \Grammar{vtr.} \Sense{see sometime.}}",

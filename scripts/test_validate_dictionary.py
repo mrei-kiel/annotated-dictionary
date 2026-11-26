@@ -4909,6 +4909,19 @@ class SourceLayoutTests(unittest.TestCase):
         self.assertIn("trailing", found[1][1])
         self.assertIn("tab", found[2][1])
 
+    def test_a_space_just_inside_a_brace_is_an_error(self) -> None:
+        lines = list(LAID_OUT)
+        lines[10] = r"    \Sense{ understand.}"
+        lines[16] = r"    \Etymology{ka, me }"
+        lines[18] = r"      \Derivative{tìkameie}{understanding} % { a comment }"
+        found = layout_errors(*lines)
+        self.assertEqual([line for line, _ in found], [12, 18], found)
+        self.assertIn("space just inside a brace", found[0][1])
+        # a control space before a brace is a space that prints
+        lines = list(LAID_OUT)
+        lines[10] = r"    \Sense{understand\ }"
+        self.assertEqual(layout_errors(*lines), [])
+
     def test_an_indent_not_two_spaces_per_open_brace_is_an_error(self) -> None:
         lines = list(LAID_OUT)
         lines[7] = "  " + lines[7]

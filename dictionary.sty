@@ -2761,8 +2761,9 @@
 %   head and sense may share a line);
 %   every part (\Headword, \Redirect, \Sense, \Use, \SubUse, \Example, \Form,
 %   \Etymology, \SeeAlso, \Opposite, \Synonym, \Derivatives, \Derivative) starts
-%   its line; no tab, no trailing space, no two spaces in a line; the file ends with
-%   one newline. The validator checks it (check_source_layout);
+%   its line; no tab, no trailing space, no two spaces in a line (comments too), no
+%   space just inside a brace, \Sense{see.} not \Sense{ see. } (a control space
+%   \ } prints and stays); the file ends with one newline. The validator checks it (check_source_layout);
 %   scripts/format_dictionary.py lays the letters out so
 % What a sense holds: a gloss of its own before its first use or example (an
 %   affix's function in italics, \emph{to form adv.s}.; a qualifier of the whole

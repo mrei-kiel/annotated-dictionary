@@ -6125,6 +6125,9 @@ BLOCK_MACRO_PATTERN = re.compile(
 )
 
 
+# A space just inside a brace, { x or x }: none prints; a control space, \ },
+# does.
+BRACE_SPACE_PATTERN = re.compile(r"(?<!\\)\{ +(?=\S)|(?<=[^\s\\]) +\}")
 # The parts whose last argument is a body of further parts, closed by its
 # brace alone where it spans lines; an argument of text may close anywhere.
 BODY_PARTS = frozenset({"Headword", FORM_MACRO, "Sense", "Use", "SubUse", "Derivatives"})
@@ -6141,7 +6144,8 @@ def body_closes(clean: str, path: Path) -> set[int]:
 
 def check_source_layout(path: Path, source: str) -> Iterator[tuple[Location, str]]:
     """A letter's source laid out one way, though none of it prints: no tab,
-    no trailing space, no two spaces inside a line; two spaces of indent per
+    no trailing space, no two spaces inside a line, no space just inside a
+    brace (BRACE_SPACE_PATTERN); two spaces of indent per
     open brace, a line opening with } one level less; each part
     (BLOCK_MACRO_PATTERN) starting its line, a brace that closes a part's body
     (BODY_PARTS) begun on an earlier line alone on its line, an argument of
@@ -6199,6 +6203,8 @@ def check_source_layout(path: Path, source: str) -> Iterator[tuple[Location, str
         indent = len(line) - len(line.lstrip(" "))
         if "\t" not in line and indent != expected:
             yield location, f"indented {indent} spaces, not {expected}: two spaces per open brace"
+        if BRACE_SPACE_PATTERN.search(code):
+            yield location, "a space just inside a brace, { x or x }: delete it"
         form_head = code.lstrip().startswith("\\Form")
         misplaced = None
         closes_earlier = False

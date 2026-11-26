@@ -12,7 +12,13 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from validate_dictionary import BLOCK_MACRO_PATTERN, CHAPTER_PATTERN, body_closes, strip_comments
+from validate_dictionary import (
+    BLOCK_MACRO_PATTERN,
+    BRACE_SPACE_PATTERN,
+    CHAPTER_PATTERN,
+    body_closes,
+    strip_comments,
+)
 
 
 def break_parts(lines: list[str]) -> list[str]:
@@ -69,7 +75,8 @@ def break_parts(lines: list[str]) -> list[str]:
 
 
 def lay_out(lines: list[str]) -> list[str]:
-    """Indent by depth, single spaces, blank lines between entries only."""
+    """Indent by depth, single spaces, none just inside a brace, blank lines
+    between entries only."""
     out: list[str] = []
     depth = 0
     in_chapter = False
@@ -91,6 +98,8 @@ def lay_out(lines: list[str]) -> list[str]:
             out.append(line.rstrip())
             continue
         code = strip_comments(text)
+        trimmed = BRACE_SPACE_PATTERN.sub(lambda space: space.group().strip(), code)
+        text, code = trimmed + text[len(code):], trimmed
         if depth == 0 and out and out[-1] != "" and not out[-1].lstrip().startswith("%"):
             out.append("")
         out.append(" " * (2 * (depth + 1) - (2 if code.startswith("}") else 0)) + text)
