@@ -4026,6 +4026,12 @@ class HyphenationRuleTests(unittest.TestCase):
 
     def test_two_consonants_split_unless_they_make_an_onset(self) -> None:
         self.assertEqual(hyphenated("lì'fya"), "lì'-fya")
+
+    def test_reef_sh_and_ch_are_one_consonant(self) -> None:
+        self.assertEqual(syllables("nìshep"), ["nì", "shep"])
+        self.assertEqual(syllables("mawupchìp"), ["ma", "wup", "chìp"])
+        self.assertEqual(syllables("cheychìp"), ["chey", "chìp"])
+        self.assertEqual(syllables("takshokx"), ["tak", "shokx"])
         self.assertEqual(hyphenated("tsamsiyu"), "tsam-si-yu")
         self.assertEqual(hyphenated("teyngta"), "teyng-ta")
         self.assertEqual(hyphenated("pastu"), "pa-stu")

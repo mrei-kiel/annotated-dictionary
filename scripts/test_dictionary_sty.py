@@ -157,6 +157,8 @@ class DictionaryStyTest(unittest.TestCase):
         self.assertEqual(lines["vowel"].count("-"), 6)
         # a hyphen at a word's edge stays boxed
         self.assertEqual(lines["edge"].count(r"\mbox {-}"), 3)
+        # Reef's sh and ch are not broken apart
+        self.assertEqual(lines["reef"], r"nì\-shep ma\-wup\-chìp chey\-chìp tak\-shokx")
 
     def test_entries(self) -> None:
         built = build(self.directory, "entries", passes=2)

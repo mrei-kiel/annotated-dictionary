@@ -2,8 +2,8 @@
 
 A word breaks only where a syllable starts. Nuclei are the vowels
 a ä e i ì o u ù é, the diphthongs aw ay ew ey (not before a vowel, ll or
-rr), and ll or rr after a consonant or at the start; kx px tx ts ng are one
-consonant. Between two nuclei the break goes before the longest onset Na'vi
+rr), and ll or rr after a consonant or at the start; kx px tx ts ng, and
+Reef's sh and ch, are one consonant. Between two nuclei the break goes before the longest onset Na'vi
 allows, a syllable taking its onset before the one before takes a coda: one
 consonant, or f, s or ts before k kx l m n ng p px t tx r w y. Two vowels
 meeting break between them. A break leaves at least 2 letters on each side
@@ -16,7 +16,7 @@ from __future__ import annotations
 VOWELS = frozenset("aäeiìouùé")
 DIPHTHONGS = ("aw", "ay", "ew", "ey")
 PSEUDO_VOWELS = ("ll", "rr")
-DIGRAPHS = ("kx", "px", "tx", "ts", "ng")
+DIGRAPHS = ("kx", "px", "tx", "ts", "ng", "sh", "ch")  # sh, ch: Reef spellings
 ONSET_FIRST = ("f", "s", "ts")
 ONSET_SECOND = ("k", "kx", "l", "m", "n", "ng", "p", "px", "t", "tx", "r", "w", "y")
 SHORTEST_SIDE = 2  # letters before and after a break, at least
