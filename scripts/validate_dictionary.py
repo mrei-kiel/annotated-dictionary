@@ -1595,6 +1595,27 @@ def gloss_text(scope: Macro, top: list[Macro], start: int, end: int) -> str:
     return text.strip(" \t\n.,;:")
 
 
+# Entries whose senses may stand without a gloss of their own: ftxey, whose
+# conj. sense gives its two readings as equal ways in two unlabelled uses.
+GLOSSLESS_SENSES = {"ftxey"}
+
+# What a sense's gloss is not: its labels, notes and citations.
+NOT_GLOSS = ("Grammar", "Category", "Note", "Source", "Variant", "Variant*", "InfixPositions", "Control")
+
+
+def sense_gloss(sense: Macro, children: list[Macro]) -> str:
+    """The gloss a sense writes before its first use or example."""
+    body = sense.arguments[0]
+    top = [child for child in children if child.container is body]
+    stops = [child.start for child in top if child.name in ("Use", "Example", "Example*")]
+    end = min(stops, default=body.end)
+    text = sense.source[body.start:end]
+    for child in sorted(top, key=lambda child: child.start, reverse=True):
+        if child.name in NOT_GLOSS and child.end <= end:
+            text = text[: child.start - body.start] + text[child.end - body.start :]
+    return text.strip(" \t\n.,;:()")
+
+
 def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Senses, uses and sub-uses, and what a part may hold."""
     children = children_of(macros)
@@ -1677,13 +1698,29 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     yield child, f"\\{child.name} in a lone \\Sense; it belongs in the head"
                 elif child.name in LISTS:
                     yield child, f"\\{child.name} in a lone \\Sense; put it after the \\Sense"
+        named = any(
+            child.name == "Category" and child.arguments[0].text.strip() in NAME_CATEGORIES
+            for child in top
+        )
         for sense in senses:
             sense_body = sense.arguments[0]
             uses = [
                 child for child in children[sense]
                 if child.name == "Use" and child.container is sense_body
             ]
-            if uses and not uses[0].option and not scope.source[sense_body.start:uses[0].start].strip():
+            unlabelled_first = bool(
+                uses and not uses[0].option and not scope.source[sense_body.start:uses[0].start].strip()
+            )
+            if (
+                not named and not unlabelled_first
+                and anchor_of(scope) not in GLOSSLESS_SENSES
+                and not sense_gloss(sense, children[sense])
+            ):
+                yield sense, (
+                    f"\\Sense of {anchor_of(scope)!r} has no gloss of its own: write it "
+                    "before the first \\Use or example"
+                )
+            if unlabelled_first:
                 yield uses[0], (
                     "gloss in an unlabelled first \\Use: write it in the \\Sense, "
                     "or label the use"
@@ -1725,6 +1762,83 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield types[senses[0]][0], (
                 f"{which} \\Grammar{{{written[0]}}}; it belongs in the head"
             )
+
+
+# Unlabelled uses ruled to stand: equal ways of one sense (ftxey, wä) and the
+# correlative comparisons of nän and 'ul, each use a \Phrase.
+UNLABELLED_USES = {"ftxey", "wä", "nän", "'ul"}
+# Entries whose variants may stand in a use that is no case use: sa (sivako)
+# and tsenge (the suffix -tseng in its use as a suffix).
+VARIANT_USES = {"sa", "tsenge"}
+# Word types whose readings differ: never two of them in one \Grammar.
+RULED_APART = (
+    ({"vtr."}, {"vin."}),
+    ({"v.", "vtr.", "vin."}, {"modal"}),
+    ({"n.", "part."}, {"intj."}),
+    ({"adv.", "adj."}, {"conj."}),
+)
+# A use label naming a word type: the word type takes a sense instead.
+WORD_TYPE_LABEL_PATTERN = re.compile(r"(?:as )?(?:vtr|vin)\.|(?:in)?transitive use")
+
+
+def is_affix(anchor: str) -> bool:
+    return anchor.startswith(("-", "<")) or anchor.endswith(("-", "+"))
+
+
+def check_entry_structure(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """The shape of an entry: no empty or unlabelled use, no word type as a
+    use label, word types whose readings differ in senses of their own, a
+    variant in the head (or opening a sense, or in a case use), and a word
+    before the affix spelled alike."""
+    # idiom, ph. and conv. name a kind of use as well as a word type
+    word_types = set(GRAMMAR) - {"idiom", "ph.", "conv."}
+    for macro in macros:
+        headword = enclosing_headword(macro)
+        entry = anchor_of(headword) if headword is not None else None
+        if macro.name in LABELLED:
+            if not macro.arguments[-1].text.strip():
+                yield macro, f"\\{macro.name} with an empty body; drop it or give it its text"
+            if macro.name == "Use" and macro.option is None and entry not in UNLABELLED_USES:
+                yield macro, "\\Use without a label; label it or write its text in the \\Sense"
+            labels = [label.strip() for label in (macro.option or "").split(",")]
+            if any(label in word_types or WORD_TYPE_LABEL_PATTERN.fullmatch(label) for label in labels):
+                yield macro, (
+                    f"\\{macro.name} label {macro.option!r} names a word type; give the word type a \\Sense"
+                )
+        elif macro.name == "Grammar" and not in_label(macro) and not in_gloss(macro):
+            types = {label.strip() for label in macro.arguments[0].text.split(",")}
+            for first, second in RULED_APART:
+                if types & first and types & second:
+                    yield macro, (
+                        f"\\Grammar{{{macro.arguments[0].text.strip()}}} holds two word types whose "
+                        "readings differ; give each a \\Sense"
+                    )
+        elif macro.name in VARIANTS and not in_gloss(macro):
+            part = enclosing_part(macro)
+            if part is None or entry in VARIANT_USES:
+                continue
+            if part.name == "Sense" and macro.parent is part and opens_container(macro):
+                continue
+            if part.name in LABELLED and (part.option or "").strip().lower() in CASE_LABELS:
+                continue
+            yield macro, "\\Variant below the head; it belongs in the head of its headword or form"
+
+    previous: Macro | None = None
+    for macro in macros:
+        if macro.name != "Headword":
+            continue
+        if (
+            previous is not None
+            and previous.path == macro.path
+            and is_affix(anchor_of(previous))
+            and not is_affix(anchor_of(macro))
+            and spelling(display_of(previous)).strip("-+<>") == spelling(display_of(macro))
+        ):
+            yield previous, (
+                f"affix {anchor_of(previous)!r} stands before the word {anchor_of(macro)!r} "
+                "spelled alike; the word comes first"
+            )
+        previous = macro
 
 
 def check_case_order(parts: list[Macro]) -> Iterator[tuple[Macro, str]]:
@@ -5147,6 +5261,10 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         errors += 1
 
     for macro, message in check_parts(macros):
+        report_error(macro, message)
+        errors += 1
+
+    for macro, message in check_entry_structure(macros):
         report_error(macro, message)
         errors += 1
 

@@ -41,6 +41,7 @@ from validate_dictionary import (
     check_labels,
     label_notices,
     Macro,
+    check_entry_structure,
     check_parts,
     check_lists,
     check_references,
@@ -1596,6 +1597,16 @@ def part_errors(*entries: str) -> list[str]:
     return [message for _, message in check_parts(macros)]
 
 
+def structure_errors(*entries: str) -> list[str]:
+    source = "\n".join(entries)
+    macros = [
+        macro
+        for macro in walk(source, Path("t.tex"), 0, len(source))
+        if macro.complete
+    ]
+    return [message for _, message in check_entry_structure(macros)]
+
+
 def kxu(body: str) -> str:
     return r"\Headword{\B{kxu}}{\Pronunciation{k'u} " + body + "}"
 
@@ -1689,6 +1700,54 @@ class PartTests(unittest.TestCase):
             [],
         )
 
+    def test_sense_without_a_gloss_of_its_own_is_an_error(self) -> None:
+        messages = part_errors(
+            kxu(r"\Grammar{n.} \Sense{\Use[physically]{harm.} \Use[fig.]{hurt.}}"),
+            kxu(r"\Grammar{n.} \Sense{\Example*{x}{y}}"),
+            kxu(r"\Sense{\Grammar{vtr.} harm.} \Sense{\Grammar{vin.} \Note{with \B{x}} \Example*{x}{y}}"),
+        )
+        self.assertEqual(len(messages), 3, messages)
+        self.assertTrue(all("no gloss of its own" in m for m in messages), messages)
+        self.assertEqual(
+            part_errors(
+                kxu(r"\Grammar{n.} \Sense{harm \Note{x}. \Use[fig.]{hurt.}}"),
+                kxu(r"\Grammar{n.} \Category{flora} \Sense{\Note{x} harm. \Example*{x}{y}}"),
+                kxu(r"\Grammar{n.} \Category{male name}. \Sense{\Example*{x}{y}}"),
+            ),
+            [],
+        )
+
+    def test_entry_structure_rules(self) -> None:
+        self.assertEqual(
+            structure_errors(
+                kxu(r"\Grammar{vin.} \Sense{harm. \Use[of people]{x.} \Use[idiom]{y.}}"),
+                kxu(r"\Sense{\Grammar{vtr.} harm (s.t.).} \Sense{\Grammar{vin.} harm.}"),
+                kxu(r"\Grammar{n.} \Sense{harm. \Use[with vtr.]{x.} \Use[conv. phrase]{y.}}"),
+                kxu(r"\Grammar{pn.} \Sense{I. \Use[agentive]{\Variant*[agent.]{kxul}{} x.} \Use[topical]{y.}}"),
+                kxu(r"\Sense{\Grammar{n.} harm.} \Sense{\Grammar{intj.} \Variant[abbr.]{KX}{} ouch.}"),
+                kxu(r"\Grammar{num., adj.} \Sense{harm.}"),
+            ),
+            [],
+        )
+        messages = structure_errors(
+            kxu(r"\Grammar{n.} \Sense{harm. \Use[of people]{} \Use[b]{y.}}"),
+            kxu(r"\Grammar{n.} \Sense{harm. \Use{x.} \Use{y.}}"),
+            kxu(r"\Grammar{n.} \Sense{harm. \Use[intj.]{x.} \Use[as vin.]{y.}}"),
+            kxu(r"\Grammar{vtr., vin.} \Sense{harm.}"),
+            kxu(r"\Sense{\Grammar{vin., modal} harm.} \Sense{\Grammar{n.} x.}"),
+            kxu(r"\Grammar{n., intj.} \Sense{harm.}"),
+            kxu(r"\Grammar{n.} \Sense{harm. \Example*{x}{y} \Variant[short]{kx}{} \Example*{x}{y}}"),
+        )
+        self.assertEqual(len(messages), 9, messages)
+
+    def test_an_affix_stands_after_the_word_spelled_alike(self) -> None:
+        word = r"\Headword{ke}{\Pronunciation{kE} \Grammar{adv.} \Sense{not.}}"
+        affix = r"\Headword{ke-}{\Pronunciation{kE.} \Grammar{pref.} \Sense{un-.}}"
+        self.assertEqual(structure_errors(word, affix), [])
+        messages = structure_errors(affix, word)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("before the word", messages[0])
+
     def test_entry_without_a_gloss_needs_no_sense(self) -> None:
         self.assertEqual(
             part_errors(
@@ -1732,7 +1791,7 @@ class PartTests(unittest.TestCase):
         messages = part_errors(
             kxu(r"\Grammar{n.} \Sense{harm. \Use{x.}}"),
             kxu(r"\Grammar{n.} \Sense{harm. \Use{x.}} \Sense{damage.}"),
-            kxu(r"\Grammar{n.} \Sense{\Use[a]{harm. \SubUse{x.}} \Use{y.}}"),
+            kxu(r"\Grammar{n.} \Sense{harm. \Use[a]{x. \SubUse{x.}} \Use{y.}}"),
         )
         self.assertEqual(len(messages), 3)
         self.assertTrue(all("lone" in message for message in messages))
@@ -1754,15 +1813,15 @@ class PartTests(unittest.TestCase):
 
     def test_pronunciation_or_dialect_form_in_a_part_is_an_error(self) -> None:
         messages = part_errors(
-            kxu(r"\Grammar{n.} \Sense{\Use[a]{\Pronunciation{k'u} x.} \Use[b]{y.}}"),
-            kxu(r"\Grammar{n.} \Sense{\Use[a]{\Reef{kxù}{k'U} x.} \Use[b]{y.}}"),
+            kxu(r"\Grammar{n.} \Sense{harm. \Use[a]{\Pronunciation{k'u} x.} \Use[b]{y.}}"),
+            kxu(r"\Grammar{n.} \Sense{harm. \Use[a]{\Reef{kxù}{k'U} x.} \Use[b]{y.}}"),
         )
         self.assertEqual(len(messages), 2)
 
     def test_derivatives_in_a_part_is_an_error(self) -> None:
         messages = part_errors(
             kxu(
-                r"\Grammar{n.} \Sense{\Use[a]{x. \Derivatives{\Derivative{kxu}[kxu]{harm}}}"
+                r"\Grammar{n.} \Sense{harm. \Use[a]{x. \Derivatives{\Derivative{kxu}[kxu]{harm}}}"
                 r" \Use[b]{y.}}"
             )
         )
@@ -1771,14 +1830,14 @@ class PartTests(unittest.TestCase):
 
     def test_etymology_in_a_part_is_an_error(self) -> None:
         messages = part_errors(
-            kxu(r"\Grammar{n.} \Sense{\Use[a]{x. \Etymology{\Ref{kxu}{kxu}}} \Use[b]{y.}}")
+            kxu(r"\Grammar{n.} \Sense{harm. \Use[a]{x. \Etymology{\Ref{kxu}{kxu}}} \Use[b]{y.}}")
         )
         self.assertEqual(len(messages), 1)
         self.assertIn("whole headword", messages[0])
 
     def test_part_in_the_wrong_place_is_an_error(self) -> None:
         messages = part_errors(
-            kxu(r"\Grammar{n.} \Sense{\Use[a]{\Sense{x.} \Sense{y.}} \Use[b]{y.}}"),
+            kxu(r"\Grammar{n.} \Sense{harm. \Use[a]{\Sense{x.} \Sense{y.}} \Use[b]{y.}}"),
             kxu(r"\Grammar{n.} \Sense{x.} \SubUse[a]{x.} \SubUse[b]{y.}"),
             r"\SubUse[a]{x.}",
         )
