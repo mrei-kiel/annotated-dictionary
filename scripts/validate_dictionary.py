@@ -23,7 +23,7 @@ from navi_collation import (
     main_ipa,
 )
 from navi_hyphenation import hyphenate, syllables
-from navi_forms import LENITION, shows as navi_shows, tokens as navi_tokens
+from navi_forms import LENITION, shows as navi_shows, tokens as navi_tokens, unquoted
 
 ANCHOR = "anchor"  # defines a hyperlink target
 TARGET = "target"  # links to a hyperlink target
@@ -4682,20 +4682,36 @@ def check_repeated_examples(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
 
 # A label or note that says an example leaves its word out on purpose.
 OMISSION_PATTERN = re.compile(r"\bomit|left out|leave out|in its place", re.IGNORECASE)
+NOTE_PATTERN = re.compile(r"\\Note\s*\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}")
+# A translation that is a meaning: \emph{..} whole, its notes and end mark aside.
+MEANING_PATTERN = re.compile(r"\\emph\s*\{(?:[^{}]|\{[^{}]*\})*\}\s*[.!?]?")
 # A quoted part this long is a cut sentence; shorter ones are phrases and idioms
 # that a sentence may hold translated in its own way.
 CUT_MIN_WORDS = 4
 
 
+def is_meaning(translation: str) -> bool:
+    """The translation gives a meaning (an idiom's, a proverb's), not the words."""
+    return MEANING_PATTERN.fullmatch(NOTE_PATTERN.sub("", translation).strip()) is not None
+
+
+def example_key(macro: Macro) -> str:
+    """The key an \\Example cites; an \\Example* has none."""
+    return " ".join(macro.arguments[-1].text.split()) if macro.name == "Example" else ""
+
+
 def english_words(text: str) -> str:
-    """A translation's words: markup, punctuation and case set aside."""
-    return " ".join(re.sub(r"[^\w']+", " ", spelling(text).replace("’", "'").lower()).split())
+    """A translation's words: markup, quotation marks, punctuation and case set aside."""
+    plain = unquoted(spelling(text)).replace("’", "'")
+    return " ".join(re.sub(r"[^\w']+", " ", plain.lower()).split())
 
 
 def says_word_left_out(macro: Macro, before: int) -> bool:
-    """The labels of the uses an example stands in, or the text between it and
-    the example before it in its argument (a \\Note there), say its word is
-    left out."""
+    """The labels of the uses an example stands in, the text between it and
+    the example before it in its argument (a \\Note there), or a \\Note in its
+    own translation say its word is left out."""
+    if any(OMISSION_PATTERN.search(note) for note in NOTE_PATTERN.findall(macro.arguments[1].text)):
+        return True
     container = macro.container
     if container is not None and OMISSION_PATTERN.search(macro.source, max(container.start, before), macro.start):
         return True
@@ -4721,7 +4737,7 @@ def label_forms(macro: Macro) -> list[str]:
     return forms
 
 
-def placement_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+def check_placement(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Examples that hold no form of their entry's words (any spelling of its
     head, forms and variants, by navi_forms' lenient matcher), unless they say
     the word is left out."""
@@ -4751,29 +4767,37 @@ def placement_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
             continue
         if says_word_left_out(macro, before):
             continue
-        yield macro, "examples without their word", (
+        yield macro, (
             f"\\{macro.name} {spelling(macro.arguments[0].text)!r} holds no form of "
             f"{spelling(head.arguments[1].text)!r}: move it to the entry or form it shows, "
-            "or say in its use that the word is left out"
+            "or say in its use or in a note that the word is left out"
         )
 
 
-def cut_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+def check_cuts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """A sentence of CUT_MIN_WORDS words or more quoted on its own and inside a
-    longer example, its own translation not among the longer one's words."""
+    longer example of the same key, its own translation not among the longer
+    one's words. A sentence another source gives is no cut, and a meaning set
+    in \\emph (an idiom's, a proverb's) is no translation of the words."""
     examples = [macro for macro in macros if macro.name in ("Example", "Example*")]
-    translations: dict[str, str] = {}
+    translations: dict[tuple[str, str], str] = {}
     for macro in examples:
-        translations.setdefault(navi_words(macro.arguments[0].text), english_words(macro.arguments[1].text))
+        if is_meaning(macro.arguments[1].text):
+            continue
+        cited = (navi_words(macro.arguments[0].text), example_key(macro))
+        translations.setdefault(cited, english_words(macro.arguments[1].text))
     for macro in examples:
+        if is_meaning(macro.arguments[1].text):
+            continue
         whole = navi_words(macro.arguments[0].text).split()
         english = f" {english_words(macro.arguments[1].text)} "
         for size in range(CUT_MIN_WORDS, len(whole)):
             for start in range(len(whole) - size + 1):
                 part = " ".join(whole[start : start + size])
-                if part in translations and f" {translations[part]} " not in english:
-                    yield macro, "cut translations", (
-                        f"{part!r} is translated {translations[part]!r} alone, otherwise inside "
+                cited = (part, example_key(macro))
+                if cited in translations and f" {translations[cited]} " not in english:
+                    yield macro, (
+                        f"{part!r} is translated {translations[cited]!r} alone, otherwise inside "
                         f"\\{macro.name} {spelling(macro.arguments[0].text)!r}: a cut takes the words "
                         "its whole's translation gives it"
                     )
@@ -6032,8 +6056,6 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         source_notices(macros),
         label_notices(macros),
         wording_notices(macros),
-        placement_notices(macros),
-        cut_notices(macros),
         ((macro, f"IPA {kind}", message) for macro, kind, message in ipa_notices(macros)),
         (
             (location, kind, message)
@@ -6123,7 +6145,7 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         report_error(macro, message)
         errors += 1
 
-    for location, message in check_examples(macros):
+    for location, message in chain(check_examples(macros), check_placement(macros), check_cuts(macros)):
         report_error(location, message)
         errors += 1
 
