@@ -1837,7 +1837,7 @@ class PartTests(unittest.TestCase):
         messages = part_errors(
             kxu(r"\Grammar{n.} \Sense{\Use[physically]{harm.} \Use[fig.]{hurt.}}"),
             kxu(r"\Grammar{n.} \Sense{\Example*{x}{y}}"),
-            kxu(r"\Sense{\Grammar{vtr.} harm.} \Sense{\Grammar{vin.} \Note{with \B{x}} \Example*{x}{y}}"),
+            kxu(r"\Sense{\Grammar{vin.} harm.} \Sense{\Grammar{vtr.} \Note{with \B{x}} \Example*{x}{y}}"),
         )
         self.assertEqual(len(messages), 3, messages)
         self.assertTrue(all("no gloss of its own" in m for m in messages), messages)
@@ -1854,7 +1854,7 @@ class PartTests(unittest.TestCase):
         self.assertEqual(
             structure_errors(
                 kxu(r"\Grammar{vin.} \Sense{harm. \Use[of people]{x.} \Use[idiom]{y.}}"),
-                kxu(r"\Sense{\Grammar{vtr.} harm (s.t.).} \Sense{\Grammar{vin.} harm.}"),
+                kxu(r"\Sense{\Grammar{vin.} harm.} \Sense{\Grammar{vtr.} hold out.}"),
                 kxu(r"\Grammar{n.} \Sense{harm. \Use[with vtr.]{x.} \Use[conv. phrase]{y.}}"),
                 kxu(r"\Grammar{pn.} \Sense{I. \Use[agentive]{\Variant*[agent.]{kxul}{} x.} \Use[topical]{y.}}"),
                 kxu(r"\Sense{\Grammar{n.} harm.} \Sense{\Grammar{intj.} \Variant[abbr.]{KX}{} ouch.}"),
@@ -1872,6 +1872,9 @@ class PartTests(unittest.TestCase):
             kxu(r"\Grammar{n.} \Sense{harm. \Example*{x}{y} \Variant[short]{kx}{} \Example*{x}{y}}"),
         )
         self.assertEqual(len(messages), 9, messages)
+        messages = structure_errors(kxu(r"\Grammar{vin., vtr.} \Sense{harm.}"))
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("write vtr. alone", messages[0])
 
     def test_an_affix_stands_after_the_word_spelled_alike(self) -> None:
         word = r"\Headword{ke}{\Pronunciation{kE} \Grammar{adv.} \Sense{not.}}"
@@ -1947,6 +1950,34 @@ class PartTests(unittest.TestCase):
         messages = part_errors(kxu(r"\Sense{\Grammar{n.} harm.} \Sense{x.}"))
         self.assertEqual(len(messages), 1)
         self.assertIn("no \\Grammar", messages[0])
+
+    def test_senses_stand_in_the_order_of_their_word_types(self) -> None:
+        self.assertEqual(
+            part_errors(
+                kxu(r"\Sense{\Grammar{vin.} x.} \Sense{\Grammar{vtr.} y.} \Sense{\Grammar{modal} z.}"),
+                kxu(r"\Sense{\Grammar{vtr.} x.} \Sense{\Grammar{vtr.} y.} \Sense{\Grammar{intj., conv.} z.}"),
+                kxu(r"\Sense{\Grammar{pn.} x.} \Sense{\Grammar{n., adv.} y.} \Sense{\Grammar{adj.} z.}"),
+                # every kind of noun stands with n.
+                kxu(r"\Sense{\Grammar{plural n.} x.} \Sense{\Grammar{n.} y.}"),
+            ),
+            [],
+        )
+        for body, later, earlier in (
+            (r"\Sense{\Grammar{vtr.} x.} \Sense{\Grammar{vin.} y.}", "vin.", "vtr."),
+            (r"\Sense{\Grammar{modal} x.} \Sense{\Grammar{vtr.} y.}", "vtr.", "modal"),
+            (r"\Sense{\Grammar{adj.} x.} \Sense{\Grammar{n.} y.}", "n.", "adj."),
+            (r"\Sense{\Grammar{n.} x.} \Sense{\Grammar{adv.} y.} \Sense{\Grammar{n.} z.}", "n.", "adv."),
+            (r"\Sense{\Grammar{pref.} x.} \Sense{\Grammar{pn.} y.}", "pn.", "pref."),
+            # a form's senses too
+            (
+                r"\Grammar{n.} \Sense{x.} \Form{kxuyu}{-yu}{\Pronunciation{k'u.ju} "
+                r"\Sense{\Grammar{adj.} y.} \Sense{\Grammar{n.} z.}}",
+                "n.", "adj.",
+            ),
+        ):
+            messages = part_errors(kxu(body))
+            self.assertEqual(len(messages), 1, messages)
+            self.assertIn(f"typed {later} after one typed {earlier}", messages[0])
 
     def test_one_word_type_in_every_sense_is_an_error(self) -> None:
         messages = part_errors(kxu(r"\Sense{\Grammar{n.} harm.} \Sense{\Grammar{n.} x.}"))

@@ -270,14 +270,23 @@ TOPIC_CASE_PATTERN = re.compile(
 TRANSLATION_MACROS = ("Example", "Example*", "Literally")
 
 # The word types \Grammar holds and the labels \Category holds, each list in
-# the order its labels are written.
+# the order its labels are written; the senses of an entry stand in the order
+# of their word types too.
 GRAMMAR = (
     "inter.", "num.", "ord. num.", "pn.",
     "n.", "countable n.", "uncountable n.", "rarely countable n.", "plural n.",
-    "adj.", "adv.", "v.", "vtr.", "vin.", "modal",
+    "adj.", "adv.", "v.", "vin.", "vtr.", "modal",
     "adp.", "adp.+", "conj.", "part.", "intj.", "onom.", "conv.",
     "pref.", "suf.", "inf.", "circumfix", "ph.", "idiom",
 )
+
+
+def sense_rank(word_type: str) -> int:
+    """Where a sense of this word type stands among an entry's senses: in
+    GRAMMAR's order, every kind of noun (countable n., plural n.) with n."""
+    return GRAMMAR.index("n." if word_type.endswith(" n.") else word_type)
+
+
 # The word types of a verb, which takes infixes.
 VERB_TYPES = {"v.", "vtr.", "vin.", "modal"}
 CATEGORIES = (
@@ -1837,6 +1846,19 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 yield sense, (
                     f"\\Sense has no \\Grammar and the head of {anchor_of(scope)!r} has none"
                 )
+        # senses in the order of their word types, each by its first
+        last: str | None = None
+        for sense in senses:
+            first = label_list(types[sense][0])[0] if types[sense] else None
+            if first not in GRAMMAR:
+                continue
+            if last is not None and sense_rank(first) < sense_rank(last):
+                yield types[sense][0], (
+                    f"\\Sense typed {first} after one typed {last} in {anchor_of(scope)!r}; "
+                    f"senses stand in the order of their word types: {', '.join(GRAMMAR)}"
+                )
+            else:
+                last = first
         written = [
             types[sense][0].arguments[0].text.strip() for sense in senses if types[sense]
         ]
@@ -1855,7 +1877,6 @@ UNLABELLED_USES = {"ftxey", "wä", "nän", "'ul"}
 VARIANT_USES = {"sa", "tsenge"}
 # Word types whose readings differ: never two of them in one \Grammar.
 RULED_APART = (
-    ({"vtr."}, {"vin."}),
     ({"v.", "vtr.", "vin."}, {"modal"}),
     ({"n.", "part."}, {"intj."}),
     ({"adv.", "adj."}, {"conj."}),
@@ -1908,6 +1929,11 @@ def check_entry_structure(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                         f"\\Grammar{{{macro.arguments[0].text.strip()}}} holds two word types whose "
                         "readings differ; give each a \\Sense"
                     )
+            if {"vtr.", "vin."} <= types:
+                yield macro, (
+                    f"\\Grammar{{{macro.arguments[0].text.strip()}}}: a transitive verb used without its object is vtr. "
+                    "still, so write vtr. alone; where the two readings differ, give each a \\Sense"
+                )
         elif macro.name in VARIANTS and not in_gloss(macro):
             part = enclosing_part(macro)
             if part is None or entry in VARIANT_USES:
@@ -3466,7 +3492,7 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
 
 
 # The one verb typed v.: the auxiliary, its forms too; every other verb says
-# vtr., vin. or both.
+# vtr. or vin.
 PLAIN_VERB = "si"
 # The Human figures and zero, numbers that are no adjective: num. alone. Every
 # other cardinal is num., adj., a fraction num., n.
@@ -3516,7 +3542,7 @@ def check_label_families(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             if "v." in types and (headword is None or anchor_of(headword) != PLAIN_VERB):
                 yield macro, (
                     f"{anchor_of(entry)!r} typed v.: only the auxiliary {PLAIN_VERB} is; "
-                    "write vtr. or vin., or both, vtr., vin."
+                    "write vtr. or vin."
                 )
             if types == ["num."] and anchor_of(entry) not in BARE_NUMBERS:
                 yield macro, (
