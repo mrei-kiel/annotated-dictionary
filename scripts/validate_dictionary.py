@@ -361,7 +361,7 @@ FOREST_SOUNDS = (
     "p", "t", "k", "'", "P", "f", "s", "h", "v", "z", "m", "n", "N", "l", "R",
     "w", "j", r"\t{ts}", r"\s{r}", r"\s{l}", r"\textcorner", LENGTH,
 )
-REEF_SOUNDS = FOREST_SOUNDS + ("U", REEF_AE, "b", "d", "g", "S", r"\t{tS}")
+REEF_SOUNDS = FOREST_SOUNDS + ("U", REEF_AE, "b", "d", "g", "S", r"\t{tS}")  # \uU: check_reef_forms
 # A colloquial pronunciation may nasalise a vowel: vonvä' [v\~{o}."v\ae{}P].
 COLLOQUIAL_SOUNDS = {r"\~{o}"}
 UNUSUAL_MARKS = (r"\-",)
@@ -410,7 +410,6 @@ REEF_SPELLING_SOUNDS = {
     **SPELLING_SOUNDS,
     "ù": (("U",),), "ä": ((r"\ae",), (REEF_AE,)), "px": (("p", "'"), ("b",)), "tx": (("t", "'"), ("d",)),
     "kx": (("k", "'"), ("g",)), "tsy": ((r"\t{tS}",),), "sy": (("S",),),
-    **{letter: ((letter,),) for letter in "bdg"},  # dùmtsä'wll
 }
 
 OPTION_PATTERN = re.compile(r"\s*\[(?P<option>[^\]{}]*)\]")
@@ -2283,27 +2282,36 @@ def check_forest_u(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
 PLAIN_AE_PATTERN = re.compile(r"\\ae(?![A-Za-z])")
 
 
+def stress_syllables(ipa: str) -> Iterator[tuple[str, bool | None]]:
+    """Each syllable of an IPA spelling as written, and whether it is
+    stressed: True with a stress mark or as a word's one syllable, False
+    beside a stressed one, None in a longer word without a mark."""
+    for word in ipa_words(ipa):
+        syllables = [part for part in re.split(r'\.|(?=")(?<!")', word) if part.strip()]
+        for syllable in syllables:
+            if '"' in syllable or len(syllables) == 1:
+                yield syllable.strip(), True
+            else:
+                yield syllable.strip(), False if '"' in word else None
+
+
 def check_reef_ae(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
     """A Reef form's ä: unstressed, it may be spoken ae or E and is written
     \\aeE; stressed, or in a word of one syllable, it stays \\ae. A word of
     more syllables with no stress mark is left alone. The word is split at
     its dots and before its stress marks (the first of a secondary's two)."""
     said = f"\\{macro.name} {ipa.strip()!r}"
-    for word in ipa_words(ipa):
-        syllables = [part for part in re.split(r'\.|(?=")(?<!")', word) if part.strip()]
-        stressed_word = '"' in word
-        for syllable in syllables:
-            stressed = '"' in syllable or len(syllables) == 1
-            if stressed and REEF_AE in syllable:
-                yield macro, (
-                    f"{said} has {REEF_AE} in the stressed syllable {syllable.strip()!r}: "
-                    "a stressed ä stays \\ae"
-                )
-            elif not stressed and stressed_word and PLAIN_AE_PATTERN.search(syllable):
-                yield macro, (
-                    f"{said} has \\ae in the unstressed syllable {syllable.strip()!r}: "
-                    f"write it {REEF_AE} (Reef ae or E)"
-                )
+    for syllable, stressed in stress_syllables(ipa):
+        if stressed and REEF_AE in syllable:
+            yield macro, (
+                f"{said} has {REEF_AE} in the stressed syllable {syllable!r}: "
+                "a stressed ä stays \\ae"
+            )
+        elif stressed is False and PLAIN_AE_PATTERN.search(syllable):
+            yield macro, (
+                f"{said} has \\ae in the unstressed syllable {syllable!r}: "
+                f"write it {REEF_AE} (Reef ae or E)"
+            )
 
 
 def ipa_sound(token: re.Match[str]) -> str:
@@ -2720,7 +2728,7 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     typed: dict[Macro, Macro] = {}
     previous_end: dict[Path, int] = {}
     affixes = affix_entries(macros)
-    main_forest_ipa: dict[Path, str] = {}  # the last non-colloquial \Pronunciation's
+    main_forest_ipa: dict[Path, str] = {}  # the head's first \Pronunciation's
     for macro in macros:
         if macro.name == "Grammar":
             entry = enclosing_headword(macro)
@@ -2744,10 +2752,10 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"\\Pronunciation {forest_ipa.strip()!r} is a fragment: a pronunciation, "
                     "a colloquial one too, says the whole word"
                 )
-            if macro.option != COLLOQUIAL:
-                main_forest_ipa[macro.path] = forest_ipa
             follows = previous_end.get(macro.path)
             adjacent = follows is not None and not macro.source[follows : macro.start].strip()
+            if not adjacent:  # the first of the pronunciations standing together
+                main_forest_ipa[macro.path] = forest_ipa
             if macro.option == COLLOQUIAL and not adjacent:
                 yield macro, (
                     f"\\Pronunciation[{COLLOQUIAL}] must follow another \\Pronunciation"
@@ -2836,8 +2844,8 @@ NAVI_VOWELS = "aäeiìouù"
 STOP_BETWEEN_VOWELS_PATTERN = re.compile(rf"(?<=[{NAVI_VOWELS}])'(?=[{NAVI_VOWELS}])", re.IGNORECASE)
 STOP_BETWEEN_IDENTICAL_PATTERN = re.compile(rf"([{NAVI_VOWELS}])'(?=\1)", re.IGNORECASE)
 # Reef forms spelled otherwise than their head, by the Reef spelling: pe+ before
-# 'e keeps both vowels (peekxinùm), and one word writes Reef's voiced stop.
-REEF_SPELLED_OTHERWISE = {"peekxinùm": "pekxinum", "dùmtsä'wll": "txumtsä'wll"}
+# 'e keeps both vowels (peekxinùm).
+REEF_SPELLED_OTHERWISE = {"peekxinùm": "pekxinum"}
 # The Forest clusters Reef says as one sound, in one syllable: sy [S], tsy [tS].
 REEF_CLUSTERS = ((("s", "j"), "[S]"), ((r"\t{ts}", "j"), r"[\t{tS}]"))
 # The ejectives Reef voices where they start a syllable, and where they close
@@ -2873,8 +2881,13 @@ def keeps_rime(forest_ipa: str, rimes: set[tuple[str, ...]]) -> bool:
 def said_otherwise_in_reef(ipa: str) -> list[str]:
     """What of an IPA Reef says otherwise, each named by Reef's sound: sy and
     tsy in a syllable, an ejective starting a syllable, and one closing a
-    syllable before a voiced stop (in a Reef IPA, where the next is voiced)."""
+    syllable before a voiced stop (in a Reef IPA, where the next is voiced);
+    Forest's closed u, tense or lax in Reef, and its unstressed ä."""
     found: list[str] = []
+    if FOREST_U in ipa:
+        found.append("[u] or [U]")
+    if any(stressed is False and PLAIN_AE_PATTERN.search(syllable) for syllable, stressed in stress_syllables(ipa)):
+        found.append(f"{REEF_AE} unstressed")
     for word in ipa_words(ipa):
         syllables = ipa_syllable_sounds(word)
         for index, sounds in enumerate(syllables):
@@ -2896,11 +2909,11 @@ def check_reef_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Where a head needs a Reef form of its own, and how a Reef form is
     spelled. A head (headword, form, variant) needs one where Reef says it
     otherwise: with a glottal stop between identical vowels, which Reef
-    drops; with sy or tsy in a syllable, or an ejective starting one or
-    closing one before such a one; as the form or variant of a head
+    drops; with sy or tsy in a syllable, an ejective starting one or
+    closing one before such a one, a closed u or an unstressed ä; as the form or variant of a head
     with a lax ù, as a phrase on a word with a Reef form, or as a headword
     whose \\Etymology names a word with a lax ù, where its own pronunciation
-    keeps that syllable. A Reef form is spelled as its head, but for ù and
+    keeps that syllable. Such a one's Reef form has the lax U too. A Reef form is spelled as its head, but for ù and
     the glottal stop between vowels, and keeps none between identical ones."""
     heads = [macro for macro in macros if macro.name in ("Headword", FORM_MACRO, *VARIANTS)]
     reef_of: dict[int, Macro] = {}
@@ -2931,12 +2944,31 @@ def check_reef_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         reef = reef_of.get(id(head)) if head is not None else None
         return lax_rimes(reef.arguments[1].text) if reef is not None else set()
 
+    def lax_source(head: Macro, word: str, ipa: str) -> str | None:
+        """What a head has its lax ù from, where its pronunciation keeps it:
+        its head, a word of its phrase, or a word in its \\Etymology."""
+        if head.name == FORM_MACRO:
+            base = enclosing_headword(head)
+        else:
+            base = head.parent if head.name in VARIANTS else None
+        if base is not None and keeps_rime(ipa, rimes_of(base)):
+            return f"its head {spelling(head_display_and_ipa(base)[0])!r}"
+        for part in word.split() if " " in word else ():
+            if rimes_of(by_spelling.get(part)):
+                return f"{part!r}, a word of the phrase"
+        for etymon in etymons.get(id(head), []):
+            if keeps_rime(ipa, rimes_of(etymon)):
+                return f"{anchor_of(etymon)!r} in its \\Etymology"
+        return None
+
     for head in heads:
         display, ipa = head_display_and_ipa(head)
         word = spelling(display)
         reef = reef_of.get(id(head))
+        source = lax_source(head, word, ipa) if (ipa or "").strip() else None
         if reef is not None:
             reef_word = spelling(reef.arguments[0].text)
+            reef_ipa = reef.arguments[1].text
             if STOP_BETWEEN_IDENTICAL_PATTERN.search(reef_word.lower().replace("ù", "u")):
                 yield reef, (
                     f"\\Reef {reef_word!r} keeps a glottal stop between identical vowels: "
@@ -2948,53 +2980,31 @@ def check_reef_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"\\Reef {reef_word!r} is not spelled as its head {word!r}: a Reef form "
                     "differs in ù and in the glottal stop between vowels only"
                 )
-            for said in said_otherwise_in_reef(reef.arguments[1].text):
+            for said in said_otherwise_in_reef(reef_ipa):
+                if said.startswith(REEF_AE):
+                    continue  # check_reef_ae reports it
                 yield reef, (
-                    f"\\Reef {reef.arguments[1].text.strip()!r} keeps a Forest sound: "
-                    f"Reef says it {said}"
+                    f"\\Reef {reef_ipa.strip()!r} keeps a Forest sound: Reef says it {said}"
                 )
-            continue
-        if STOP_BETWEEN_IDENTICAL_PATTERN.search(word):
+            if source is not None and not lax_rimes(reef_ipa):
+                yield reef, (
+                    f"\\Reef {reef_ipa.strip()!r} has no lax U: {word!r} keeps the lax ù of {source}"
+                )
+        elif source is not None:
+            yield head, (
+                f"\\{head.name} {word!r} keeps the lax ù of {source} and has no \\Reef: "
+                "give its own"
+            )
+        elif STOP_BETWEEN_IDENTICAL_PATTERN.search(word):
             yield head, (
                 f"\\{head.name} {word!r} has a glottal stop between identical vowels and no "
                 "\\Reef: Reef leaves it out; give its Reef form"
             )
-            continue
-        if not (ipa or "").strip():
-            continue
-        said = said_otherwise_in_reef(ipa)
-        if said:
+        elif (ipa or "").strip() and (said := said_otherwise_in_reef(ipa)):
             yield head, (
                 f"\\{head.name} {word!r} has no \\Reef: Reef says it otherwise, with "
-                f"{' and '.join(said)}; give its Reef form, spelled alike"
+                f"{' and '.join(said)}; give its Reef form"
             )
-            continue
-        if head.name == "Headword":
-            base = None
-        elif head.name == FORM_MACRO:
-            base = enclosing_headword(head)
-        else:
-            base = head.parent
-        if base is not None and keeps_rime(ipa, rimes_of(base)):
-            yield head, (
-                f"\\{head.name} {word!r} keeps the lax ù of its head "
-                f"{spelling(head_display_and_ipa(base)[0])!r} and has no \\Reef: give its own"
-            )
-            continue
-        named = [part for part in word.split() if part in by_spelling] if " " in word else []
-        if named:
-            yield head, (
-                f"\\{head.name} {word!r} holds {named[0]!r}, a word with a \\Reef, and has "
-                "none: give the phrase its own"
-            )
-            continue
-        for etymon in etymons.get(id(head), []):
-            if keeps_rime(ipa, rimes_of(etymon)):
-                yield head, (
-                    f"\\Headword {word!r} keeps the lax ù of {anchor_of(etymon)!r} in its "
-                    "\\Etymology and has no \\Reef: give its own"
-                )
-                break
 
 
 def said_alike(first: str, second: str) -> bool:

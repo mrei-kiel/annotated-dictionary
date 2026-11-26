@@ -5169,7 +5169,7 @@ class ReefGlottalStopTests(unittest.TestCase):
         self.assertEqual(len(reef_form_errors(entry)), 2)
 
     def test_stop_between_other_vowels_or_after_a_consonant_passes(self) -> None:
-        for display, ipa in ((r"\cp{fra}'u", '"fRa.Pu'), (r"mun\cp{'i}", r'm\uU n."Pi'), ("'a'", "PaP")):
+        for display, ipa in ((r"\cp{fra}'u", '"fRa.Pu'), (r"tan\cp{'i}", 'tan."Pi'), ("'a'", "PaP")):
             with self.subTest(display=display):
                 self.assertEqual(reef_form_errors(reef_head(display, ipa)), [])
 
@@ -5213,7 +5213,7 @@ class ReefDerivedTests(unittest.TestCase):
 
     def test_form_without_the_lax_syllable_passes(self) -> None:
         # tùlkun: the form's closed u is the tense one
-        form = r" \Form{kunpe}{-pe}{\Pronunciation{k\uU n.pE} \Grammar{inter.} \Sense{x.}}"
+        form = r" \Form{kunpe}{-pe}{\Pronunciation{k\uU n.pE} \Reef{kunpe}{kun.pE} \Grammar{inter.} \Sense{x.}}"
         entry = reef_head(r"\cp{tul}kun", r'"t\uU l.k\uU n', r'\Reef{\cp{tùl}kun}{"tUl.kun} ', form)
         self.assertEqual(reef_form_errors(entry), [])
 
@@ -5227,7 +5227,14 @@ class ReefDerivedTests(unittest.TestCase):
         self.assertEqual(reef_form_errors(PUK, good), [])
 
     def test_phrase_on_other_words_passes(self) -> None:
-        self.assertEqual(reef_form_errors(PUK, reef_head("pukä si", r'"pu.k\ae{} s*i')), [])
+        phrase = reef_head("pukä si", r'"pu.k\ae{} s*i', r'\Reef{pukä si}{"pu.k\aeE{} s*i} ')
+        self.assertEqual(reef_form_errors(PUK, phrase), [])
+
+    def test_reef_form_of_a_derived_word_keeps_the_lax_u(self) -> None:
+        tense = reef_head(r"tì\cp{puk}", r'tI."p\uU k\textcorner', r'\Reef{tì\cp{puk}}{tI."puk\textcorner} ', r" \Etymology{puk}")
+        messages = reef_form_errors(PUK, tense)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("no lax U", messages[0])
 
     def test_headword_derived_from_a_lax_word_needs_a_reef_form(self) -> None:
         derived = reef_head(r"tì\cp{puk}", r'tI."p\uU k\textcorner', "", r" \Etymology{puk}")
@@ -5275,6 +5282,24 @@ class ReefSaidOtherwiseTests(unittest.TestCase):
                 self.assertEqual(len(reef_form_errors(entry)), 1)
         entry = reef_head(r"a\cp{txkxe}", 'at\'."k\'E', r'\Reef{a\cp{txkxe}}{ad."gE} ')
         self.assertEqual(reef_form_errors(entry), [])
+
+    def test_head_with_a_closed_u_or_an_unstressed_ae_needs_a_reef_form(self) -> None:
+        for display, ipa, reef in (
+            ("tsun", r"\t{ts}\uU n", r"\Reef{tsun}{\t{ts}un} "),
+            (r"sä\cp{nu}me", r's\ae."nu.mE', r'\Reef{sä\cp{nu}me}{s\aeE."nu.mE} '),
+        ):
+            with self.subTest(display=display):
+                self.assertEqual(len(reef_form_errors(reef_head(display, ipa))), 1)
+                self.assertEqual(reef_form_errors(reef_head(display, ipa, reef)), [])
+
+    def test_reef_form_keeping_the_forest_u_is_an_error(self) -> None:
+        entry = reef_head("txun", r"t'\uU n", r"\Reef{txun}{d\uU n} ")
+        self.assertEqual(len(reef_form_errors(entry)), 1)
+
+    def test_stressed_ae_and_open_u_pass(self) -> None:
+        for display, ipa in ((r"\cp{wä}te", r'"w\ae.tE'), ("'u", "Pu"), ("kä", r"k\ae")):
+            with self.subTest(display=display):
+                self.assertEqual(reef_form_errors(reef_head(display, ipa)), [])
 
     def test_s_and_y_in_two_syllables_pass(self) -> None:
         self.assertEqual(reef_form_errors(reef_head(r"\cp{tìs}yì", '"tIs.jI')), [])
