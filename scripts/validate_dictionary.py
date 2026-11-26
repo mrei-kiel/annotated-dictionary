@@ -374,7 +374,8 @@ REEF_SPELLING_SOUNDS = {
 
 OPTION_PATTERN = re.compile(r"\s*\[(?P<option>[^\]{}]*)\]")
 MACRO_PATTERN = re.compile(r"\\(?:(?P<name>[A-Za-z]+)|.)", re.DOTALL)
-FINAL_PERIOD_PATTERN = re.compile(r"\.\}*$")
+# a derivative gloss ends in no period of its own; an abbreviation's is not one
+FINAL_PERIOD_PATTERN = re.compile(r"(?<!s\.t)(?<!s\.o)(?<!etc)\.\}*$")
 
 # Reference displays are compared with the target's headword without these.
 SUPERSCRIPT_PATTERN = re.compile(r"\\textsuperscript\s*\{(?:[^{}]|\{[^{}]*\})*\}")
@@ -1295,9 +1296,9 @@ def entry_word_types(macros: list[Macro]) -> dict[str, set[str]]:
     return kinds
 
 
-# Derivative glosses that cannot be a cut of their target's: ayngenga's names
-# its target's base (form of aynga) in a bracket, kuma's opens with a usage note.
-GLOSS_CUT_EXCEPTIONS = {"ayngenga", "kuma"}
+# Derivative glosses that cannot be a cut of their target's: kuma's opens
+# with a usage note.
+GLOSS_CUT_EXCEPTIONS = {"kuma"}
 GLOSS_LABEL_PATTERN = re.compile(r"\s*\(\\(?:Grammar|Category)\{[^}]*\}\)")
 
 
@@ -1308,7 +1309,7 @@ def gloss_words(text: str) -> str:
     text = re.sub(r"\\(?:Literally|Scientific|Source)\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}", "", text)
     text = re.sub(r"\\Ref(?:\[[^\]]*\])?\{[^}]*\}\{([^}]*)\}", r"\1", text)
     text = re.sub(r"\\Ref(?:\[[^\]]*\])?\{([^}]*)\}", r"\1", text)
-    text = re.sub(r"\\Note\{((?:[^{}]|\{[^{}]*\})*)\}", r"(\1)", text)
+    text = re.sub(r"\\Note\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}", r"(\1)", text)
     text = re.sub(r"\\(?:emph|textit|N|B|I)\{((?:[^{}]|\{[^{}]*\})*)\}", r"\1", text)
     text = text.replace("\\hyp{}", "-").replace("\\slash", "/").replace("\\-", "").replace("~", " ")
     text = re.sub(r"\\[A-Za-z]+\*?(\[[^\]]*\])?", "", text)
@@ -3283,6 +3284,159 @@ def label_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
     yield from headwords_like_forms(macros)
 
 
+# One thing said one way across like entries (the wording rulings): spellings,
+# abbreviations, use labels and the shape of a gloss, in English text only.
+BRITISH_SPELLINGS = {
+    "grey": "gray", "pretence": "pretense", "specialise": "specialize", "specialises": "specializes",
+    "specialised": "specialized", "travelling": "traveling", "traveller": "traveler",
+    "travellers": "travelers", "dialogues": "dialogs", "likeable": "likable", "axe": "ax",
+}
+# The losing spelling of a name, and the ruled one; Na'vi keeps its own.
+NAME_SPELLINGS = {
+    "Skypeople": "Sky People", "skypeople": "Sky People", "Skyperson": "Sky Person",
+    "skyperson": "Sky Person", "Omatikaya": "Omaticaya",
+}
+WORDING_WORD_PATTERN = re.compile(
+    r"\b(" + "|".join(sorted(BRITISH_SPELLINGS | NAME_SPELLINGS, key=len, reverse=True)) + r")\b"
+)
+# A form ruled out wherever English text holds it, and what to write.
+WORDING_PATTERNS = (
+    (re.compile(r"pseudo\\hyp\{\}vowel"), "pseudovowel"),
+    (re.compile(r"\\N\*?\{Omatikaya\}"), "Omaticaya, the clan's English name"),
+    (re.compile(r"\bi\.e\.,"), "i.e. without a comma"),
+    (re.compile(r"\be\.g\.[,:]"), "e.g. and a space"),
+    (re.compile(r"deferential/ceremonial|deferential or ceremonial form"), "deferential or ceremonial"),
+    (re.compile(r"\bpron\.s?"), "pn. (pn.s), the dictionary's abbreviation"),
+    (re.compile(r"\\emph\{(?:on|to) (?:nouns|verbs|adjectives|adverbs|pronouns)\b"), "the word types abbreviated: on n.s, v.s, adj.s, pn.s"),
+)
+# A use label's losing form, and the family's ruled one.
+LOSING_LABELS = {
+    "idioms": "idiom", "idiomatic use": "idiom", "idiomatic uses": "idiom",
+    "proverbial expression": "proverb", "conv. phrase": "conv.", "conversational expressions": "conv.",
+    "expression": "conv.", "phrase": "conv.", "set phrase": "conv.", "idiom, conv.": "conv. idiom",
+    "metaphorically": "fig.", "metaphorical": "fig.", "of weather": "of the weather",
+    "for astronomical bodies setting": "of astronomical bodies setting", "locally": "local",
+    "locative": "local", "of time": "temporal", "physically": "physical",
+    "of telling time": "to tell time", "colloquially": "coll.",
+}
+# An infix of tense, aspect or mood says `to form the ..'; `to indicate' is
+# the attitude infixes' (‹äng›, ‹ei›, ‹uy›).
+INDICATE_TENSE_PATTERN = re.compile(r"\\emph\{to indicate [^{}]*\b(?:past|future|subjunctive|aspect|participle)\b")
+# A gloss's period before a note that ends its sense: the note goes before the period.
+NOTE_AFTER_PERIOD_PATTERN = re.compile(
+    r"(?<=[^\s.])(?<!s\.t)(?<!s\.o)(?<!etc)\.\s+\\Note\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}\s*"
+    r"(?=$|\\Example|\\Source|\\Use|\\SubUse)"
+)
+NAVI_ARGUMENT_PATTERN = re.compile(r"\\(?:B|N\*?|I)\s*\{[^{}]*\}")
+PLACEHOLDER_PATTERN = re.compile(r"\b(?:something|someone|somebody)\b")
+# The tì- and sä- nouns' notes: abstract concept, particular instance.
+UNRULED_ABSTRACT_NOTES = frozenset({
+    "abstract", "abstract idea", "in general, abstract idea", "general sense", "in general",
+    "specific instance", "concrete concept", "instance",
+})
+
+
+def english_texts(macros: list[Macro]) -> Iterator[tuple[Macro, str, bool]]:
+    """Each English argument's own text (macros inside it blanked, Na'vi in
+    \\B, \\N and \\I blanked), and whether it is a translation or a literal
+    reading or stands in one (a note in a translation), which the
+    placeholder notice leaves alone."""
+    children = children_of(macros)
+    for macro in macros:
+        arguments = [macro.label] if macro.label is not None else []
+        index = ENGLISH_ARGUMENTS.get(macro.name)
+        if index is not None and index < len(macro.arguments):
+            arguments.append(macro.arguments[index])
+        translation, inside = False, macro
+        while inside is not None and not translation:
+            translation = inside.name in ("Example", "Example*", "Literally")
+            inside = inside.parent
+        for argument in arguments:
+            yield macro, own_text(macro, argument, children[macro]), translation
+
+
+def head_word_types(entry: Macro, children: dict[Macro, list[Macro]]) -> set[str]:
+    """The word types a headword's or form's head gives."""
+    return {
+        label
+        for child in children[entry]
+        if child.name == "Grammar" and child.container is entry.arguments[-1]
+        for label in label_list(child)
+    }
+
+
+def check_wording(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """The wording rulings: American spelling and the names' ruled spelling in
+    English text; i.e., e.g., the honorific and the word types as ruled; one
+    form per use label family; an infix's function in italics, `to form the'
+    for a tense; a verb's gloss a bare infinitive; a note before the period."""
+    for macro, text, _ in english_texts(macros):
+        for pattern, ruled in WORDING_PATTERNS:
+            for match in pattern.finditer(text):
+                yield macro, f"{match.group()!r} in English text: write {ruled}"
+        for match in WORDING_WORD_PATTERN.finditer(NAVI_ARGUMENT_PATTERN.sub(" ", text)):
+            word = match.group()
+            ruled = BRITISH_SPELLINGS.get(word) or NAME_SPELLINGS[word]
+            yield macro, f"{word!r} in English text: write {ruled!r}"
+    for macro in macros:
+        if macro.name in LABELLED and macro.label is not None:
+            label = macro.label.text.strip()
+            ruled = LOSING_LABELS.get(label) or ("fig., " + label[len("metaphorically "):] if label.startswith("metaphorically ") else None)
+            if ruled:
+                yield macro, f"use label {label!r}: its family writes {ruled!r}"
+    children = children_of(macros)
+    kinds = entry_word_types(macros)
+    owners = {anchor_of(m): m for m in macros if m.name in DERIVED_ANCHOR}
+    for macro in macros:
+        if macro.name == "Sense":
+            entry = macro.parent
+            while entry is not None and entry.name not in DERIVED_ANCHOR:
+                entry = entry.parent
+            if entry is None:
+                continue
+            own = own_text(macro, macro.arguments[0], children[macro]).strip()
+            raw = macro.arguments[0].text
+            # the sense's own gloss: up to its first example, use, phrase or list
+            body = macro.arguments[0]
+            gloss_end = min(
+                (child.start for child in children[macro]
+                 if child.container is body and child.name in ("Example", "Example*", "Phrase", FORM_MACRO) + PARTS + LISTS),
+                default=body.end,
+            )
+            if NOTE_AFTER_PERIOD_PATTERN.search(macro.source[body.start:gloss_end].rstrip()):
+                yield macro, "a note after the gloss's period: write it before the period, gloss \\Note{..}."
+            if any(child.name == "InfixSlot" for child in children[entry]):
+                if own.startswith("("):
+                    yield macro, f"{anchor_of(entry)!r}: an infix's function in italics, \\emph{{to ..}}., not in brackets"
+                if INDICATE_TENSE_PATTERN.search(raw):
+                    yield macro, f"{anchor_of(entry)!r}: a tense, aspect or mood infix says \\emph{{to form the ..}}"
+            types = {label for child in children[macro] if child.name == "Grammar" for label in label_list(child)}
+            if not types:
+                types = head_word_types(entry, children)
+            if types & VERB_TYPES and own.startswith("to "):
+                yield macro, f"{own.split('.')[0][:40]!r}: a verb's gloss is a bare infinitive"
+        elif macro.name == "Derivative":
+            target = macro.arguments[0].text.strip()
+            gloss = macro.arguments[2].text.strip()
+            if target in owners and "v." in kinds.get(target, set()) and gloss.startswith("to "):
+                yield macro, f"{gloss[:40]!r}: a verb's gloss is a bare infinitive"
+
+
+def wording_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+    """A placeholder spelled out (s.o., s.t. where one is meant; the word may
+    be the gloss itself); a tì- or sä- noun's note worded otherwise than
+    abstract concept or particular instance."""
+    for macro, text, translation in english_texts(macros):
+        if translation:
+            continue
+        for match in PLACEHOLDER_PATTERN.finditer(text):
+            yield macro, "placeholders", f"{match.group()!r}: write s.o. or s.t. where a placeholder is meant"
+        if macro.name == "Note" and text.strip() in UNRULED_ABSTRACT_NOTES:
+            yield macro, "abstract and instance notes", (
+                f"\\Note{{{text.strip()}}}: a tì- noun's note is abstract concept, a sä- noun's particular instance"
+            )
+
+
 def variant_labels(macro: Macro) -> str:
     """A variant's or redirect's labels, normalised for comparison."""
     return ", ".join(label.strip() for label in (macro.option or "").split(",") if label.strip())
@@ -5229,6 +5383,7 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         part_order_notices(macros),
         source_notices(macros),
         label_notices(macros),
+        wording_notices(macros),
         placement_notices(macros),
         cut_notices(macros),
         ((macro, f"IPA {kind}", message) for macro, kind, message in ipa_notices(macros)),
@@ -5285,6 +5440,10 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         errors += 1
 
     for macro, message in check_names(macros):
+        report_error(macro, message)
+        errors += 1
+
+    for macro, message in check_wording(macros):
         report_error(macro, message)
         errors += 1
 

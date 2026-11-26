@@ -38,6 +38,8 @@ from validate_dictionary import (
     homograph_key,
     main,
     check_label_families,
+    check_wording,
+    wording_notices,
     check_labels,
     label_notices,
     Macro,
@@ -189,6 +191,30 @@ class DerivativeGlossTests(unittest.TestCase):
             with self.subTest(gloss=gloss):
                 parent = rf"\Headword{{\B{{nari}}}}{{\I{{[na.ri]}} \Grammar{{n.}} \Sense{{eye.}} \Derivatives{{\Derivative{{tìng nari}}{{{gloss}}}}}}}"
                 self.assertEqual(gloss_errors(GLOSS_TARGET, parent), [])
+
+    def test_a_cut_of_a_gloss_whose_note_nests_braces_passes(self) -> None:
+        # glove. \Note{.. \Spoken{mehawn\cp{tsyokx}}{..}}: the note before the period, a cut drops it
+        target = (
+            r"\Headword{\B{hawntsyokx}}{\I{[hawn]} \Grammar{n.}"
+            r" \Sense{glove \Note{plurals usually pronounced \Spoken{mehawn\cp{tsyokx}}{mawn.tsjok}}.}}"
+        )
+        parent = r"\Headword{\B{tsyokx}}{\I{[tsjok]} \Grammar{n.} \Sense{hand.} \Derivatives{\Derivative{hawntsyokx}{glove}}}"
+        self.assertEqual(gloss_errors(target, parent), [])
+
+    def test_a_gloss_ending_in_an_abbreviation_is_no_final_period(self) -> None:
+        def period_errors(gloss: str) -> list[str]:
+            source = (
+                r"\Headword{\B{'awlie}}{\Pronunciation{x} \Grammar{adv.} \Sense{x.}}"
+                "\n" + rf"\Headword{{\B{{'aw}}}}{{\Pronunciation{{x}} \Grammar{{num.}} \Sense{{one.}}"
+                rf" \Derivatives{{\Derivative{{'awlie}}{{{gloss}}}}}}}"
+            )
+            macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+            return [m for _, m in check_derivatives(macros, headword_keys(macros)) if "period" in m]
+
+        for gloss in (r"once \Note{marks an experience of s.t.}", "expect s.o.", "and so on, etc."):
+            with self.subTest(gloss=gloss):
+                self.assertEqual(period_errors(gloss), [])
+        self.assertEqual(len(period_errors("once.")), 1)
 
     def test_a_reworded_gloss_is_an_error(self) -> None:
         parent = r"\Headword{\B{nari}}{\I{[na.ri]} \Grammar{n.} \Sense{eye.} \Derivatives{\Derivative{tìng nari}{watch}}}"
@@ -4620,6 +4646,105 @@ class LabelFamilyTests(unittest.TestCase):
             ),
             [],
         )
+
+
+def wording_errors(*entries: str) -> list[str]:
+    return [message for _, message in check_wording(family_macros(*entries))]
+
+
+def wording_notices_of(*entries: str) -> list[tuple[str, str]]:
+    return [(kind, message) for _, kind, message in wording_notices(family_macros(*entries))]
+
+
+class WordingTests(unittest.TestCase):
+    """One thing said one way across like entries."""
+
+    def assertOneError(self, entry: str, *words: str) -> None:
+        messages = wording_errors(entry)
+        self.assertEqual(len(messages), 1, messages)
+        for word in words:
+            self.assertIn(word, messages[0])
+
+    def test_the_ruled_forms_pass(self) -> None:
+        self.assertEqual(
+            wording_errors(
+                head("<am>", r"\Grammar{inf.} \InfixSlot{1}", r"\Sense{\emph{to form the past tense}.}"),
+                head("<äng>", r"\Grammar{inf.} \InfixSlot{2}", r"\Sense{\emph{to indicate negative feelings of the speaker}.}"),
+                head("tul", r"\Grammar{vin.}", r"\Sense{run, go \Note{used with \Ref{ne}}. \Example{Tul.}{To run is good.}{k-k}}"),
+                head("ohe", r"\Grammar{pn.}", r"\Sense{I (\Ordinal{1} person singular; deferential or ceremonial).}"),
+                head("x", r"\Grammar{n.}", r"\Sense{gray thing \Note{i.e. a color}, e.g. ash; Sky People, Omaticaya.}"),
+                head("x", r"\Grammar{n.}", r"\Sense{\Use[idiom]{x.} \Use[fig.]{y.} \Use[of the weather]{z.}}"),
+                head("-o", r"\Grammar{suf.}", r"\Sense{\emph{on n.s to mark indefiniteness}.}"),
+                head("x", r"\Grammar{n.}", r"\Sense{the clan. \Example{Omatikaya.}{the clan.}{k-k}}"),
+            ),
+            [],
+        )
+
+    def test_an_infix_function_in_brackets_or_with_to_indicate_a_tense_is_an_error(self) -> None:
+        self.assertOneError(head("<ay>", r"\Grammar{inf.} \InfixSlot{1}", r"\Sense{(to form the future tense).}"), "<ay>", r"\emph{to")
+        self.assertOneError(head("<ìm>", r"\Grammar{inf.} \InfixSlot{1}", r"\Sense{\emph{to indicate approximate past}.}"), "to form the")
+
+    def test_a_verb_gloss_with_to_is_an_error(self) -> None:
+        self.assertOneError(head("txìmya si", r"\Grammar{vin.}", r"\Sense{to fart.}"), "to fart", "bare")
+        self.assertEqual(wording_errors(head("nìftär", r"\Grammar{adv.}", r"\Sense{to the left.}")), [])
+        messages = wording_errors(
+            head("txìmya si", r"\Grammar{vin.}", r"\Sense{fart.}"),
+            head("txìm", r"\Grammar{n.}", r"\Sense{butt.} \Derivatives{\Derivative{txìmya si}{to fart}}"),
+        )
+        self.assertEqual(len(messages), 1, messages)
+
+    def test_a_losing_spelling_in_english_text_is_an_error(self) -> None:
+        for text, word in (
+            ("grey stone", "grey"), ("a pretence", "pretence"), ("clan that specialises", "specialises"),
+            ("travellers", "travellers"), ("Skypeople", "Skypeople"), ("a Skyperson", "Skyperson"),
+            (r"a pseudo\hyp{}vowel", "pseudo"), ("the Omatikaya clan", "Omatikaya"), (r"the \N{Omatikaya}", "Omatikaya"),
+        ):
+            with self.subTest(text=text):
+                self.assertOneError(head("x", r"\Grammar{n.}", r"\Sense{" + text + ".}"), word)
+
+    def test_abbreviation_and_honorific_forms_are_errors(self) -> None:
+        for text, word in (
+            (r"x \Note{i.e., y}", "i.e.,"), ("x; e.g., y", "e.g.,"), ("x, e.g.: y", "e.g.:"),
+            ("you (deferential/ceremonial form)", "deferential"), ("you (deferential or ceremonial form)", "form"),
+        ):
+            with self.subTest(text=text):
+                self.assertOneError(head("x", r"\Grammar{pn.}", r"\Sense{" + text + ".}"), word)
+
+    def test_a_losing_use_label_is_an_error(self) -> None:
+        for label, ruled in (
+            ("idioms", "idiom"), ("proverbial expression", "proverb"), ("conv. phrase", "conv."),
+            ("metaphorically", "fig."), ("of weather", "of the weather"), ("locally", "local"),
+            ("of telling time", "to tell time"), ("colloquially", "coll."), ("idiom, conv.", "conv. idiom"),
+        ):
+            with self.subTest(label=label):
+                self.assertOneError(head("x", r"\Grammar{n.}", r"\Sense{\Use[" + label + r"]{x.} \Use[b]{y.}}"), repr(ruled))
+
+    def test_a_word_type_spelled_out_in_an_affix_gloss_or_pron_is_an_error(self) -> None:
+        self.assertOneError(head("fì-", r"\Grammar{pref.}", r"\Sense{\emph{on nouns} this.}"), "n.s")
+        self.assertOneError(head("nì-", r"\Grammar{pref.}", r"\Sense{\Use[prod., on pron.s to mean]{x.} \Use[b]{y.}}"), "pn.")
+
+    def test_a_note_after_the_final_period_is_an_error(self) -> None:
+        self.assertOneError(head("pamrel si", r"\Grammar{vin.}", r"\Sense{write. \Note{allows for double dative}}"), "before")
+        self.assertEqual(wording_errors(head("x", r"\Grammar{vtr.}", r"\Sense{advise s.o. \Note{used with \Ref{tsnì}}.}")), [])
+        # only the sense's own gloss is read, not a phrase in a use below it
+        self.assertEqual(
+            wording_errors(head("lu", r"\Grammar{vin.}", r"\Sense{be. \Use[idiom]{\Phrase{a}{b}. \Note{c} \Example{X.}{Y.}{k-k}}}")), []
+        )
+
+    def test_a_spelled_out_placeholder_is_a_notice(self) -> None:
+        notices = wording_notices_of(head("x", r"\Grammar{vtr.}", r"\Sense{expect something bad.}"))
+        self.assertEqual([kind for kind, _ in notices], ["placeholders"])
+        self.assertIn("s.t.", notices[0][1])
+        self.assertEqual(wording_notices_of(head("x", r"\Grammar{vtr.}", r"\Sense{x. \Example{X.}{I want something.}{k-k}}")), [])
+        # a note inside a translation is translation text
+        self.assertEqual(
+            wording_notices_of(head("x", r"\Grammar{n.}", r"\Sense{x. \Example{X.}{Y. \Note{something went wrong}.}{k-k}}")), []
+        )
+
+    def test_an_abstract_or_instance_note_worded_otherwise_is_a_notice(self) -> None:
+        notices = wording_notices_of(head("tìx", r"\Grammar{n.}", r"\Sense{hope \Note{abstract idea}.}"))
+        self.assertEqual([kind for kind, _ in notices], ["abstract and instance notes"])
+        self.assertEqual(wording_notices_of(head("tìx", r"\Grammar{n.}", r"\Sense{hope \Note{abstract concept}.}")), [])
 
 
 if __name__ == "__main__":
