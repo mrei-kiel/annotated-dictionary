@@ -1479,6 +1479,9 @@
 % Forest's u in a closed syllable, spoken u or U, set as (u~U). Write it in a
 % \Pronunciation for every such u; Reef keeps its U apart, in \Reef.
 \NewDocumentCommand \uU { } { \textipa { (u $ \sim $ U) } }
+% Reef's unstressed ä, spoken ae or E, set as (ae~E). Write it in a \Reef for
+% every ä outside the stressed syllable; a stressed ä stays \ae.
+\NewDocumentCommand \aeE { } { \textipa { ( \ae {} $ \sim $ E) } }
 
 % Pronunciations in the entry head. \Pronunciation{IPA} sets the IPA in
 % brackets. Adjacent pronunciations, with nothing but spaces between them,
@@ -1502,10 +1505,10 @@
 % a centred dot: before the nucleus of its syllable ("P*aw.nIm), in every
 % verb, in its last two syllables or its one unless its \InfixPositions name
 % others (a phrase counted in its verb word). A colloquial one may
-% nasalise o: \~{o} (vonvä'). A \Reef form may also hold U b d g S
+% nasalise o: \~{o} (vonvä'). A \Reef form may also hold U \aeE b d g S
 % \t{tS}; it needs a stress only where the \Pronunciation before it has one,
 % and may have as many " as it has. TeX drops the space after a control word, so a command other than
-% \uU before a space takes {}: jak\textcorner{} si.
+% \uU and \aeE before a space takes {}: jak\textcorner{} si.
 % IPA #1 in brackets, a line allowed to break after a syllable dot inside it
 % (not after a leading or before a closing one), at a high cost: a long
 % pronunciation breaks there only where its line would run over or gape. A *
@@ -1537,8 +1540,9 @@
       { \bool_gset_true:N \g__dictionary_in_pronunciation_bool }
       { \bool_gset_false:N \g__dictionary_in_pronunciation_bool }
   }
-% \Reef{word}{IPA}: a word's form in Reef, set as (RN: word [IPA]). A word
-% used only in Reef has the label \Category{rn}.
+% \Reef{word}{IPA}: a word's form in Reef, set as (RN: word [IPA]), wherever
+% Reef says the word otherwise, spelled alike or not. A word used only in
+% Reef has the label \Category{rn}.
 \NewDocumentCommand \Reef { m m }
   { ( \textsc { rn } : \c_space_tl \__dictionary_display:n {#1} \c_space_tl \__dictionary_set_ipa:n {#2} ) }
 
@@ -2463,7 +2467,7 @@
 % An entry holds the package's macros and of other commands only \emph, \textsc,
 %   \$ and \- (English); a plain - between English words (well-being,
 %   \on{24}-hour), which the build sets as \hyp, never \hyp by hand; tipa's \textcorner \t \ae \s \~
-%   and \uU only in IPA (\Pronunciation, \Reef, \Spoken, \I{[]}); any other is an
+%   and \uU, \aeE only in IPA (\Pronunciation, \Reef, \Spoken, \I{[]}); any other is an
 %   error, letters typed as they are (Noël); quotes straight and double, ``..'', `..' only
 %   inside them, no curly ’ “”, a period inside the closing quote (``no.''), none after
 %   one ending in ! or ?, no quotes round a whole translation (a use label marks a
@@ -2622,6 +2626,16 @@
 %   free-text IPA (\Spoken, \I{[]}) writes a closed u \uU too
 % \Reef{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]), only where Reef says the word
 %   otherwise, with the infix places (*) its Forest pronunciation marks; \Category{rn} after the word type of a word used only in Reef;
+%   every head (headword, form, variant) that Reef says otherwise has its own, spelled as
+%   the head where only the sounds differ (\Reef{syawm}{S*awm}): a word with a lax ù, and every form,
+%   variant, phrase (kavùk si) and derived word that keeps its syllable; sy [S] and tsy [\t{tS}]
+%   in one syllable; tx, kx, px [d], [g], [b] where they start a syllable, and where they close
+%   one before such a one (\Reef{atx\cp{kxe}}{ad."gE}), not after a consonant in their syllable
+%   (sp'am) nor closing a word (git'); a glottal stop between identical vowels, which Reef
+%   leaves out (\Reef{rä\cp{ä}}{R\aeE."\ae}); its spelling the head's but for ù and the glottal
+%   stop between vowels (peekxinùm and dùmtsä'wll are named in the validator); its IPA Reef's throughout: a
+%   tense u plain, an unstressed ä \aeE (ae or E; before a letter with a space, R\aeE p\textcorner."tUm), a stressed one
+%   and that of a word of one syllable \ae, as every ä of a word whose stress is unknown;
 %   a head's macros one space apart, never glued or tied (\Pronunciation{..}
 %   \Reef{..}{..} \Grammar{n.}), a \Reef before the \Grammar
 % \Variant[pl.]{ay'llngo}{} for another form of the headword, in its entry: in the head,
