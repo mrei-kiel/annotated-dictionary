@@ -1866,7 +1866,7 @@ class PartTests(unittest.TestCase):
             part_errors(
                 kxu(r"\Grammar{n.} \Sense{harm \Note{x}. \Use[fig.]{hurt.}}"),
                 kxu(r"\Grammar{n.} \Category{flora} \Sense{\Note{x} harm. \Example*{x}{y}}"),
-                kxu(r"\Grammar{n.} \Category{male name}. \Sense{\Example*{x}{y}}"),
+                kxu(r"\Grammar{n.} \Category{male name} \Sense{\N{kxu}. \Example*{x}{y}}"),
             ),
             [],
         )
@@ -1907,22 +1907,31 @@ class PartTests(unittest.TestCase):
 
     def test_a_clan_names_gloss_stands_on_its_own(self) -> None:
         head = r"\Headword{Kekunan}{\Pronunciation{x} \Grammar{n.} \Category{clan name}"
-        self.assertEqual(structure_errors(head + r" \Sense{clan of banshee riders.}}"), [])
+        self.assertEqual(structure_errors(head + r" \Sense{\N{Kekunan} \Note{clan of banshee riders}.}}"), [])
         messages = structure_errors(head + r"\Sense{, banshee riders.}}")
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("clan name", messages[0])
         # another word's comma form is the macro's
         self.assertEqual(structure_errors(r"\Headword{ma}{\Pronunciation{ma} \Grammar{part.}\Sense{, \emph{vocative marker}.}}"), [])
 
-    def test_entry_without_a_gloss_needs_no_sense(self) -> None:
+    def test_a_name_is_glossed_with_its_name(self) -> None:
         self.assertEqual(
             part_errors(
-                kxu(r"\Grammar{n.} \Category{male name}. \Source{dh}"),
-                kxu(r"\Grammar{n.} \Category{male name}. \Etymology{\Ref{kxu}{kxu}}"),
-                kxu(r"\Grammar{n.} \Category{male name}. \Sense{\Example*{x}{y}}"),
+                kxu(r"\Grammar{n.} \Category{male name} \Source{dh} \Sense{\N{kxu}.}"),
+                kxu(r"\Grammar{n.} \Category{male name} \Sense{\N{kxu}.} \Etymology{\Ref{kxu}{kxu}}"),
+                kxu(r"\Grammar{n.} \Category{male name} \Sense{\N{kxu}. \Example*{x}{y}}"),
             ),
             [],
         )
+        messages = part_errors(
+            kxu(r"\Grammar{n.} \Category{male name} \Source{dh}"),
+            kxu(r"\Grammar{n.} \Category{clan name} \Etymology{\Ref{kxu}{kxu}}"),
+        )
+        self.assertEqual(len(messages), 2, messages)
+        self.assertTrue(all("its name as gloss" in m for m in messages), messages)
+        messages = part_errors(kxu(r"\Grammar{n.} \Category{female name} \Sense{\Example*{x}{y}}"))
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("no gloss of its own", messages[0])
         messages = part_errors(
             kxu(r"\Grammar{n.} \Category{male name}. \Example*{x}{y}"),
         )

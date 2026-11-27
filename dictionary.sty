@@ -1810,8 +1810,8 @@
 % the space before it when it prints the comma. \Pronunciation and \Headword
 % clear the flag that says a label came before.
 % A head no gloss follows closes with a period after its last label, unless
-% the label ends in one: male name. [example], male name. dh (a \Source),
-% male name. at the entry's end.
+% the label ends in one: n. [example], n. dh (a \Source),
+% n. at the entry's end.
 \tl_new:N \l__dictionary_labels_tl
 \tl_new:N \g__dictionary_form_affixes_tl
 % Whether the last label set ends in a period.
@@ -2012,7 +2012,7 @@
 
 % Parts of an entry. \Sense{body} is a meaning that stands apart from the
 % word's others; every headword and form with a gloss, examples or uses
-% has at least one (a name, n., male name., needs none), after its head
+% has at least one (a name too: its gloss is the name), after its head
 % (pronunciations, variants, labels) and before its forms and lists. Two or
 % more are numbered in small capitals (i.); the first runs on after the head,
 % each later one starts a new line. A lone sense prints no numeral and runs
@@ -2549,7 +2549,7 @@
     \__dictionary_cite:nn {#3} {#4}
   }
 % \Source[origin]{key}: a source that attests the word or a note, not an
-% example. Straight after the head's labels it closes the head (male name. dh).
+% example. Straight after the head's labels it closes the head (n. dh).
 \NewDocumentCommand { \Source } { O{} m }
   {
     \unskip
@@ -2866,8 +2866,8 @@
 %   \textsc{see} for the spiritual See; no \ding, \\, \textup, \textsuperscript,
 %   \frac or (decimal) by hand, no ! in a label
 % \Sense{gloss. \Example{..} \Use[idiom]{..}} in every headword and form with a
-%   gloss, examples or uses, at least one (none after a name's label alone); a head
-%   no gloss follows closes itself with a period (male name. dh), none typed after a
+%   gloss, examples or uses, at least one, and in every name; a head
+%   no gloss follows closes itself with a period (n. dh), none typed after a
 %   label: the head (\Pronunciation, \Variant, \Reef, \Grammar, \Category,
 %   \InfixPositions) before it, forms and lists after it; examples and uses only
 %   in a sense; \Grammar in the head, or in each of two or more senses when the
@@ -2876,8 +2876,12 @@
 %   \Sense; \SubUse only in a use; a lone \Use or \SubUse has a label; the
 %   gloss written in the sense, not in an unlabelled first \Use; \Sense sets the
 %   space after the head itself, none before a body opening with a comma:
-%   \Grammar{part.} \Sense{, \emph{vocative marker} ..}; a clan name's gloss a
-%   sense of its own, \Category{clan name} \Sense{clan of traveling storytellers.};
+%   \Grammar{part.} \Sense{, \emph{vocative marker} ..}; a name's gloss (a
+%   \Category holding the label name, male name or female name where the source
+%   says, clan name, family name, beside loan too) a sense of its own, the name itself, what it names a
+%   \Note after it where a source says (cited) and nothing more where none does,
+%   \Category{clan name} \Sense{\N{Sarentu} \Note{clan of traveling storytellers}.},
+%   \Category{female name} \Sense{\N{Amhul}.};
 %   in the source each \Sense on a line of its own, its gloss on the \Sense's line
 %   and each example on a line of its own, one opening a sense or use too (on the
 %   line after \Use[idiom]{, a level deeper), the body of a \Headword, \Form, \Sense,

@@ -1727,8 +1727,8 @@ def opens_container(macro: Macro) -> bool:
 
 def gloss_text(scope: Macro, top: list[Macro], start: int, end: int) -> str:
     """The text of scope's body between start and end that would be a gloss:
-    without its \\Source citations and punctuation (the period of a name's
-    head, n., male name., is none)."""
+    without its \\Source citations and punctuation (the period of a head, n.,
+    is none)."""
     text = scope.source[start:end]
     for child in top:
         if child.name == "Source" and start <= child.start < end:
@@ -1826,8 +1826,19 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 yield child, (
                     f"\\{child.name} outside every \\Sense; put it in the \\Sense it belongs to"
                 )
+        named = any(
+            child.name == "Category" and set(label_list(child)) & NAME_CATEGORIES
+            for child in top
+        )
         if not senses:
-            # without a gloss (a name: n., male name.) the head needs no sense
+            if named:
+                anchor = anchor_of(scope)
+                yield scope, (
+                    f"name {anchor!r} has no \\Sense: give it its name as gloss, "
+                    f"\\Sense{{\\N{{{anchor}}}.}}, a \\Note on what it names where a source says"
+                )
+                continue
+            # without a gloss the head needs no sense
             head = [child for child in top if child.name in HEAD_MACROS]
             after = [child for child in top if child.name in ENTRY_TAIL]
             start = head[-1].end if head else body.start
@@ -1854,10 +1865,6 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     yield child, f"\\{child.name} in a lone \\Sense; it belongs in the head"
                 elif child.name in LISTS:
                     yield child, f"\\{child.name} in a lone \\Sense; put it after the \\Sense"
-        named = any(
-            child.name == "Category" and child.arguments[0].text.strip() in NAME_CATEGORIES
-            for child in top
-        )
         for sense in senses:
             sense_body = sense.arguments[0]
             uses = [
@@ -1868,7 +1875,7 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 uses and not uses[0].option and not scope.source[sense_body.start:uses[0].start].strip()
             )
             if (
-                not named and not unlabelled_first
+                not unlabelled_first
                 and anchor_of(scope) not in GLOSSLESS_SENSES
                 and not sense_gloss(sense, children[sense])
             ):
@@ -1973,7 +1980,7 @@ def check_entry_structure(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             ):
                 yield macro, (
                     "a clan name's gloss runs on after its label with a comma; give it a "
-                    "\\Sense{gloss.} of its own (clan of ..)"
+                    "\\Sense of its own, its name as gloss (\\N{..} \\Note{clan of ..}.)"
                 )
         if macro.name in LABELLED:
             if not macro.arguments[-1].text.strip():
@@ -4961,7 +4968,7 @@ def source_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
 def check_source_places(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """A \\Source in a sentence stands after its period, and names no key an
     example of its sense cites. A \\Source in a head
-    stands after its last label (a name's: male name. dh), or right after the
+    stands after its last label (n. dh), or right after the
     variant it sources, a \\Note between allowed (säyìm or coll. syìm b n.)."""
     children = children_of(macros)
     example_keys: dict[int, set[str]] = defaultdict(set)
