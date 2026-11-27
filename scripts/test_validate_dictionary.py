@@ -217,6 +217,21 @@ class DerivativeGlossTests(unittest.TestCase):
                 parent = rf"\Headword{{\B{{fu}}}}{{\I{{[fu]}} \Grammar{{conj.}} \Sense{{or.}} \Derivatives{{\Derivative{{fula}}{{{gloss}}}}}}}"
                 self.assertEqual(len(gloss_errors(target, parent)), errors)
 
+    def test_a_names_derivative_may_gloss_it_with_its_note(self) -> None:
+        # Vitrautral (Tree of Souls) under vitra: the name, its note, or a cut of either
+        target = (
+            r"\Headword{\B{Vitrautral}}{\I{[vit]} \Grammar{n.} \Category{name}"
+            r" \Sense{\N{Vitrautral} \Note{Tree of Souls, a sacred tree}.}}"
+        )
+        for gloss, errors in (("Tree of Souls", 0), ("Tree of Souls, a sacred tree", 0), ("Vitrautral", 0), ("Soul Tree", 1)):
+            with self.subTest(gloss=gloss):
+                parent = rf"\Headword{{\B{{vitra}}}}{{\I{{[vit]}} \Grammar{{n.}} \Sense{{soul.}} \Derivatives{{\Derivative{{Vitrautral}}{{{gloss}}}}}}}"
+                self.assertEqual(len(gloss_errors(target, parent)), errors)
+        # a word not a name keeps its note a bracket only
+        target = r"\Headword{\B{utral}}{\I{[ut]} \Grammar{n.} \Sense{tree \Note{a tall plant}.}}"
+        parent = r"\Headword{\B{ut}}{\I{[ut]} \Grammar{n.} \Sense{x.} \Derivatives{\Derivative{utral}{a tall plant}}}"
+        self.assertEqual(len(gloss_errors(target, parent)), 1)
+
     def test_a_gloss_ending_in_an_abbreviation_is_no_final_period(self) -> None:
         def period_errors(gloss: str) -> list[str]:
             source = (
@@ -1932,6 +1947,28 @@ class PartTests(unittest.TestCase):
         messages = part_errors(kxu(r"\Grammar{n.} \Category{female name} \Sense{\Example*{x}{y}}"))
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("no gloss of its own", messages[0])
+
+    def test_a_names_gloss_is_its_name(self) -> None:
+        seze = (
+            r"\Headword{\B{seze}}{\Pronunciation{x} \Grammar{n.} \Sense{\Category{flora} blue flower.}"
+            r" \Sense{\Category{name} \N{Seze} \Note{a banshee}.}}"
+        )
+        self.assertEqual(
+            part_errors(
+                kxu(r"\Grammar{n.} \Category{name, loan} \Sense{\N{kxu} \Note{Berlin}. \Source{k}}"),
+                seze,
+            ),
+            [],
+        )
+        for entry in (
+            kxu(r"\Grammar{n.} \Category{name, loan} \Sense{Berlin. \Source{k}}"),
+            kxu(r"\Grammar{n.} \Category{clan name} \Sense{\N{Kxa} \Note{x}.}"),
+            seze.replace(r"\N{Seze} \Note{a banshee}", "a banshee"),
+        ):
+            with self.subTest(entry=entry):
+                messages = part_errors(entry)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("gloss is the name", messages[0])
         messages = part_errors(
             kxu(r"\Grammar{n.} \Category{male name}. \Example*{x}{y}"),
         )
@@ -5667,6 +5704,8 @@ class WordingTests(unittest.TestCase):
                 head("x", r"\Grammar{n.}", r"\Sense{\Use[idiom]{x.} \Use[fig.]{y.} \Use[of the weather]{z.}}"),
                 head("-o", r"\Grammar{suf.}", r"\Sense{\emph{on n.s to mark indefiniteness}.}"),
                 head("x", r"\Grammar{n.}", r"\Sense{the clan. \Example{Omatikaya.}{the clan.}{k-k}}"),
+                # a name's own gloss is its Na'vi name
+                head("Omati\\cp{ka}ya", r"\Grammar{n.} \Category{clan name}", r"\Sense{\N{Omatikaya} \Note{the Omaticaya clan}.}"),
             ),
             [],
         )

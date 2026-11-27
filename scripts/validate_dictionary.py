@@ -1505,6 +1505,27 @@ def part_glosses(owner: Macro, children: dict[Macro, list[Macro]]) -> list[list[
     return found
 
 
+NAME_GLOSS_PATTERN = re.compile(
+    r"^\s*(?:\\Category\{[^}]*\}\s*)?\\N\{[^{}]*\}\s*\\Note\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}"
+)
+
+
+def name_notes(owner: Macro, children: dict[Macro, list[Macro]]) -> list[list[str]]:
+    """The gloss items of each note that follows a name's gloss, the name:
+    \\N{Vitrautral} \\Note{Tree of Souls}, which a derivative line may give."""
+    found = []
+    for part in children[owner]:
+        if part.name != "Sense":
+            continue
+        labels = [child for child in children[owner] + children[part] if child.name == "Category"]
+        if not any(set(label_list(label)) & NAME_CATEGORIES for label in labels):
+            continue
+        match = NAME_GLOSS_PATTERN.match(part.arguments[0].text)
+        if match:
+            found.append(gloss_items(match.group(1)))
+    return found
+
+
 def check_derivative_glosses(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """A derivative gloss is its target's gloss or a cut of it (whole items or
     brackets dropped, nothing added, reordered or reworded; a word type or
@@ -1523,7 +1544,7 @@ def check_derivative_glosses(macros: list[Macro]) -> Iterator[tuple[Macro, str]]
             continue
         by_target[target].append(macro)
         mine = gloss_items(GLOSS_LABEL_PATTERN.sub("", macro.arguments[2].text))
-        glosses = part_glosses(owner, children)
+        glosses = part_glosses(owner, children) + name_notes(owner, children)
         if not any(is_gloss_cut(mine, items) for items in glosses + [sum(glosses, [])]):
             yield macro, (
                 f"\\Derivative {target!r} gloss is not its target's gloss or a cut of it: "
@@ -1725,6 +1746,16 @@ def opens_container(macro: Macro) -> bool:
     return not OPENING_LABEL_PATTERN.sub("", before).strip()
 
 
+def opens_with_name(sense: Macro, anchor: str) -> bool:
+    """Whether a sense's gloss, after its labels, is \\N{name}, the name its
+    anchor spells, homograph number aside, in any capitalisation (seze's
+    second sense, Seze)."""
+    text = re.sub(r"^\s*(\\(?:Grammar|Category)\{[^}]*\}\s*)+", "", sense.arguments[0].text)
+    match = re.match(r"\s*\\N\{([^{}]*)\}", text)
+    name = re.sub(r"\d+$", "", anchor)
+    return match is not None and match.group(1).casefold() == name.casefold()
+
+
 def gloss_text(scope: Macro, top: list[Macro], start: int, end: int) -> str:
     """The text of scope's body between start and end that would be a gloss:
     without its \\Source citations and punctuation (the period of a head, n.,
@@ -1867,6 +1898,20 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     yield child, f"\\{child.name} in a lone \\Sense; put it after the \\Sense"
         for sense in senses:
             sense_body = sense.arguments[0]
+            own_name = any(
+                child.name == "Category" and set(label_list(child)) & NAME_CATEGORIES
+                for child in children[sense]
+                if child.container is sense_body
+            )
+            if (
+                (named or own_name)
+                and sense_gloss(sense, children[sense])
+                and not opens_with_name(sense, anchor_of(scope))
+            ):
+                yield sense, (
+                    f"name {anchor_of(scope)!r}: its gloss is the name, \\N{{..}} after the "
+                    "sense's labels, what it names a \\Note after it"
+                )
             uses = [
                 child for child in children[sense]
                 if child.name == "Use" and child.container is sense_body
@@ -3974,6 +4019,18 @@ def check_sayings(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 )
 
 
+def is_own_name_gloss(macro: Macro, text: str, match: re.Match[str]) -> bool:
+    """Whether match is the \\N{..} a name's sense opens with, its own name
+    (\\N{Omatikaya} in Omatikaya): Na'vi there, not English text."""
+    entry = enclosing_headword(macro)
+    return (
+        macro.name == "Sense"
+        and entry is not None
+        and not text[: match.start()].strip()
+        and match.group() == f"\\N{{{anchor_of(entry)}}}"
+    )
+
+
 def check_wording(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """The wording rulings: American spelling and the names' ruled spelling in
     English text; i.e., e.g., the honorific and the word types as ruled; one
@@ -3986,7 +4043,8 @@ def check_wording(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield macro, "a number split over two \\on or with a period: write \\on{1000}, \\on{18,000}"
         for pattern, ruled in WORDING_PATTERNS:
             for match in pattern.finditer(text):
-                yield macro, f"{match.group()!r} in English text: write {ruled}"
+                if not is_own_name_gloss(macro, text, match):
+                    yield macro, f"{match.group()!r} in English text: write {ruled}"
         for match in WORDING_WORD_PATTERN.finditer(NAVI_ARGUMENT_PATTERN.sub(" ", text)):
             word = match.group()
             ruled = BRITISH_SPELLINGS.get(word) or NAME_SPELLINGS[word]
