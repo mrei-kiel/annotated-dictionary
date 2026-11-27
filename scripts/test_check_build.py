@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 try:
     import check_build
-except ImportError:  # pragma: no cover - CI's unit tests run without pypdf
+except ImportError:  # pragma: no cover - skipped without pypdf, which CI installs
     check_build = None
 
 LOG = "\n".join((

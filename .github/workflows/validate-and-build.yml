@@ -43,17 +43,31 @@ jobs:
             --url "$build_url" \
             --output build-artifact.tex
 
+      # pypdf for the checks on the built PDF and their tests
+      - name: Set up Python with pypdf
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/build-checks"
+          "$RUNNER_TEMP/build-checks/bin/pip" install --quiet pypdf
+
+      # dictionary.sty's tests run with the compile, where pdflatex is
       - name: Test dictionary scripts
-        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+        run: '"$RUNNER_TEMP/build-checks/bin/python" -m unittest discover -s scripts -p "test_*.py"'
 
       - name: Validate internal links
         run: python3 scripts/validate_dictionary.py
 
-      - name: Compile LaTeX document
+      # dictionary.sty's tests first, in the TeX Live the document is built
+      # with, required to run (none skipped)
+      - name: Test dictionary.sty and compile LaTeX document
         uses: xu-cheng/latex-action@v4
         with:
           root_file: build-artifact.tex
           compiler: latexmk
+          extra_system_packages: py3-pip poppler-utils
+          pre_compile: |
+            pip install --quiet --break-system-packages pypdf
+            REQUIRE_STY_TESTS=1 python3 -m unittest discover -s scripts -p test_dictionary_sty.py
           args: >-
             -pdf
             -file-line-error
@@ -61,11 +75,7 @@ jobs:
             -interaction=nonstopmode
 
       - name: Check build output
-        shell: bash
-        run: |
-          python3 -m venv "$RUNNER_TEMP/build-checks"
-          "$RUNNER_TEMP/build-checks/bin/pip" install --quiet pypdf
-          "$RUNNER_TEMP/build-checks/bin/python" scripts/check_build.py build-artifact
+        run: '"$RUNNER_TEMP/build-checks/bin/python" scripts/check_build.py build-artifact'
 
       - name: Name compiled PDF
         if: github.event_name != 'push' || github.ref != 'refs/heads/master'

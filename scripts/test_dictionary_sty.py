@@ -3,7 +3,8 @@
 pdflatex and its output asserted from the log or the PDF.
 
 pdflatex is taken from PDFLATEX, the repository's .latex/TinyTeX, or PATH; the
-PDF is read with pypdf. Without either the tests are skipped.
+PDF is read with pypdf, the copied text with pdftotext. Without them the tests
+are skipped, unless REQUIRE_STY_TESTS is set (CI), where that is an error.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from pathlib import Path
 
 try:
     import pypdf
-except ImportError:  # pragma: no cover - CI's unit tests run without it
+except ImportError:  # pragma: no cover - skipped without it, but in CI
     pypdf = None
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -30,7 +31,8 @@ DOCUMENTS = SCRIPTS / "sty_regression"
 def find_pdflatex() -> str | None:
     candidates = [
         os.environ.get("PDFLATEX"),
-        str(REPO / ".latex" / "TinyTeX" / "bin" / "windows" / "pdflatex.exe"),
+        # the repository's TinyTeX is Windows' only
+        str(REPO / ".latex" / "TinyTeX" / "bin" / "windows" / "pdflatex.exe") if os.name == "nt" else None,
         shutil.which("pdflatex"),
     ]
     return next((c for c in candidates if c and Path(c).is_file()), None)
@@ -52,6 +54,13 @@ def find_pdftotext() -> str | None:
 
 
 PDFTOTEXT = find_pdftotext()
+
+# CI runs these tests where the document is compiled and sets
+# REQUIRE_STY_TESTS: there a missing tool fails them instead of skipping.
+if os.environ.get("REQUIRE_STY_TESTS"):
+    missing = [name for name, found in (("pdflatex", PDFLATEX), ("pypdf", pypdf), ("pdftotext", PDFTOTEXT)) if not found]
+    if missing:
+        raise RuntimeError(f"REQUIRE_STY_TESTS is set but {', '.join(missing)} not found")
 
 
 class Built:
@@ -83,6 +92,8 @@ def build(directory: Path, document: str, passes: int = 1, job: str | None = Non
     job = job or document
     environment = dict(os.environ)
     environment["TEXINPUTS"] = os.pathsep.join([str(DOCUMENTS), str(REPO), ""])
+    # log lines whole, as the repository's TinyTeX writes them; TeX Live wraps at 79
+    environment["max_print_line"] = "10000"
     command = [
         PDFLATEX,
         "-interaction=nonstopmode",
