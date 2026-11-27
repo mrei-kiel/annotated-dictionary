@@ -1751,7 +1751,7 @@ def opens_container(macro: Macro) -> bool:
 ENGLISH_NAME_GLOSSES = frozenset({
     "Ayram Alusìng", "Ayvitrayä Ramunong", "Txintseng Sawtuteyä", "Uniltaron",
 })
-# A clan's note: `Omaticaya, a Forest Na'vi clan', `a Na'vi clan of ..'.
+# A clan's note: `a Forest Na'vi clan', `l'Ona, a Na'vi clan', `a Na'vi clan of ..'.
 CLAN_NOTE_PATTERN = re.compile(
     r"\\Note\{(?:[^{}]*, )?a (?:(?:Forest|Reef) )?\\N\{Na'vi\} clan\b"
 )
@@ -3919,11 +3919,13 @@ BRITISH_SPELLINGS = {
     "grey": "gray", "pretence": "pretense", "specialise": "specialize", "specialises": "specializes",
     "specialised": "specialized", "travelling": "traveling", "traveller": "traveler",
     "travellers": "travelers", "dialogues": "dialogs", "likeable": "likable", "axe": "ax",
+    "specialising": "specializing",
 }
-# The losing spelling of a name, and the ruled one; Na'vi keeps its own.
+# The losing spelling of a name, and the ruled one; Na'vi keeps its own (the
+# clan is the Omatikaya in English too, never Omaticaya).
 NAME_SPELLINGS = {
     "Skypeople": "Sky People", "skypeople": "Sky People", "Skyperson": "Sky Person",
-    "skyperson": "Sky Person", "Omatikaya": "Omaticaya",
+    "skyperson": "Sky Person", "Omaticaya": "\\N{Omatikaya}",
 }
 WORDING_WORD_PATTERN = re.compile(
     r"\b(" + "|".join(sorted(BRITISH_SPELLINGS | NAME_SPELLINGS, key=len, reverse=True)) + r")\b"
@@ -3931,7 +3933,6 @@ WORDING_WORD_PATTERN = re.compile(
 # A form ruled out wherever English text holds it, and what to write.
 WORDING_PATTERNS = (
     (re.compile(r"pseudo(?:\\hyp\{\}|-)vowel"), "pseudovowel"),
-    (re.compile(r"\\N\*?\{Omatikaya\}"), "Omaticaya, the clan's English name"),
     (re.compile(r"\bi\.e\.,"), "i.e. without a comma"),
     (re.compile(r"\be\.g\.[,:]"), "e.g. and a space"),
     (re.compile(r"deferential/ceremonial|deferential or ceremonial form"), "deferential or ceremonial"),
@@ -4040,18 +4041,6 @@ def check_sayings(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 )
 
 
-def is_own_name_gloss(macro: Macro, text: str, match: re.Match[str]) -> bool:
-    """Whether match is the \\N{..} a name's sense opens with, its own name
-    (\\N{Omatikaya} in Omatikaya): Na'vi there, not English text."""
-    entry = enclosing_headword(macro)
-    return (
-        macro.name == "Sense"
-        and entry is not None
-        and not text[: match.start()].strip()
-        and match.group() == f"\\N{{{anchor_of(entry)}}}"
-    )
-
-
 def check_wording(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """The wording rulings: American spelling and the names' ruled spelling in
     English text; i.e., e.g., the honorific and the word types as ruled; one
@@ -4064,8 +4053,7 @@ def check_wording(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield macro, "a number split over two \\on or with a period: write \\on{1000}, \\on{18,000}"
         for pattern, ruled in WORDING_PATTERNS:
             for match in pattern.finditer(text):
-                if not is_own_name_gloss(macro, text, match):
-                    yield macro, f"{match.group()!r} in English text: write {ruled}"
+                yield macro, f"{match.group()!r} in English text: write {ruled}"
         for match in WORDING_WORD_PATTERN.finditer(NAVI_ARGUMENT_PATTERN.sub(" ", text)):
             word = match.group()
             ruled = BRITISH_SPELLINGS.get(word) or NAME_SPELLINGS[word]

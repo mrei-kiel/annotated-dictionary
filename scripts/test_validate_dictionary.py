@@ -1976,14 +1976,14 @@ class PartTests(unittest.TestCase):
 
     def test_a_clans_note_calls_it_a_navi_clan(self) -> None:
         for note in (
-            r"Omaticaya, a Forest \N{Na'vi} clan", r"a Reef \N{Na'vi} clan", r"a \N{Na'vi} clan",
+            r"l'Ona, a Forest \N{Na'vi} clan", r"a Reef \N{Na'vi} clan", r"a \N{Na'vi} clan",
             r"a \N{Na'vi} clan of traveling storytellers", r"the Ash People, a \N{Na'vi} clan",
         ):
             with self.subTest(note=note):
                 entry = kxu(r"\Grammar{n.} \Category{clan name} \Sense{\N{kxu} \Note{" + note + "}.}")
                 self.assertEqual(part_errors(entry), [])
         for sense in (
-            r"\N{kxu} \Note{clan of traveling storytellers}.", r"\N{kxu} \Note{the Omaticaya clan}.",
+            r"\N{kxu} \Note{clan of traveling storytellers}.", r"\N{kxu} \Note{the l'Ona clan}.",
             r"\N{kxu}.", r"\N{kxu} \Note{a forest \N{Na'vi} clan}.",
         ):
             with self.subTest(sense=sense):
@@ -5721,12 +5721,10 @@ class WordingTests(unittest.TestCase):
                 head("<äng>", r"\Grammar{inf.} \InfixSlot{2}", r"\Sense{\emph{to indicate negative feelings of the speaker}.}"),
                 head("tul", r"\Grammar{vin.}", r"\Sense{run, go \Note{used with \Ref{ne}}. \Example{Tul.}{To run is good.}{k-k}}"),
                 head("ohe", r"\Grammar{pn.}", r"\Sense{I (\Ordinal{1} person singular; deferential or ceremonial).}"),
-                head("x", r"\Grammar{n.}", r"\Sense{gray thing \Note{i.e. a color}, e.g. ash; Sky People, Omaticaya.}"),
+                head("x", r"\Grammar{n.}", r"\Sense{gray thing \Note{i.e. a color}, e.g. ash; Sky People, the \N{Omatikaya}.}"),
                 head("x", r"\Grammar{n.}", r"\Sense{\Use[idiom]{x.} \Use[fig.]{y.} \Use[of the weather]{z.}}"),
                 head("-o", r"\Grammar{suf.}", r"\Sense{\emph{on n.s to mark indefiniteness}.}"),
-                head("x", r"\Grammar{n.}", r"\Sense{the clan. \Example{Omatikaya.}{the clan.}{k-k}}"),
-                # a name's own gloss is its Na'vi name
-                head("Omati\\cp{ka}ya", r"\Grammar{n.} \Category{clan name}", r"\Sense{\N{Omatikaya} \Note{the Omaticaya clan}.}"),
+                head("x", r"\Grammar{n.}", r"\Sense{the clan. \Example{Omatikaya.}{the \N{Omatikaya}.}{k-k}}"),
             ),
             [],
         )
@@ -5748,7 +5746,8 @@ class WordingTests(unittest.TestCase):
         for text, word in (
             ("grey stone", "grey"), ("a pretence", "pretence"), ("clan that specialises", "specialises"),
             ("travellers", "travellers"), ("Skypeople", "Skypeople"), ("a Skyperson", "Skyperson"),
-            (r"a pseudo\hyp{}vowel", "pseudo"), ("the Omatikaya clan", "Omatikaya"), (r"the \N{Omatikaya}", "Omatikaya"),
+            (r"a pseudo\hyp{}vowel", "pseudo"), ("the Omaticaya clan", "Omaticaya"), ("the Omaticaya's", "Omaticaya"),
+            ("clan specialising in", "specialising"),
         ):
             with self.subTest(text=text):
                 self.assertOneError(head("x", r"\Grammar{n.}", r"\Sense{" + text + ".}"), word)
