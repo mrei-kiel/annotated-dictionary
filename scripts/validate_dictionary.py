@@ -5309,9 +5309,9 @@ def whole_quote(text: str) -> bool:
 
 
 # A Na'vi word named in a translation, set in italics: after word(s), verb,
-# phrase, version of or a colon, or joined to one so named by and or like.
+# phrase, version of, says or a colon, or joined to one so named by and or like.
 MENTION_PATTERN = re.compile(
-    r"(?:\b(?:words?|verb|phrase|version of)|:|\\N\*\{[^{}]*\} (?:and|like))\s*$"
+    r"(?:\b(?:words?|verb|phrase|version of|says)|:|\\N\*\{[^{}]*\} (?:and|like))\s*$"
 )
 
 

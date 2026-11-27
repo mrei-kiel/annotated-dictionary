@@ -3039,6 +3039,7 @@ class ExampleTests(unittest.TestCase):
             (r"\Example{Oe.}{One uses the verb \N*{var} like \N*{new}.}{b-x}", 0),
             (r"\Example{Oe.}{The language's most beautiful: \N*{meoauniaea}.}{b-x}", 0),
             (r"\Example{Oe.}{It's a short version of \N*{Ngari zìsìt amip livu lefpom}.}{b-x}", 0),
+            (r"\Example{Oe.}{But as for pronunciation one says \N*{tìomumì}.}{b-x}", 0),
             (r"\Example{Oe.}{I want to eat \N*{teylu}.}{b-x}", 1),
         ):
             with self.subTest(body=body):
