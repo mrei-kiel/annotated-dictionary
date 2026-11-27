@@ -1,0 +1,27 @@
+% IPA copies as Unicode IPA: every symbol the entries write, each line one
+% case, read back from the PDF by a text extractor that honours /ActualText.
+\documentclass[a4paper,11pt]{report}
+\usepackage{dictionary}
+\begin{document}
+\noindent
+% a pronunciation: stress, glottal stop, ae, syllable dots
+\Pronunciation{Pa."li.P\ae}\par
+% secondary stress, ejective, length, unreleased stop, a space inside
+\Pronunciation{""k'a.ma:k\textcorner{} "p'Ej}\par
+% an unreleased stop as most entries write it, with no {}
+\Pronunciation{"tok\textcorner}\par
+% tie, (u~U), ng, syllabic r and l, flap, I, E
+\Pronunciation{"\t{ts}\uU N.\s{r}.\s{l}.RI.wEm}\par
+% an infix's place, a fragment's leading dot, a prefix's trailing dot
+\Pronunciation{.t*a.} \Pronunciation{fI.mE.}\par
+% the colloquial nasal o
+\Pronunciation[coll.]{v\~{o}."v\ae{}P}\par
+% Reef: b d g S tS U and the alternations
+\Reef{fukata}{"bo.d\aeE.g\optP U.\t{tS}a.Sa}\par
+% a word said in free text
+\Spoken{lu}{"hi.za.jo}\par
+% \I by hand, as the front matter writes it, with - / + and brackets
+\I{[u/U]} \I{["wE-]} \I{tI. + u.s} \I{(n)}\par
+% a use label's IPA
+\Headword{tsun}{\Pronunciation{\t{ts}\uU n} \Grammar{vin.} \Sense{\Use{\I{[f\uU]} label}{be able.}}}\par
+\end{document}

@@ -237,6 +237,26 @@ def check_fonts(build: Build) -> list[str]:
     return sorted(names)
 
 
+def tipa_copies_as_ipa(to_unicode: str) -> bool:
+    """A tipa font's ToUnicode map gives its P the glottal stop: the font is
+    in dictionary.sty's list of tipa fonts, whose glyphs copy as IPA."""
+    return "<50> <0294>" in to_unicode
+
+
+def check_ipa_fonts(build: Build) -> list[str]:
+    """Every tipa font copies as IPA, not as tipa's ASCII."""
+    names = set()
+    for page in build.reader.pages:
+        for font in page.get("/Resources", {}).get("/Font", {}).values():
+            font = font.get_object()
+            name = str(font.get("/BaseFont", ""))
+            if "tipa" in name:
+                to_unicode = font.get("/ToUnicode")
+                if to_unicode is None or not tipa_copies_as_ipa(to_unicode.get_object().get_data().decode("latin-1")):
+                    names.add(name.split("+")[-1])
+    return sorted(names)
+
+
 def check_metadata(build: Build) -> list[str]:
     """A title, an author and a language."""
     info = build.reader.metadata or {}
@@ -273,6 +293,7 @@ CHECKS: dict[str, Callable[[Build], list[str]]] = {
     "overfull page": check_overfull_pages,
     "stretched line in the front matter": check_front_matter_lines,
     "Type 3 font": check_fonts,
+    "tipa font not copied as IPA (dictionary.sty's list of tipa fonts)": check_ipa_fonts,
     "PDF metadata missing": check_metadata,
     "log": check_log,
     "registers": check_registers,

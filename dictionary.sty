@@ -761,7 +761,91 @@
 % sets, is \__dictionary_bold:n.
 \cs_new_protected:Npn \__dictionary_bold:n #1 { \textbf { \__dictionary_navi_slashes:n {#1} } }
 \NewDocumentCommand \B { m } { \__dictionary_bold:n {#1} }
-\NewDocumentCommand \I { m } { \textipa {#1} }
+% \I{[..]}: IPA, tipa's input; every IPA the package sets goes through it or,
+% in \uU, \aeE, \optP and labels, \__dictionary_textipa:n. It copies out of
+% the PDF as IPA: [Pa."li.P\ae]
+% gives [ʔa.ˈli.ʔæ], not tipa's ASCII. tipa's letters and marks carry their
+% Unicode in the PDF's fonts (\pdfglyphtounicode, below), so a viewer
+% selects, highlights, copies and searches them as any text. A mark tipa
+% builds from two glyphs is tagged inside IPA: the arch of \t{ts} is
+% decoration (/Artifact) and its first letter copies as t͡; \s{r} copies as
+% r̩, \~{o} as õ (/ActualText). Nothing prints differently. IPA holds only
+% the symbols the validator lets it (COPYABLE_IPA in
+% scripts/validate_dictionary.py); any other would copy as tipa's ASCII.
+\NewDocumentCommand \I { m } { \__dictionary_textipa:n {#1} }
+\cs_new_protected:Npn \__dictionary_textipa:n #1
+  {
+    \textipa
+      {
+        \cs_set_eq:NN \t \__dictionary_ipa_tie:n
+        \cs_set_protected:Npn \s { \__dictionary_ipa_combining:nNn { 0329 } \__dictionary_tipa_original_s:n }
+        \cs_set_protected:Npn \~ { \__dictionary_ipa_combining:nNn { 0303 } \__dictionary_tipa_original_tilde:n }
+        #1
+      }
+  }
+% #2 set, copied as the UTF-16 hex #1.
+\cs_new_protected:Npn \__dictionary_ipa_tagged:nn #1#2
+  {
+    \tex_pdfliteral:D direct { /Span<</ActualText<FEFF #1 >>>BDC }
+    #2
+    \tex_pdfliteral:D direct { EMC }
+  }
+% tipa's \t{ts}, its arch (slot 62, glyph greater) set as tipa sets it, by
+% \upper@accent, whose b form takes the glyph as material: marked as
+% decoration with no text, and mapped to a zero-width space for viewers
+% that read neither mark. The first letter copies with the tie (U+0361)
+% after it. \upper@accent is tipa's own; a tipa without it stops the build.
+\cs_if_exist:NF \upper@accent
+  {
+    \PackageError { dictionary } { tipa's~\token_to_str:N \upper@accent \c_space_tl is~gone }
+      { \token_to_str:N \t \c_space_tl in~IPA~sets~its~arch~with~it. }
+  }
+\cs_new_protected:Npn \__dictionary_ipa_tie:n #1 { \__dictionary_ipa_tie:NN #1 }
+\cs_new_protected:Npn \__dictionary_ipa_tie:NN #1#2
+  {
+    \upper@accent b \empty [ -.1ex ]
+      {
+        \tex_pdfliteral:D direct { /Artifact<</ActualText<FEFF>>>BDC }
+        \char 62 \scan_stop:
+        \tex_pdfliteral:D direct { EMC }
+      }
+      { \__dictionary_ipa_tagged:nn { 00 \int_to_Hex:n { `#1 } 0361 } {#1} #2 }
+  }
+% \s{r} and \~{o} as tipa sets them (#2, its own \s and \~), copied as the
+% letter #3 and the combining mark #1: tipa's syllabic mark is its stress
+% glyph, set below. #3 is one plain letter (the validator's COPYABLE_IPA).
+\cs_new_eq:NN \__dictionary_tipa_original_s:n \s
+\cs_new_eq:NN \__dictionary_tipa_original_tilde:n \~
+\cs_new_protected:Npn \__dictionary_ipa_combining:nNn #1#2#3
+  { \__dictionary_ipa_tagged:nn { 00 \int_to_Hex:n { `#3 } #1 } { #2 {#3} } }
+% The Unicode of tipa's glyphs that are not the letter or sign their name
+% says, in each of tipa's fonts; the others (a, ae, bracketleft, ..) take
+% pdfTeX's list (glyphtounicode), which every font now has. English
+% ligatures copy as their letters, as before (fi, not U+FB01).
+\tex_pdfgentounicode:D = 1 \scan_stop:
+\file_input:n { glyphtounicode }
+\tex_pdfglyphtounicode:D { ff } { 0066~0066 }
+\tex_pdfglyphtounicode:D { fi } { 0066~0069 }
+\tex_pdfglyphtounicode:D { fl } { 0066~006C }
+\tex_pdfglyphtounicode:D { ffi } { 0066~0066~0069 }
+\tex_pdfglyphtounicode:D { ffl } { 0066~0066~006C }
+\prop_const_from_keyval:Nn \c__dictionary_ipa_glyphs_prop
+  {
+    P = 0294, R = 027E, N = 014B, I = 026A, E = 025B, U = 028A, S = 0283,
+    g = 0261, colon = 02D0, quotedbl = 02C8, sfthyphen = 02CC,
+    quoteright = 02BC, asciicircum = 031A, greater = 200B
+  }
+\clist_map_inline:nn
+  {
+    tipa8, tipa9, tipa10, tipa12, tipa17, tipab10, tipabs10, tipabx8, tipabx9,
+    tipabx10, tipabx12, tipasb10, tipasi10, tipasl8, tipasl9, tipasl10, tipasl12,
+    tipass8, tipass9, tipass10, tipass12, tipass17, tipats10, tipatt8, tipatt9,
+    tipatt10, tipatt12
+  }
+  {
+    \prop_map_inline:Nn \c__dictionary_ipa_glyphs_prop
+      { \tex_pdfglyphtounicode:D { tfm:#1/##1 } {##2} }
+  }
 % Old-style figures; in small capitals upright, the shape their font has.
 \tl_const:Nn \c__dictionary_small_caps_tl { sc }
 \NewDocumentCommand \on { m }
@@ -1478,13 +1562,13 @@
   { \unskip \c_space_tl \__dictionary_form_symbol: \c_space_tl \bool_set_true:N \l__dictionary_first_item_bool \ignorespaces }
 % Forest's u in a closed syllable, spoken u or U, set as (u~U). Write it in a
 % \Pronunciation for every such u; Reef keeps its U apart, in \Reef.
-\NewDocumentCommand \uU { } { \textipa { (u $ \sim $ U) } }
+\NewDocumentCommand \uU { } { \__dictionary_textipa:n { (u $ \sim $ U) } }
 % Reef's unstressed ä, spoken ae or E, set as (ae~E). Write it in a \Reef for
 % every ä outside the stressed syllable; a stressed ä stays \ae.
-\NewDocumentCommand \aeE { } { \textipa { ( \ae {} $ \sim $ E) } }
+\NewDocumentCommand \aeE { } { \__dictionary_textipa:n { ( \ae {} $ \sim $ E) } }
 % Reef's glottal stop between two different vowels, which may be left out,
 % set as (P). Write it in a \Reef for every such stop; the spelling keeps its '.
-\NewDocumentCommand \optP { } { \textipa { (P) } }
+\NewDocumentCommand \optP { } { \__dictionary_textipa:n { (P) } }
 
 % Pronunciations in the entry head. \Pronunciation{IPA} sets the IPA in
 % brackets. Adjacent pronunciations, with nothing but spaces between them,
@@ -1892,7 +1976,7 @@
 \cs_new_protected:Npn \__dictionary_spoken:nn #1#2 { \__dictionary_bold:n {#1} \c_space_tl \__dictionary_set_ipa:n {#2} }
 \NewDocumentCommand \Spoken { m m } { \__dictionary_spoken:nn {#1} {#2} }
 \cs_new_protected:Npn \__dictionary_label_spoken:nn #1#2 { \textup { \__dictionary_spoken:nn {#1} {#2} } }
-\cs_new_protected:Npn \__dictionary_label_ipa:n #1 { \textup { \textipa {#1} } }
+\cs_new_protected:Npn \__dictionary_label_ipa:n #1 { \textup { \__dictionary_textipa:n {#1} } }
 % \Phrase{lu fkoru yayayr}{to be confused}: a set phrase and its gloss, the
 % phrase bold, a comma after it unless it ends a sentence; renderings of it
 % separated by |, as in an example: \Phrase{fya'o a | a fya'o}{how}.
@@ -2476,7 +2560,10 @@
 %   \$ and \- (English); a plain - between English words (well-being,
 %   \on{24}-hour), which the build sets as \hyp, never \hyp by hand; tipa's \textcorner \t \ae \s \~
 %   and \uU, \aeE, \optP only in IPA (\Pronunciation, \Reef, \Spoken, \I{[]}); any other is an
-%   error, letters typed as they are (Noël); quotes straight and double, ``..'', `..' only
+%   error, letters typed as they are (Noël); IPA copies out of the PDF as Unicode ([ʔa.ˈli.ʔæ])
+%   and holds only symbols that do (COPYABLE_IPA in scripts/validate_dictionary.py),
+%   any other (A, @, 3, \textbeltl, \s{N}) an error: give it its Unicode in
+%   dictionary.sty (\I) before an entry uses it; quotes straight and double, ``..'', `..' only
 %   inside them, no curly ’ “”, a period inside the closing quote (``no.''), none after
 %   one ending in ! or ?, no quotes round a whole translation (a use label marks a
 %   formula); no math, a dollar \$; \LINK{url}{text} only outside entries; a plain /

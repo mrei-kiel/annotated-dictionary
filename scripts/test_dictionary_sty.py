@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import unicodedata
 import unittest
 from pathlib import Path
 
@@ -38,6 +39,21 @@ def find_pdflatex() -> str | None:
 PDFLATEX = find_pdflatex()
 
 
+def find_pdftotext() -> str | None:
+    """pdftotext (Poppler's or Xpdf's; both read /ActualText) from PDFTOTEXT,
+    VR_POPPLER_BIN, the Poppler the visual regression unpacks under
+    %USERPROFILE%\\.cache\\poppler-dl, or PATH."""
+    candidates = [os.environ.get("PDFTOTEXT")]
+    if os.environ.get("VR_POPPLER_BIN"):
+        candidates.append(str(Path(os.environ["VR_POPPLER_BIN"]) / "pdftotext.exe"))
+    candidates += map(str, Path.home().glob(".cache/poppler-dl/*/Library/bin/pdftotext.exe"))
+    candidates.append(shutil.which("pdftotext"))
+    return next((c for c in candidates if c and Path(c).is_file()), None)
+
+
+PDFTOTEXT = find_pdftotext()
+
+
 class Built:
     """A regression document built into a temporary directory."""
 
@@ -51,6 +67,14 @@ class Built:
     def text(self) -> str:
         reader = pypdf.PdfReader(self.base.with_suffix(".pdf"))
         return "\n".join(page.extract_text() for page in reader.pages)
+
+    def copied_text(self) -> str:
+        """The text as a viewer copies it: pdftotext, which reads /ActualText
+        (pypdf does not)."""
+        result = subprocess.run(
+            [PDFTOTEXT, "-enc", "UTF-8", str(self.base.with_suffix(".pdf")), "-"], capture_output=True, check=True
+        )
+        return result.stdout.decode("utf-8")
 
 
 def build(directory: Path, document: str, passes: int = 1, job: str | None = None, before: str = "") -> Built:
@@ -243,6 +267,32 @@ class DictionaryStyTest(unittest.TestCase):
         self.assertEqual([page.count(r"\penalty 9999") for page in pages], [1, 1, 2, 2])
         self.assertNotIn("Overfull \\hbox", built.log)
 
+    @unittest.skipUnless(PDFTOTEXT, "pdftotext not found")
+    def test_ipa_copies_as_unicode(self) -> None:
+        built = build(self.directory, "ipa_text")
+        self.assertEqual(built.returncode, 0)
+        # õ is copied as o and U+0303; compared composed
+        copied = unicodedata.normalize("NFC", built.copied_text())
+        for case, ipa in (
+            ("stress, glottal stop, ae", "[ʔa.ˈli.ʔæ]"),
+            ("secondary stress, ejective, length, unreleased stop, a space", "[ˌkʼa.maːk̚ ˈpʼɛj]"),
+            ("an unreleased stop with no {}", "[ˈtok̚]"),
+            ("tie, (u~U), ng, syllabic r and l, flap", "[ˈt͡s(u∼ʊ)ŋ.r̩.l̩.ɾɪ.wɛm]"),
+            ("an infix's place and a leading dot", "[.t·a.]"),
+            ("a trailing dot", "[fɪ.mɛ.]"),
+            ("the nasal o, o and its combining tilde", "[võ.ˈvæʔ]"),
+            ("Reef's b d g S tS, (ae~E), (P)", "[ˈbo.d(æ∼ɛ).ɡ(ʔ)ʊ.t͡ʃa.ʃa]"),
+            ("\\Spoken", "lu [ˈhi.za.jo]"),
+            ("\\I by hand", "[u/ʊ] [ˈwɛ-] tɪ. + u.s (n)"),
+            ("a use label's IPA, \\uU inside \\I", "[f(u∼ʊ)]"),
+        ):
+            with self.subTest(case):
+                self.assertIn(ipa, copied)
+        # no tipa input left over in any IPA's brackets
+        for ipa in re.findall(r"\[[^\[\]]*\]", copied):
+            with self.subTest(ipa):
+                self.assertNotRegex(ipa, r"[\"'PERNUSI>^:]")
+
     def test_homograph_numbers_and_infix_brackets_bold(self) -> None:
         built = build(self.directory, "weight", passes=2)
         self.assertEqual(built.returncode, 0)
@@ -294,8 +344,8 @@ class DictionaryStyTest(unittest.TestCase):
         solid = re.sub(r"\s+", "", text)
         for case, printed in (
             ("affix marks from the anchor's spelling", "ay+[aj.]pref."),
-            ("an infix's brackets", "‹eyk›[Ejk]inf."),
-            ("a circumfix's display and its one pronunciation", "tì-+‹us›[tI.+u.s]circumfix"),
+            ("an infix's brackets", "‹eyk›[ɛjk]inf."),
+            ("a circumfix's display and its one pronunciation", "tì-+‹us›[tɪ.+u.s]circumfix"),
             ("a Reef form", "(rn:dr[dr"),
             ("a plain / in an entry, its spaces dropped", "s.o./s.t.,one/other."),
             ("or between two variants of one label", "dat.trrurortrru"),
@@ -304,7 +354,7 @@ class DictionaryStyTest(unittest.TestCase):
             ("a derivative's display in brackets", "Derivatives:1.ay+,many.2.eyk,make."),
             ("an entry's end closes its head", "malename.Neytiri["),
             ("an example closes the head before it", "femalename.Neytiriherahaw."),
-            ("the infix dot", "t·a.\"R·on"),
+            ("the infix dot", "t·a.ˈɾ·on"),
             ("a redirect to a form, its headword looked up", "fìtrr:trr▷fìtrr."),
             ("a redirect's written targets", "ayeykpl.:‹eyk›,tì-+‹us›."),
         ):
@@ -343,7 +393,7 @@ class DictionaryStyTest(unittest.TestCase):
             ("a numeral in both bases", "56(decimal),70(octal)"),
             ("an octal of four digits unseparated", "512(decimal),1000(octal)"),
             ("thousands of five digits", "4096(decimal),10,000(octal)"),
-            ("a word with its IPA", "kivol[\"ki.vol]"),
+            ("a word with its IPA", "kivol[ˈki.vol]"),
             ("a note in a head after a variant", "(pl.ayoe)(coll.pronouncedas:["),
             ("a phrase with a placeholder, in its gloss too", "lufkorutìkinaverb,needtoverb."),
             ("an infix's slot", "inf.in‹1›tofo"),

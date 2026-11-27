@@ -992,6 +992,20 @@ class HeadTests(unittest.TestCase):
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("\\Reef{word}{IPA}", messages[0])
 
+    def test_ipa_by_hand_holds_only_symbols_that_copy_as_unicode(self) -> None:
+        # the front matter's tables, outside the letters, too
+        copyable = r"\I{[u/U]} \I{\t{ts}\uU n} \I{k\textcorner} \I{\s{l}} \I{[\ae{}\aeE]} \I{[v\~{o}]}"
+        self.assertEqual([message for _, message in check_hand_markup(Path("t.tex"), copyable)], [])
+        messages = [message for _, message in check_hand_markup(Path("t.tex"), r"\I{[@.A.@]}")]
+        self.assertEqual(len(messages), 2, messages)
+        self.assertIn("holds '@', which does not copy out of the PDF as IPA", messages[0])
+        self.assertIn("holds 'A'", messages[1])
+        # a tagged mark on a letter it would copy wrong: N̩, Ẽ, P͡s
+        for ipa in (r"\s{N}", r"\~{E}", r"\t{Ps}", r"\t{tsj}"):
+            with self.subTest(ipa=ipa):
+                messages = [m for _, m in check_hand_markup(Path("t.tex"), r"\I{[" + ipa + "]}")]
+                self.assertEqual(len(messages), 1, messages)
+
     def test_dialect_form_without_word_or_pronunciation_is_an_error(self) -> None:
         for macro in (r"\Reef{ }{gu}", r"\Reef{kxù}{}"):
             with self.subTest(macro=macro):

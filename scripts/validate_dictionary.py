@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import re
+import string
 import sys
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Iterator
@@ -387,6 +388,15 @@ COLLOQUIAL_SOUNDS = {r"\~{o}"}
 UNUSUAL_MARKS = (r"\-",)
 # + joins the parts of a circumfix: tI. + u.s
 SILENT_MARKS = ("{}", INFIX_DOT, "+", "[", "]")
+# The IPA symbols that copy out of the PDF as Unicode: dictionary.sty gives
+# tipa's glyphs their Unicode and tags \t, \s and \~ (see \I there), each of
+# those on the letters below only (\s{N} would copy as N̩); the sounds and
+# marks above are among them. \I{..} by hand holds only these
+# (check_hand_markup); a new one needs its Unicode in dictionary.sty first.
+COPYABLE_IPA = (
+    frozenset(REEF_SOUNDS) | COLLOQUIAL_SOUNDS | frozenset(UNUSUAL_MARKS) | frozenset(SILENT_MARKS)
+    | frozenset(string.ascii_lowercase) | {"(", ")", "/"}
+)
 # Pronunciations whose infix dots stand where the word's own rule puts them,
 # not before a nucleus: zenke takes its second infix after its first syllable
 # (zenängke), as its entry says.
@@ -6041,13 +6051,31 @@ def italic_notices(path: Path, source: str, heads: set[str]) -> Iterator[tuple[L
                 )
 
 
+def uncopyable_ipa(ipa: str) -> Iterator[str]:
+    """Each symbol of \\I{..} that would copy out of the PDF as tipa's ASCII,
+    once."""
+    reported: set[str] = set()
+    for token in IPA_TOKEN_PATTERN.finditer(ipa):
+        sound = ipa_sound(token)
+        # a bracket inside \t{..} has its own message (FRONT_MATTER_MARKUP)
+        bracketed_tie = sound.startswith(r"\t{") and "[" in sound
+        if token.lastgroup == "boundary" or sound in COPYABLE_IPA or bracketed_tie or sound in reported:
+            continue
+        reported.add(sound)
+        yield (
+            f"\\I{{{ipa}}} holds {sound!r}, which does not copy out of the PDF as IPA: "
+            "give it its Unicode in dictionary.sty and add it to COPYABLE_IPA"
+        )
+
+
 def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]:
     """No \\-, \\mbox or \\hyp in Na'vi: the build hyphenates it (IPA keeps
     its own check); no {\\em ..}, \\cb or markup that prints wrong
     (LAYOUT_MARKUP) anywhere; outside the letters, no markup a macro sets
     (FRONT_MATTER_MARKUP) and no hyphenated example the build breaks
-    otherwise; no \\slash, \\FormMark, \\DialectForm, other markup a macro
-    sets, or usage note by hand in a letter's entries."""
+    otherwise; no \\I{..} holding a symbol that would not copy out of the PDF
+    as IPA (COPYABLE_IPA) anywhere; no \\slash, \\FormMark, \\DialectForm,
+    other markup a macro sets, or usage note by hand in a letter's entries."""
     macros = list(walk(source, path, 0, len(source)))
     found = []
 
@@ -6064,6 +6092,9 @@ def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]
     letters = [chapter.span() for chapter in chapters]
     for pattern, message in FRONT_MATTER_MARKUP:
         found.extend((match.start(), message) for match in pattern.finditer(source) if not within(letters, match))
+    for match in IPA_PATTERN.finditer(source):
+        parsed = braced_argument(source, match.end())
+        found.extend((match.start(), message) for message in uncopyable_ipa(parsed[0] if parsed is not None else ""))
     for match in HYPHENATED_EXAMPLE_PATTERN.finditer(source):
         example = match.group(1)
         if not within(letters, match) and example != (broken := hyphenate(example.replace("-", ""))):

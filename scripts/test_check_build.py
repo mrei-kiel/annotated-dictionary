@@ -47,6 +47,11 @@ class LogTests(unittest.TestCase):
         chunks = [check_build.Chunk(80.5, 758.9, 10.9, "b"), check_build.Chunk(302.6, 700.0, 10.9, "’ur")]
         self.assertFalse(check_build.line_below(chunks, 302.6, 772.5, "'ur"))
 
+    def test_a_tipa_font_copies_as_ipa_when_its_p_is_the_glottal_stop(self) -> None:
+        self.assertTrue(check_build.tipa_copies_as_ipa("<4F> <004F>\n<50> <0294>\n<51> <0051>\n"))
+        # a font missing from the list: its P copies as P
+        self.assertFalse(check_build.tipa_copies_as_ipa("<4F> <004F>\n<50> <0050>\n<51> <0051>\n"))
+
     def test_a_log_without_letters_is_front_matter_throughout(self) -> None:
         log = "Underfull \\hbox (badness 10000) in paragraph at lines 5--6\n"
         self.assertEqual(check_build.check_front_matter_lines(SimpleNamespace(log=log)), ["lines 5--6"])
