@@ -1746,6 +1746,17 @@ def opens_container(macro: Macro) -> bool:
     return not OPENING_LABEL_PATTERN.sub("", before).strip()
 
 
+# Names glossed with their English name, not the Na'vi one, by ruling; a loan
+# (name, loan) is glossed so too.
+ENGLISH_NAME_GLOSSES = frozenset({
+    "Ayram Alusìng", "Ayvitrayä Ramunong", "Txintseng Sawtuteyä", "Uniltaron",
+})
+# A clan's note: `Omaticaya, a Forest Na'vi clan', `a Na'vi clan of ..'.
+CLAN_NOTE_PATTERN = re.compile(
+    r"\\Note\{(?:[^{}]*, )?a (?:(?:Forest|Reef) )?\\N\{Na'vi\} clan\b"
+)
+
+
 def opens_with_name(sense: Macro, anchor: str) -> bool:
     """Whether a sense's gloss, after its labels, is \\N{name}, the name its
     anchor spells, homograph number aside, in any capitalisation (seze's
@@ -1896,6 +1907,9 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     yield child, f"\\{child.name} in a lone \\Sense; it belongs in the head"
                 elif child.name in LISTS:
                     yield child, f"\\{child.name} in a lone \\Sense; put it after the \\Sense"
+        head_labels = {
+            label for child in top if child.name == "Category" for label in label_list(child)
+        }
         for sense in senses:
             sense_body = sense.arguments[0]
             own_name = any(
@@ -1905,12 +1919,19 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             )
             if (
                 (named or own_name)
+                and "loan" not in head_labels
+                and anchor_of(scope) not in ENGLISH_NAME_GLOSSES
                 and sense_gloss(sense, children[sense])
                 and not opens_with_name(sense, anchor_of(scope))
             ):
                 yield sense, (
                     f"name {anchor_of(scope)!r}: its gloss is the name, \\N{{..}} after the "
                     "sense's labels, what it names a \\Note after it"
+                )
+            if "clan name" in head_labels and not CLAN_NOTE_PATTERN.search(sense_body.text):
+                yield sense, (
+                    f"clan {anchor_of(scope)!r}: its note calls it a Na'vi clan, "
+                    "\\Note{X, a Forest (or Reef) \\N{Na'vi} clan ..}, Forest or Reef where a source says"
                 )
             uses = [
                 child for child in children[sense]

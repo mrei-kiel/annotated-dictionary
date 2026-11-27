@@ -1955,20 +1955,41 @@ class PartTests(unittest.TestCase):
         )
         self.assertEqual(
             part_errors(
-                kxu(r"\Grammar{n.} \Category{name, loan} \Sense{\N{kxu} \Note{Berlin}. \Source{k}}"),
+                kxu(r"\Grammar{n.} \Category{name} \Sense{\N{kxu} \Note{a valley}. \Source{k}}"),
                 seze,
+                # a loan, or a name ruled so, keeps its English name as gloss
+                kxu(r"\Grammar{n.} \Category{name, loan} \Sense{Berlin. \Source{k}}"),
+                kxu(r"\Grammar{n.} \Category{male name, loan} \Sense{Jake.}"),
+                r"\Headword{\B{Uniltaron}}{\Pronunciation{x} \Grammar{n.} \Category{name} \Sense{Dreamhunt.}}",
             ),
             [],
         )
         for entry in (
-            kxu(r"\Grammar{n.} \Category{name, loan} \Sense{Berlin. \Source{k}}"),
-            kxu(r"\Grammar{n.} \Category{clan name} \Sense{\N{Kxa} \Note{x}.}"),
+            kxu(r"\Grammar{n.} \Category{name} \Sense{Berlin. \Source{k}}"),
+            kxu(r"\Grammar{n.} \Category{clan name} \Sense{\N{Kxa} \Note{a \N{Na'vi} clan}.}"),
             seze.replace(r"\N{Seze} \Note{a banshee}", "a banshee"),
         ):
             with self.subTest(entry=entry):
                 messages = part_errors(entry)
                 self.assertEqual(len(messages), 1, messages)
                 self.assertIn("gloss is the name", messages[0])
+
+    def test_a_clans_note_calls_it_a_navi_clan(self) -> None:
+        for note in (
+            r"Omaticaya, a Forest \N{Na'vi} clan", r"a Reef \N{Na'vi} clan", r"a \N{Na'vi} clan",
+            r"a \N{Na'vi} clan of traveling storytellers", r"the Ash People, a \N{Na'vi} clan",
+        ):
+            with self.subTest(note=note):
+                entry = kxu(r"\Grammar{n.} \Category{clan name} \Sense{\N{kxu} \Note{" + note + "}.}")
+                self.assertEqual(part_errors(entry), [])
+        for sense in (
+            r"\N{kxu} \Note{clan of traveling storytellers}.", r"\N{kxu} \Note{the Omaticaya clan}.",
+            r"\N{kxu}.", r"\N{kxu} \Note{a forest \N{Na'vi} clan}.",
+        ):
+            with self.subTest(sense=sense):
+                messages = part_errors(kxu(r"\Grammar{n.} \Category{clan name} \Sense{" + sense + "}"))
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("Na'vi clan", messages[0])
         messages = part_errors(
             kxu(r"\Grammar{n.} \Category{male name}. \Example*{x}{y}"),
         )
