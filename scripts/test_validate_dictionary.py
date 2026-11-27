@@ -3797,6 +3797,11 @@ class FormTests(unittest.TestCase):
 FORM_REDIRECT = r"\Redirect{\cp{pam}tsyìp}"
 # a headword between pam and pamtsyìp (r before ts)
 PAMREL = r"""\Headword{\B{\cp{pam}rel}}{\Pronunciation{"pam.REl} \Grammar{n.} \Sense{writing.}}"""
+# pamtsyìp's head with its short variant pamtsìp
+SHORT_FORM_BODY = (
+    r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Variant[short]{pamtsìp}{\Pronunciation{pam.tsIp\textcorner}}"""
+    r" \Grammar{n.} small sound."
+)
 
 
 def form_redirect_errors(*extra: str, body: str = "") -> list[str]:
@@ -3874,19 +3879,76 @@ class FormRedirectTests(unittest.TestCase):
         self.assertEqual(redirect.arguments[1].text, "pamtsyìp")
 
     def test_variant_in_a_form_redirects_to_the_form(self) -> None:
-        body = (
-            r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Variant[short]{pamtsìp}{\Pronunciation{pam.tsIp\textcorner}}"""
-            r" \Grammar{n.} small sound."
-        )
         self.assertEqual(
-            form_redirect_errors(PAMREL, FORM_REDIRECT, r"\Redirect[short]{pamtsìp}[pamtsyìp]", body=body),
+            form_redirect_errors(PAMREL, FORM_REDIRECT, r"\Redirect[short]{pamtsìp}[pamtsyìp]", body=SHORT_FORM_BODY),
             [],
         )
         messages = form_redirect_errors(
-            PAMREL, FORM_REDIRECT, r"\Redirect[short]{pamtsìp}[pam]", body=body,
+            PAMREL, FORM_REDIRECT, r"\Redirect[short]{pamtsìp}[pam]", body=SHORT_FORM_BODY,
         )
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("'pamtsyìp'", messages[0])
+
+
+PAMA = r"""\Variant[coll.]{pama}{\Pronunciation{"pa.ma}}"""
+
+
+def variant_redirect_errors(variants: str, *extra: str) -> list[str]:
+    """check_variants over pam with these variants in its head, and these
+    lines after it."""
+    head = r"\Pronunciation{pam} " + variants + r" \Grammar{n.} \Sense{sound.}"
+    source = TSYIP + pam(head=head) + "\n" + "\n".join(extra)
+    macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+    return [message for _, message in check_variants(macros)]
+
+
+class VariantBesideItsHeadwordTests(unittest.TestCase):
+    def test_head_variant_beside_its_headword_needs_no_redirect(self) -> None:
+        # pama sorts right after pam, pamrel after it
+        self.assertEqual(variant_redirect_errors(PAMA, PAMREL), [])
+
+    def test_labelled_redirect_of_a_head_variant_beside_its_headword_is_an_error(self) -> None:
+        messages = variant_redirect_errors(PAMA, r"\Redirect[coll.]{pama}[pam]", PAMREL)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'pama'", messages[0])
+        self.assertIn("stands beside", messages[0])
+
+    def test_unlabelled_redirect_of_a_head_variant_beside_its_headword_is_an_error(self) -> None:
+        variant = r"""\Variant{pama}{\Pronunciation{"pa.ma}}"""
+        messages = variant_redirect_errors(variant, r"\Redirect{pama}[pam]", PAMREL)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("stands beside", messages[0])
+
+    def test_head_variant_past_a_headword_needs_its_redirect(self) -> None:
+        # pamrel stands between pam and pamu
+        variant = r"""\Variant[coll.]{pamu}{\Pronunciation{"pa.mu}}"""
+        messages = variant_redirect_errors(variant, PAMREL)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("no headword of its spelling", messages[0])
+        self.assertEqual(variant_redirect_errors(variant, PAMREL, r"\Redirect[coll.]{pamu}[pam]"), [])
+
+    def test_head_variant_past_another_redirect_needs_its_redirect(self) -> None:
+        # pamo, a variant of tsyo, stands between pam and pamu
+        tsyo = r"""\Headword{\B{tsyo}}{\Pronunciation{\t{ts}jo} \Variant{pamo}{\Pronunciation{"pa.mo}} \Grammar{n.} \Sense{thing.}}"""
+        variant = r"""\Variant[coll.]{pamu}{\Pronunciation{"pa.mu}}"""
+        messages = variant_redirect_errors(variant, r"\Redirect{pamo}[tsyo]", tsyo)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("no headword of its spelling", messages[0])
+        self.assertEqual(variant_redirect_errors(variant, r"\Redirect{pamo}[tsyo]", r"\Redirect[coll.]{pamu}[pam]", tsyo), [])
+
+    def test_redirect_of_another_variant_of_the_headword_does_not_stand_between(self) -> None:
+        # pama's redirect is pam's own, no line between: pamo needs none either
+        variants = PAMA + r""" \Variant[short]{pamo}{\Pronunciation{"pa.mo}}"""
+        messages = variant_redirect_errors(variants, r"\Redirect[coll.]{pama}[pam]", PAMREL)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'pama'", messages[0])
+
+    def test_form_variant_beside_the_headword_needs_no_redirect(self) -> None:
+        self.assertEqual(form_redirect_errors(body=SHORT_FORM_BODY), [])
+        messages = form_redirect_errors(r"\Redirect[short]{pamtsìp}[pamtsyìp]", body=SHORT_FORM_BODY)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'pamtsìp'", messages[0])
+        self.assertIn("stands beside", messages[0])
 
 
 NGA_FORMS = (
@@ -3894,7 +3956,10 @@ NGA_FORMS = (
 )
 NGA = (
     r"""\Headword{\B{nga}}{\Pronunciation{Na} \Variant[gen.]{\cp{nge}yä}{\Pronunciation{"NE.j\ae}} \Grammar{pn.} \Sense{you.} """
-    + NGA_FORMS + "}\n" + r"\Redirect[gen.]{\cp{nge}yä}[nga]" + "\n"
+    + NGA_FORMS + "}\n"
+    # ngay stands between nga and ngeyä, which keeps its redirect
+    + r"""\Headword{\B{ngay}}{\Pronunciation{Naj} \Grammar{adj.} \Sense{true.}}""" + "\n"
+    + r"\Redirect[gen.]{\cp{nge}yä}[nga]" + "\n"
 )
 PO = (
     r"""\Headword{\B{po}}{\Pronunciation{po} \Grammar{pn.} \Sense{he, she.} """
@@ -3908,6 +3973,8 @@ THING = (
     r"""\Headword{\B{'u}}{\Pronunciation{Pu} \Variant[pl.]{ay\cp{u}}{\Pronunciation{aj."u}} \Grammar{n.} \Sense{thing.}}""" + "\n"
 )
 THAT = (
+    # tsat stands between tsar and tsaw, which keeps its redirect
+    r"""\Headword{\B{tsat}}{\Pronunciation{\t{ts}at\textcorner} \Grammar{pn.} \Sense{that.}}""" + "\n"
     r"""\Headword{\B{tsaw}}{\Pronunciation{\t{ts}aw} \Variant[short, dat.]{tsar}{\Pronunciation{\t{ts}aR}} """
     r"""\Variant[short pl., dat.]{sar}{\Pronunciation{saR}} \Grammar{pn.} \Sense{that.}}""" + "\n"
     + r"\Redirect[short, dat.]{tsar}[tsaw]" + "\n"

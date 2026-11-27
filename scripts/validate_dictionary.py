@@ -4354,20 +4354,23 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     "one is the headword, the other its variant with a \\Redirect"
                 )
 
-    beside = forms_beside_their_headword(macros, forms)
+    beside = spellings_beside_their_headword(macros, headwords, forms)
     for macro in macros:
-        if macro.name != "Redirect" or macro.option is not None or macro.parent is not None:
+        if macro.name != "Redirect" or macro.parent is not None:
             continue
         anchor = macro.arguments[1].text.strip()
-        if anchor in beside and word_forms(macro.arguments[0].text) <= word_forms(forms[anchor].arguments[1].text):
-            yield macro, (
-                f"\\Redirect of the form {anchor!r} stands beside its headword, nothing "
-                "between them: drop it"
+        spellings = word_forms(macro.arguments[0].text)
+        if spellings and all((spelling, anchor) in beside for spelling in spellings):
+            of = (
+                f"the form {anchor!r}"
+                if anchor in forms and spellings <= word_forms(forms[anchor].arguments[1].text)
+                else f"{', '.join(map(repr, sorted(spellings)))}, a variant of {anchor!r},"
             )
+            yield macro, f"\\Redirect of {of} stands beside its headword, nothing between them: drop it"
 
     for anchor, form in forms.items():
         for spelling in sorted(word_forms(form.arguments[1].text) - spelled_headwords):
-            if anchor in beside or (spelling, anchor) in regular:
+            if (spelling, anchor) in beside or (spelling, anchor) in regular:
                 continue
             if (spelling, anchor) not in redirected:
                 yield form, (
@@ -4423,7 +4426,7 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                         f"\\Redirect to {anchor!r}; drop the * or the redirect"
                     )
                 continue
-            if spelling in spelled_headwords or (spelling, anchor) in regular:
+            if spelling in spelled_headwords or (spelling, anchor) in regular | beside:
                 continue
             if labels is None:
                 yield macro, (
@@ -4439,21 +4442,44 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 )
 
 
-def forms_beside_their_headword(macros: list[Macro], forms: dict[str, Macro]) -> set[str]:
-    """The forms whose spelling sorts right beside their headword, no
-    headword or other redirect between (the redirects of the headword's own
-    forms not counted), in the headword's letter: a redirect there would send
-    the reader to the next line, so they have none."""
+def spellings_beside_their_headword(
+    macros: list[Macro], headwords: dict[str, Macro], forms: dict[str, Macro],
+) -> set[tuple[str, str]]:
+    """The spellings of forms and variants that sort right beside their
+    headword, each with the anchor its redirect would name: the form's, or
+    that of the headword or form a variant stands in. No headword or other
+    redirect stands between (the redirects of the headword's own forms and
+    variants not counted), and the spelling is in the headword's letter and
+    no other headword's or form's. A variant in a form is measured against the
+    headword's line, as the form is. A redirect there would send the reader to
+    the next line, so they have none."""
     keys = entry_keys(macros)
     by_path: dict[Path, list[tuple[Macro, CollationKey]]] = defaultdict(list)
     for macro, (key, _) in keys.items():
         by_path[macro.path].append((macro, key))
-    beside: set[str] = set()
-    for anchor, form in forms.items():
-        head = enclosing_headword(form)
+    spelled: dict[str, set[str]] = defaultdict(set)
+    for anchor, macro in chain(headwords.items(), forms.items()):
+        for word in word_forms(macro.arguments[1].text):
+            spelled[word].add(anchor)
+    # (display, IPA, the anchor its redirect names, the headword it stands beside)
+    measured: list[tuple[str, str | None, str, Macro | None]] = [
+        (form.arguments[1].text, main_ipa(form.arguments[-1].text), anchor, enclosing_headword(form))
+        for anchor, form in forms.items()
+    ]
+    for macro in macros:
+        if macro.name != "Variant":
+            continue
+        owner = enclosing_form(macro) or enclosing_headword(macro)
+        if owner is not None:
+            measured.append((
+                macro.arguments[0].text, main_ipa(macro.arguments[1].text),
+                anchor_of(owner), enclosing_headword(macro),
+            ))
+    beside: set[tuple[str, str]] = set()
+    for display, ipa, anchor, head in measured:
         if head is None or head not in keys:
             continue
-        own = {
+        own = {anchor_of(head)} | {
             other for other, macro in forms.items() if enclosing_headword(macro) is head
         }
         line = [
@@ -4463,17 +4489,20 @@ def forms_beside_their_headword(macros: list[Macro], forms: dict[str, Macro]) ->
         ]
         index = next(i for i, (macro, _) in enumerate(line) if macro is head)
         head_key = line[index][1]
-        key = collation_key(headword_word(form.arguments[1].text), main_ipa(form.arguments[-1].text))
+        key = collation_key(headword_word(display), ipa)
         if not key or not head_key or key[0] != head_key[0]:
             continue
         if key >= head_key:
             following = line[index + 1][1] if index + 1 < len(line) else None
-            if following is None or following > key:
-                beside.add(anchor)
+            stands_beside = following is None or following > key
         else:
             preceding = line[index - 1][1] if index > 0 else None
-            if preceding is None or preceding < key:
-                beside.add(anchor)
+            stands_beside = preceding is None or preceding < key
+        if stands_beside:
+            beside |= {
+                (spelling, anchor) for spelling in word_forms(display)
+                if not spelled[spelling] - {anchor}
+            }
     return beside
 
 
