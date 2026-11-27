@@ -349,9 +349,6 @@
     }
   }
 
-  % mefan
-  \Redirect{me\cp{fan}}
-
   % mei
   \Headword{\cp{me}i}{
     \Pronunciation{"mE.i} \Grammar{adj.}
@@ -908,10 +905,16 @@
 
   % mrr
   \Headword{mrr}{
-    \Pronunciation{m\s{r}} \Grammar{num., adj.}
-    \Sense{five, \Numeral{5} \Note{base: \Ref{mrr-}, rest: \Ref{-mrr}}.
+    \Pronunciation{m\s{r}} \Variant[factor]{mrr-}{\Pronunciation{m\s{r}.}} \Variant[rest]{-mrr}{\Pronunciation{."m\s{r}}} \Grammar{num., adj.}
+    \Sense{five, \Numeral{5}.
       \Example{Alo amrr poan polawm, slä fralo poe poltxe san kehe.}{He asked five times, but each time she said, ``no.''}{ln-txelanit-hivawl}
       \Example{mrra riti}{five stingbats.}{b-number-navi}
+      \Use[factor, to form higher numbers or fractions]{
+        \Ref{mrrvol}, \Numeral{40};
+        \Ref{mrrpxì}, one-fifth, \Fraction{1}{5};
+        \Phrase{mrrpxì atsìng}{four-fifths, \Fraction{4}{5}}.
+      }
+      \Use[rest, to form higher numbers]{\Ref{vomrr}, \Numeral{13}. \Phrase{mevomrr}{\Numeral{21}}; etc.}
     }
     \Form{\cp{mrr}ve}{-ve}{\Pronunciation{"m\s{r}.vE} \Grammar{ord. num., adj.} \Sense{fifth.}}
     \Derivatives{
@@ -921,27 +924,11 @@
     }
   }
 
-  % -mrr
-  \Headword{-mrr}{
-    \Pronunciation{."m\s{r}} \Grammar{num., suf.} \Category{prod.}
-    \Sense{five \Note{rest form of \Ref{mrr} to form higher numbers}. \Ref{vomrr}, \Numeral{13}. \Phrase{mevomrr}{\Numeral{21}}; etc.}
-  }
-
-  % mrr-
-  \Headword{mrr-}{
-    \Pronunciation{m\s{r}.} \Grammar{num., pref.} \Category{prod.}
-    \Sense{five \Note{base form of \Ref{mrr} to form higher numbers or fractions}.
-      \Ref{mrrvol}, \Numeral{40};
-      \Ref{mrrpxì}, one-fifth, \Fraction{1}{5};
-      \Phrase{mrrpxì atsìng}{four-fifths, \Fraction{4}{5}}.
-    }
-  }
-
   % mrrpxì
   \Headword{mrr\cp{pxì}}{
     \Pronunciation{m\s{r}."p'I} \Reef{mrr\cp{bì}}{m\s{r}."bI} \Grammar{num., n.}
     \Sense{one-fifth, \Fraction{1}{5}.}
-    \Etymology{mrr-, -pxì}
+    \Etymology{mrr, -pxì}
   }
 
   % mrrtrr
@@ -1017,10 +1004,7 @@
   }
 
   % -mun
-  \Headword{-mun}{
-    \Pronunciation{."m\uU n} \Reef{-mun}{."mun} \Grammar{num., suf.} \Category{prod.}
-    \Sense{two \Note{rest form of \Ref{mune} to form higher numbers}. \Ref{vomun}, \Numeral{10}. \Phrase{mevomun}{\Numeral{18}}; etc.}
-  }
+  \Redirect[rest]{-mun}[mune]
 
   % mun'i
   \Headword{mun\cp{'i}}{
@@ -1034,8 +1018,10 @@
 
   % mune
   \Headword{\cp{mu}ne}{
-    \Pronunciation{"mu.nE} \Grammar{num., adj.}
-    \Sense{two, \Numeral{2} \Note{base: \Ref{me+}, rest: \Ref{-mun}, ordinal: \Ref{muve}}.}
+    \Pronunciation{"mu.nE} \Variant[rest]{-mun}{\Pronunciation{."m\uU n} \Reef{-mun}{."mun}} \Grammar{num., adj.}
+    \Sense{two, \Numeral{2} \Note{factor: \Ref{me+}, ordinal: \Ref{muve}}.
+      \Use[rest, to form higher numbers]{\Ref{vomun}, \Numeral{10}. \Phrase{mevomun}{\Numeral{18}}; etc.}
+    }
     \Form{\cp{mu}ve}{-ve}{\Pronunciation{"mu.vE} \Grammar{ord. num., adj.} \Sense{second.
         \Example{Lì'ut amuve oel tswola'.}{I forgot the second word.}{b-aawa-lifyavi-amip-few-new-677}
         \Example{Ulte muvea säplltxe leiu eyawr nìteng.}{And the second statement is also correct, I'm happy to say.}{b-barter-exchange-2614}

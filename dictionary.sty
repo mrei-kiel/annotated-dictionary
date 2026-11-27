@@ -65,6 +65,11 @@
 % for the guide words (\ps@dictionary). Each is set between the vertical
 % space before it and a copy of that space after it, as hyperref sets an
 % anchor, so the next \addvspace still finds it: the heading keeps its place.
+% Where a letter ends, the page it ends on, counted from 1 as pages are
+% shipped out, goes to the .aux too (\Dictionary@lettersend{230}), set the
+% same way: the checks on the guide words (scripts/check_build.py) know by
+% it the letters' last page, one the last entry only runs over onto among
+% them.
 % The bookmark is the letter's name as printed (Ä, Ì); its destination is
 % named as a link is (see \__dictionary_link_name:n).
 % Inside, / is active: a plain / anywhere in an entry is set as \slash, a
@@ -72,6 +77,18 @@
 \NewMarkClass { dictionary-letters }
 \cs_new_protected:Npn \__dictionary_letters_mark:n #1
   { \Hy@SaveLastskip \InsertMark { dictionary-letters } {#1} \Hy@RestoreLastskip }
+\cs_new_protected:Npn \__dictionary_letters_end:
+  {
+    \legacy_if:nT { @filesw }
+      {
+        \Hy@SaveLastskip
+        \iow_shipout_e:Nn \@auxout
+          { \token_to_str:N \Dictionary@lettersend { \int_use:N \ReadonlyShipoutCounter } }
+        \Hy@RestoreLastskip
+      }
+  }
+% Read from the .aux: nothing to do.
+\cs_new_protected:Npn \Dictionary@lettersend #1 { }
 % A bookmark at level #1 named #2, its destination named as a link is.
 \cs_new_protected:Npn \__dictionary_bookmark:nn #1#2
   { \pdfbookmark [ #1 ] {#2} { \__dictionary_link_name:n {#2} } }
@@ -114,7 +131,7 @@
       [ 8 \baselineskip ]
     \char_set_catcode_active:N \/
   }
-  { \end { multicols } \__dictionary_letters_mark:n { out } }
+  { \end { multicols } \__dictionary_letters_mark:n { out } \__dictionary_letters_end: }
 \cs_new_protected:Npn \__dictionary_slash: { \unskip \slash \ignorespaces }
 \group_begin:
   \char_set_catcode_active:N \/
@@ -2753,7 +2770,19 @@
 %   which gets no redirect (one wholly regular is not given); a variant
 %   right after one of the same labels prints or, never \emph{or} by hand; a regular
 %   number form is not given; a plural and its short plural are two variants,
-%   \Variant[pl.]{ay\cp{sa}'u}{..} \Variant[short pl.]{\cp{sa}'u}{..}, never (ay)
+%   \Variant[pl.]{ay\cp{sa}'u}{..} \Variant[short pl.]{\cp{sa}'u}{..}, never (ay);
+%   a number's factor and rest forms are its variants, spelled as affixes and
+%   labelled factor and rest, after the pronunciations and Reef form
+%   (\Variant[factor]{ki-}{\Pronunciation{ki.}} \Variant[rest]{-hin}{..} under
+%   kinä), their body the affix's pronunciation, a fragment, and Reef form; no
+%   word type or prod.: the hyphen and the label say it; the words built with
+%   them a \Use[factor, to form higher numbers or fractions]{..} and
+%   \Use[rest, to form higher numbers]{..} after the examples, an etymology or a
+%   form's affix list naming the number (kipxì: kinä, -pxì), which lists no
+%   \Derivative for them; each with its redirect, \Redirect[factor]{ki-}[kinä],
+%   for being an affix too, none beside its number (mrr-, -mrr); a factor with
+%   a meaning of its own (me+, dual; pxe+, trial) and an affix used with every
+%   number (-pxì, -ve) are headwords
 % \Redirect[pl.]{ay\cp{stam}pe}[tutampe] for every irregular variant not spelled like a
 %   headword; none where it would stand right beside its headword (as \Variant
 %   says); none for a number variant that is given but regular, ay+, me+ or
@@ -2765,9 +2794,9 @@
 %   target, an anchor; \Redirect{fì\cp{trr}} for a form, its target
 %   the anchor the display spells, printed after its headword (trr ▹ fìtrr); no anchor
 %   and no link to it, no IPA, no final period; labels coll., short, abbr., dual,
-%   trial, pl., short pl., agent., gen., dat., pat., top., perf, imperf, the same on
-%   the variant and its redirect; its display the variant's or form's, colour
-%   included
+%   trial, pl., short pl., agent., gen., dat., pat., top., perf, imperf, factor,
+%   rest, the same on the variant and its redirect; its display the
+%   variant's or form's, colour included
 % \Form{\cp{pam}tsyìp}{-tsyìp}{\Pronunciation{..} \Grammar{n.} \Sense{gloss.}}
 %   for a word built from the headword with affixes (or with another headword:
 %   ma + 'itan), its formation and its meaning predictable, else a headword; a
@@ -2785,8 +2814,9 @@
 %   \Ref{a-}{-a}); its own link target, with a \Redirect of its spelling, none
 %   where that would stand right beside its headword, and none for a regular
 %   number form (ay+, me+ or pxe+ on the headword, lenited or not: ayoe, ayfo;
-%   moe, where the prefix and the word run together, and a numeral, mevol, keep
-%   theirs), nor for a variant in it that is the prefix on the headword's own
+%   moe, where the prefix and the word run together, and a cardinal built with
+%   me+ or pxe+ as a factor, mevol, keep theirs; the dual of a fraction, mefan,
+%   has none), nor for a variant in it that is the prefix on the headword's own
 %   variant (ayngeyä beside ngeyä, ayoengal beside oengal); body a small head with
 %   \Pronunciation and \Grammar,
 %   a \Sense with gloss, examples and \Use, then relation lists, no \Etymology or

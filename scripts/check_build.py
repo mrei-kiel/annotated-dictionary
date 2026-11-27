@@ -31,6 +31,8 @@ HEADING_SIZE_MIN = 13.0
 REGISTER_CEILING = 40
 
 TARGET_DISPLAY = re.compile(r"^\\Dictionary@targetdisplay ?\{([^{}]*)\}", re.MULTILINE)
+# the page a letter ends on, counted from 1 ({230})
+LETTERS_END = re.compile(r"^\\Dictionary@lettersend ?\{(\d+)\}", re.MULTILINE)
 # a target's anchor and its display's plain spelling ({=8}{'ur})
 TARGET_WITH_DISPLAY = re.compile(r"^\\Dictionary@targetdisplay ?\{([^{}]*)\}\{([^{}\\]*)\}$", re.MULTILINE)
 REGISTER = re.compile(r"\\[gl]__dictionary_[^=\\]*=\\count\d+|\\c@Dictionary\w*=\\count\d+")
@@ -134,10 +136,12 @@ def check_guide_words(build: Build) -> list[str]:
     """On every page of the letters, the head links to the first and last
     headword or redirect whose line starts on the page (once if they are one,
     the word continuing from the page before if none starts); elsewhere the
-    head is empty. A word's page is its link target's; a form's target,
-    indented by its hang, is no word's. The words stand in the .aux in the
-    order of the text, which is their order on a page too, also where one
-    letter's columns end on it and the next letter's begin."""
+    head is empty. The letters end on the last page the .aux says a letter
+    ends on (\\Dictionary@lettersend), one the last entry may only run over
+    onto, else on the last word's. A word's page is its link target's; a
+    form's target, indented by its hang, is no word's. The words stand in
+    the .aux in the order of the text, which is their order on a page too,
+    also where one letter's columns end on it and the next letter's begin."""
     destinations = build.reader.named_destinations
     places = []
     for anchor in TARGET_DISPLAY.findall(build.aux):
@@ -153,7 +157,8 @@ def check_guide_words(build: Build) -> list[str]:
     for page, x, anchor in places:
         if abs(x - edges[int(x >= middle)]) < 1:  # at the column's edge: not a form
             words[page].append(anchor)
-    first_page, last_page = min(words), max(words)
+    ends = [int(page) - 1 for page in LETTERS_END.findall(build.aux)]
+    first_page, last_page = min(words), max(ends) if ends else max(words)
     cases = []
     previous = None
     for page in range(len(build.reader.pages)):

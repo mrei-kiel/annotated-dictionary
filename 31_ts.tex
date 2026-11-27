@@ -801,14 +801,7 @@
   }
 
   % tsì-
-  \Headword{tsì-}{
-    \Pronunciation{\t{ts}I.} \Grammar{num., pref.} \Category{prod.}
-    \Sense{four \Note{base form of \Ref{tsìng} to form higher numbers or fractions}.
-      \Ref{tsìvol}, \Numeral{32};
-      \Ref{tsìpxì}, one-fourth, \Fraction{1}{4};
-      \Phrase{tsìpxì apxey}{three-fourths, \Fraction{3}{4}}.
-    }
-  }
+  \Redirect[factor]{tsì-}[tsìng]
 
   % tsìk
   \Headword{tsìk}{
@@ -840,10 +833,16 @@
 
   % tsìng
   \Headword{tsìng}{
-    \Pronunciation{\t{ts}IN} \Grammar{num., adj.}
-    \Sense{four, \Numeral{4} \Note{base: \Ref{tsì-}, rest: \Ref{-sìng}}.
+    \Pronunciation{\t{ts}IN} \Variant[factor]{tsì-}{\Pronunciation{\t{ts}I.}} \Variant[rest]{-sìng}{\Pronunciation{."sIN}} \Grammar{num., adj.}
+    \Sense{four, \Numeral{4}.
       \Example{Ayngaru tsìnga yora'tut!}{May I present the four winners!}{b-ayngaru-tsinga-yoratu-may-i}
       \Example{Tsyokxìri ke lu zekwä atsìng ki amrr.}{The hand doesn't have four but five digits.}{b-ting-mikyun-fte-tslivam-listening}
+      \Use[factor, to form higher numbers or fractions]{
+        \Ref{tsìvol}, \Numeral{32};
+        \Ref{tsìpxì}, one-fourth, \Fraction{1}{4};
+        \Phrase{tsìpxì apxey}{three-fourths, \Fraction{3}{4}}.
+      }
+      \Use[rest, to form higher numbers]{\Ref{vosìng}, \Numeral{12}. \Phrase{mevosìng}{\Numeral{20}}; etc.}
     }
     \Form{\cp{tsì}ve}{-ve}{\Pronunciation{"\t{ts}I.vE} \Grammar{ord. num., adj.} \Sense{fourth.}}
     \Derivatives{
@@ -857,7 +856,7 @@
   \Headword{tsì\cp{pxì}}{
     \Pronunciation{\t{ts}I."p'I} \Reef{tsì\cp{bì}}{\t{ts}I."bI} \Grammar{num., n.}
     \Sense{one-fourth, \Fraction{1}{4}.}
-    \Etymology{tsì-, -pxì}
+    \Etymology{tsìng, -pxì}
   }
 
   % tsìsyì

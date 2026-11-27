@@ -958,10 +958,7 @@
   }
 
   % -pey
-  \Headword{-pey}{
-    \Pronunciation{."pEj} \Grammar{num., suf.} \Category{prod.}
-    \Sense{three \Note{rest form of \Ref{pxey} to form higher numbers}. \Ref{vopey}, \Numeral{11}. \Phrase{mevopey}{\Numeral{19}}; etc.}
-  }
+  \Redirect[rest]{-pey}[pxey]
 
   % Peyral
   \Headword{Pey\cp{ral}}{
@@ -1494,14 +1491,7 @@
   }
 
   % pu-
-  \Headword{pu-}{
-    \Pronunciation{pu.} \Grammar{num., pref.} \Category{prod.}
-    \Sense{six \Note{base form of \Ref{pukap} to form higher numbers or fractions}.
-      \Ref{puvol}, \Numeral{48};
-      \Ref{pupxì}, one-sixth, \Fraction{1}{6};
-      \Phrase{pupxì atsìng}{four-sixths, \Fraction{4}{6}}.
-    }
-  }
+  \Redirect[factor]{pu-}[pukap]
 
   % puk
   \Headword{puk}{
@@ -1520,8 +1510,15 @@
 
   % pukap
   \Headword{\cp{pu}kap}{
-    \Pronunciation{"pu.kap\textcorner} \Grammar{num., adj.}
-    \Sense{six, \Numeral{6} \Note{base: \Ref{pu-}, rest: \Ref{-fu}}.}
+    \Pronunciation{"pu.kap\textcorner} \Variant[factor]{pu-}{\Pronunciation{pu.}} \Variant[rest]{-fu}{\Pronunciation{."fu}} \Grammar{num., adj.}
+    \Sense{six, \Numeral{6}.
+      \Use[factor, to form higher numbers or fractions]{
+        \Ref{puvol}, \Numeral{48};
+        \Ref{pupxì}, one-sixth, \Fraction{1}{6};
+        \Phrase{pupxì atsìng}{four-sixths, \Fraction{4}{6}}.
+      }
+      \Use[rest, to form higher numbers]{\Ref{vofu}, \Numeral{14}. \Phrase{mevofu}{\Numeral{22}}; etc.}
+    }
     \Form{\cp{pu}ve}{-ve}{\Pronunciation{"pu.vE} \Grammar{ord. num., adj.} \Sense{sixth.}}
     \Derivatives{
       \Derivative{Trrpuve}{Friday}
@@ -1592,7 +1589,7 @@
   \Headword{pu\cp{pxì}}{
     \Pronunciation{pu."p'I} \Reef{pu\cp{bì}}{pu."bI} \Grammar{num., n.}
     \Sense{one-sixth, \Fraction{1}{6}.}
-    \Etymology{pu-, -pxì}
+    \Etymology{pukap, -pxì}
   }
 
   % puve

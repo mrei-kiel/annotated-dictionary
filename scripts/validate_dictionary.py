@@ -306,12 +306,15 @@ CATEGORIES = (
 # The number labels of a \Variant; only irregular number forms are given, so a
 # \Variant* (a regular form) prints under none of them.
 NUMBER_LABELS = ("dual", "trial", "pl.", "short pl.")
+# The labels of a number's factor and rest forms (ki- and -hin of kinä): its
+# variants spelled as affixes, which keep their redirect for it.
+AFFIX_VARIANT_LABELS = ("factor", "rest")
 # The labels of a \Variant and its \Redirect, in the order they are written,
 # the cases in case order.
 VARIANT_LABELS = (
     "coll.", "short", "abbr.", *NUMBER_LABELS,
     *(label for _, label in CASES if label is not None),
-    "perf", "imperf",
+    "perf", "imperf", *AFFIX_VARIANT_LABELS,
 )
 # A period written after a \Redirect, on its line.
 HAND_PERIOD_PATTERN = re.compile(r"[ \t]*\.")
@@ -1254,11 +1257,26 @@ def affix_entries(macros: Iterable[Macro]) -> set[str]:
 def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Targets kept apart and mirrored across entries. An affix, or an entry
     built into words like one, needs no \\Derivatives for the words naming it
-    in their \\Etymology: it would list every word built with it. A headword
+    in their \\Etymology: it would list every word built with it. Nor does a
+    number for a word a factor or rest \\Use names and spelled as built with
+    that form, starting with the factor (kipxì, kivol in a form list) or
+    ending in the rest (vohin); vozam, named by none, is listed. A headword
     ending in such an entry's word (an n. si verb) names it in its
     \\Etymology. An \\Opposite shares a word type with its entry."""
     found = relations(macros)
     affixes = affix_entries(macros)
+    numbers = number_affixes(macros)
+    used = factor_and_rest_words(macros)
+
+    def built_with_affix_variant(relation: Relation) -> bool:
+        form = enclosing_form(relation.item)
+        anchor = anchor_of(form) if form is not None else relation.entry
+        return (
+            anchor in used
+            and relation.target in numbers
+            and any(numbers[relation.target].build(word) for word in word_forms(anchor))
+        )
+
     listed: dict[tuple[str, str], set[str]] = defaultdict(set)
     for relation in found:
         listed[relation.entry, relation.kind].add(relation.target)
@@ -1302,7 +1320,11 @@ def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"\\Derivative {target!r} has no \\Etymology back to {entry!r}"
                 )
         elif relation.kind == "Etymology":
-            if entry not in listed[target, "Derivatives"] and target not in affixes:
+            if (
+                entry not in listed[target, "Derivatives"]
+                and target not in affixes
+                and not built_with_affix_variant(relation)
+            ):
                 yield relation.item, (
                     f"\\Etymology {target!r} does not list {entry!r} under \\Derivatives"
                 )
@@ -2605,9 +2627,68 @@ def check_ipa_guards(
 
 
 def in_affix(macro: Macro, affixes: set[str]) -> bool:
-    """Whether the macro belongs to an affix's entry, outside its forms."""
+    """Whether the macro belongs to an affix's entry, outside its forms, or to
+    a number's factor or rest form (\\Variant[factor]{ki-})."""
+    if enclosing_affix_variant(macro) is not None:
+        return True
     entry = enclosing_headword(macro)
     return entry is not None and enclosing_form(macro) is None and anchor_of(entry) in affixes
+
+
+def enclosing_affix_variant(macro: Macro) -> Macro | None:
+    """The factor or rest variant a macro is or stands in, if any."""
+    parent: Macro | None = macro
+    while parent is not None and parent.name not in VARIANTS:
+        parent = parent.parent
+    if parent is None or not set(variant_labels(parent).split(", ")) & set(AFFIX_VARIANT_LABELS):
+        return None
+    return parent
+
+
+@dataclass(frozen=True)
+class NumberAffixes:
+    """The letters a word built with a number's factor form starts with, and
+    those a word built with its rest form ends in (kinä: ki, hin)."""
+
+    starts: set[str]
+    ends: set[str]
+
+    def build(self, word: str) -> bool:
+        """Whether a word is spelled as built with one of them."""
+        return any(word != start and word.startswith(start) for start in self.starts) or any(
+            word != end and word.endswith(end) for end in self.ends
+        )
+
+
+def number_affixes(macros: Iterable[Macro]) -> dict[str, NumberAffixes]:
+    """Each number with a factor or rest variant, by its headword's anchor."""
+    found: dict[str, NumberAffixes] = {}
+    for macro in macros:
+        entry = enclosing_headword(macro)
+        if macro.name not in VARIANTS or entry is None or enclosing_form(macro) is not None:
+            continue
+        labels = set(variant_labels(macro).split(", "))
+        affixes = found.setdefault(anchor_of(entry), NumberAffixes(set(), set()))
+        if "factor" in labels:
+            affixes.starts.update(word_forms(macro.arguments[0].text))
+        if "rest" in labels:
+            affixes.ends.update(word_forms(macro.arguments[0].text))
+    return found
+
+
+def factor_and_rest_words(macros: Iterable[Macro]) -> set[str]:
+    """The anchors a number's \\Use[factor, ..] or \\Use[rest, ..] names: the
+    words built with its factor or rest form (kivol, kipxì, vohin)."""
+    named: set[str] = set()
+    for macro in macros:
+        if macro.name != "Ref":
+            continue
+        parent = macro.parent
+        while parent is not None and parent.name != "Use":
+            parent = parent.parent
+        if parent is not None and (parent.option or "").split(",")[0].strip() in AFFIX_VARIANT_LABELS:
+            named.add(macro.arguments[0].text.strip())
+    return named
 
 
 def ipa_words(ipa: str) -> Iterator[str]:
@@ -4166,7 +4247,9 @@ def regular_number_forms(
 
     A form built with ay+, me+ or pxe+ whose spelling is that prefix on its
     headword, lenited or not (aynga under nga, ayfo under po; not moe, where
-    me+ and oe run together, nor a numeral: mevol is sixteen, no dual); a variant in such a form that is the prefix on
+    me+ and oe run together, nor a cardinal, num. and adj., built with the
+    prefix as a factor: mevol is sixteen, no dual; mefan, the dual of a
+    fraction, is one); a variant in such a form that is the prefix on
     the headword's own variant (ayngeyä beside ngeyä); a variant labelled pl.,
     dual or trial that is the prefix on its headword, its form or another of
     their variants (ayu under 'u), and one labelled short pl. that is such a
@@ -4192,16 +4275,16 @@ def regular_number_forms(
         if owner is not None and not set(labels_of(macro)) & set(NUMBER_LABELS):
             words[owner] |= word_forms(macro.arguments[0].text)
 
-    numerals = {
+    cardinals = {
         enclosing_form(macro) for macro in macros
-        if macro.name == "Grammar" and "num." in label_list(macro)
+        if macro.name == "Grammar" and {"num.", "adj."} <= set(label_list(macro))
     }
     found: set[tuple[str, str]] = set()
     number_forms: dict[Macro, str] = {}
     for anchor, form in forms.items():
         affix = form.arguments[2].text.strip()
         head = enclosing_headword(form)
-        if head is None or form in numerals:
+        if head is None or form in cardinals:
             continue
         if not affix.endswith("+") or affix[:-1] not in NUMBER_PREFIXES.values():
             continue

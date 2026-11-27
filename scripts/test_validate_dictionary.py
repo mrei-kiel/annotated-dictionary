@@ -4052,6 +4052,104 @@ class RegularNumberFormTests(unittest.TestCase):
         self.assertIn("'aystampe'", messages[0])
         self.assertEqual(number_form_errors(PERSON, r"\Redirect[pl.]{ay\cp{stam}pe}[tutampe]"), [])
 
+    def test_dual_of_a_fraction_needs_no_redirect(self) -> None:
+        # mefan is the plain dual of pan, two-thirds, lenited: no cardinal
+        pan = (
+            r"""\Headword{\B{pan}}{\Pronunciation{pan} \Grammar{num., n.} \Sense{third.} """
+            r"""\Form{me\cp{fan}}{me+}{\Pronunciation{mE."fan} \Grammar{num., n.} \Sense{two-thirds.}}}""" + "\n"
+        )
+        self.assertEqual(number_form_errors(pan), [])
+        messages = number_form_errors(pan, r"\Redirect{me\cp{fan}}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'mefan'", messages[0])
+        self.assertIn("regular number form", messages[0])
+
+
+# kinä takes its factor and rest forms as variants; kilvan stands between ki-
+# and kinä, -hin sorts under h
+SEVEN = (
+    r"""\Headword{\B{\cp{ki}lvan}}{\Pronunciation{"kil.van} \Grammar{n.} \Sense{river.}}""" + "\n"
+    r"""\Headword{\B{\cp{ki}nä}}{\Pronunciation{"ki.n\ae} \Variant[factor]{ki-}{\Pronunciation{ki.}} """
+    r"""\Variant[rest]{-hin}{\Pronunciation{."hin}} \Grammar{num., adj.} \Sense{seven.}}""" + "\n"
+)
+SEVEN_REDIRECTS = r"\Redirect[factor]{ki-}[kinä]" "\n" r"\Redirect[rest]{-hin}[kinä]" "\n"
+# mrr's factor and rest forms sort right beside it: hyphens do not count
+FIVE = (
+    r"""\Headword{\B{mrr}}{\Pronunciation{m\s{r}} \Variant[factor]{mrr-}{\Pronunciation{m\s{r}.}} """
+    r"""\Variant[rest]{-mrr}{\Pronunciation{."m\s{r}}} \Grammar{num., adj.} \Sense{five.}}""" + "\n"
+    r"""\Headword{\B{mrr\cp{pxì}}}{\Pronunciation{m\s{r}."p'I} \Grammar{num., n.} \Sense{one-fifth.}}""" + "\n"
+)
+
+
+class NumberAffixVariantTests(unittest.TestCase):
+    """A number's factor and rest forms are its variants, spelled as affixes."""
+
+    def test_factor_and_rest_variants_with_their_redirects_pass(self) -> None:
+        self.assertEqual(number_form_errors(SEVEN, SEVEN_REDIRECTS), [])
+
+    def test_factor_and_rest_variants_need_their_redirects(self) -> None:
+        messages = number_form_errors(SEVEN)
+        self.assertEqual(len(messages), 2, messages)
+        self.assertTrue(any("'ki'" in message for message in messages), messages)
+        self.assertTrue(any("'hin'" in message for message in messages), messages)
+
+    def test_factor_and_rest_variants_beside_their_number_have_no_redirect(self) -> None:
+        self.assertEqual(number_form_errors(FIVE), [])
+        messages = number_form_errors(FIVE, r"\Redirect[factor]{mrr-}[mrr]" "\n")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("stands beside", messages[0])
+
+    def test_affix_pronunciation_of_a_factor_or_rest_variant_is_no_fragment(self) -> None:
+        self.assertEqual(ipa_errors(SEVEN, FIVE), [])
+
+    def test_affix_pronunciation_of_another_variant_is_a_fragment(self) -> None:
+        entry = SEVEN.replace(r"\Variant[rest]", r"\Variant[coll.]")
+        messages = [m for m in ipa_errors(entry) if "fragment" in m]
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn('."hin', messages[0])
+
+    def test_word_built_with_a_factor_or_rest_variant_needs_no_derivative(self) -> None:
+        # kipxì is ki- and -pxì, vohin vo- and -hin; kivol a form of vol, ki- on it
+        source = SEVEN.replace(
+            r"\Sense{seven.}",
+            r"\Sense{seven. \Use[factor, to form higher numbers or fractions]{\Ref{kivol}, 56; \Ref{kipxì}, 1/7.}"
+            r" \Use[rest, to form higher numbers]{\Ref{vohin}, 15.}}",
+        ) + (
+            r"""\Headword{\B{-pxì}}{\Pronunciation{."p'I} \Grammar{num., suf.} \Sense{fraction.}}""" "\n"
+            r"""\Headword{\B{ki\cp{pxì}}}{\Pronunciation{ki."p'I} \Grammar{num., n.} \Sense{one-seventh.} """
+            r"""\Etymology{kinä, -pxì}}""" "\n"
+            r"""\Headword{\B{vol}}{\Pronunciation{vol} \Variant[factor]{vo-}{\Pronunciation{vo.}} """
+            r"""\Grammar{num., adj.} \Sense{eight.} """
+            r"""\Form{\cp{ki}vol}{kinä}{\Pronunciation{"ki.vol} \Grammar{num., adj.} \Sense{fifty-six.}}}""" "\n"
+            r"""\Headword{\B{vo\cp{hin}}}{\Pronunciation{vo."hin} \Grammar{num., adj.} \Sense{fifteen.} """
+            r"""\Etymology{vol, kinä}}""" "\n"
+        )
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        self.assertEqual([message for _, message in check_relations(macros)], [])
+
+    def test_word_no_factor_or_rest_use_names_lists_its_derivative(self) -> None:
+        # zazam starts with za- but is not built with it: zam's use names zafu only
+        source = (
+            r"""\Headword{\B{zam}}{\Pronunciation{zam} \Variant[factor]{za-}{\Pronunciation{za.}} """
+            r"""\Grammar{num., adj.} \Sense{sixty-four. \Use[factor, to form higher numbers]{\Phrase{zafu}{70}; etc.}}}""" "\n"
+            r"""\Headword{\B{\cp{za}zam}}{\Pronunciation{"za.zam} \Grammar{num., adj.} \Sense{4096.} \Etymology{zam}}""" "\n"
+        )
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        messages = [message for _, message in check_relations(macros)]
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("does not list 'zazam'", messages[0])
+
+    def test_word_built_with_the_number_itself_lists_its_derivative(self) -> None:
+        # Vospxìkin ends in kin, not in the rest form -hin
+        source = SEVEN + (
+            r"""\Headword{\B{Vos\cp{pxì}kin}}{\Pronunciation{vos."p'I.kin} \Grammar{n.} \Sense{July.} """
+            r"""\Etymology{kinä}}""" "\n"
+        )
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        messages = [message for _, message in check_relations(macros)]
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("does not list 'Vospxìkin'", messages[0])
+
 
 def case_variant_errors(head: tuple[str, str], variant: str) -> list[str]:
     source = rf"\Headword{{\B{{{head[0]}}}}}{{{head[1]} \Grammar{{pn.}} \Sense{{he. \Use[x]{{{variant}}}}}}}"
