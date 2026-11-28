@@ -137,12 +137,12 @@ FORM_STAYS = frozenset({
     "skxirtsyìp", "snatanhìtsyìp", "srungtsyìp", "säfleltsyìp", "säwäsultsyìp",
     "trrpxìvitsyìp", "tskxaytsyìp", "tsongtsyìp", "txeptsyìp", "tìsyortsyìp", "utraltsyìp",
     "vultsyìp", "yawntutsyìp",
-    # causatives, agent nouns and a pronoun ruled to stay
-    "eykil", "reykol", "tsweykayon", "vezeyko", "mìnyu", "zeykoyu", "mohe",
+    # agent nouns and a pronoun ruled to stay
+    "mìnyu", "zeykoyu", "mohe",
     # fì- on a word other than a n.
     "fìtxan",
     # ke- on a word other than an adj.
-    "ke'aw", "keve'o", "kemuia",
+    "ke'aw",
 })
 # Each list's symbol, as its row in the Abbreviations chapter starts.
 LIST_SYMBOLS = {
@@ -1773,6 +1773,7 @@ def opens_container(macro: Macro) -> bool:
 # (name, loan) is glossed so too.
 ENGLISH_NAME_GLOSSES = frozenset({
     "Ayram Alusìng", "Ayvitrayä Ramunong", "Txintseng Sawtuteyä", "Uniltaron",
+    "Uniltìrantokx", "Uniltìrantokxolo'",
 })
 # A clan's note: `a Forest Na'vi clan', `l'Ona, a Na'vi clan', `a Na'vi clan of ..'.
 CLAN_NOTE_PATTERN = re.compile(
@@ -2041,6 +2042,10 @@ RULED_APART = (
     ({"n.", "part."}, {"intj."}),
     ({"adv.", "adj."}, {"conj."}),
 )
+# Entries the owner has ruled one sense across word types ruled apart, each
+# word type a use: ketsran (adj. with -a-, conj. introducing a clause, one
+# meaning).
+RULED_TOGETHER = {"ketsran"}
 # A use label naming a word type: the word type takes a sense instead.
 WORD_TYPE_LABEL_PATTERN = re.compile(r"(?:as )?(?:vtr|vin)\.|(?:in)?transitive use")
 
@@ -2077,14 +2082,16 @@ def check_entry_structure(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             if macro.name == "Use" and macro.option is None and entry not in UNLABELLED_USES:
                 yield macro, "\\Use without a label; label it or write its text in the \\Sense"
             labels = [label.strip() for label in (macro.option or "").split(",")]
-            if any(label in word_types or WORD_TYPE_LABEL_PATTERN.fullmatch(label) for label in labels):
+            if entry not in RULED_TOGETHER and any(
+                label in word_types or WORD_TYPE_LABEL_PATTERN.fullmatch(label) for label in labels
+            ):
                 yield macro, (
                     f"\\{macro.name} label {macro.option!r} names a word type; give the word type a \\Sense"
                 )
         elif macro.name == "Grammar" and not in_label(macro) and not in_gloss(macro):
             types = {label.strip() for label in macro.arguments[0].text.split(",")}
             for first, second in RULED_APART:
-                if types & first and types & second:
+                if types & first and types & second and entry not in RULED_TOGETHER:
                     yield macro, (
                         f"\\Grammar{{{macro.arguments[0].text.strip()}}} holds two word types whose "
                         "readings differ; give each a \\Sense"
