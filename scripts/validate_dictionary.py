@@ -5308,18 +5308,6 @@ def whole_quote(text: str) -> bool:
     return not rest or rest.startswith(("\\Note", "("))
 
 
-# A Na'vi word named in a translation, set in italics: after word(s), verb,
-# phrase, version of, says or a colon, or joined to one so named by and or like.
-MENTION_PATTERN = re.compile(
-    r"(?:\b(?:words?|verb|phrase|version of|says)|:|\\N\*\{[^{}]*\} (?:and|like))\s*$"
-)
-
-
-def is_mention(text: str, position: int) -> bool:
-    """Whether the \\N* at position of a translation names the word."""
-    return bool(MENTION_PATTERN.search(text[:position]))
-
-
 def first_letter(text: str) -> str:
     """The first letter of a text, its commands and braces dropped."""
     plain = re.sub(r"\\[A-Za-z]+\*?|[{}]", "", text)
@@ -5421,12 +5409,6 @@ def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]
                     f"\\{macro.name}: a note in square brackets, which are for words supplied "
                     "in the translation; write \\Note{..}"
                 )
-            for star in re.finditer(r"\\N\*", english):
-                if not is_mention(english, star.start()):
-                    yield macro, (
-                        f"\\{macro.name}: a Na'vi word left in a translation is plain, \\N{{..}}; "
-                        "\\N*{..} names a word (the word \\N*{mì})"
-                    )
             if whole_quote(english):
                 yield macro, (
                     f"\\{macro.name}: quotes round the whole translation; drop them (a use "

@@ -3031,20 +3031,17 @@ class ExampleTests(unittest.TestCase):
                 self.assertEqual(len(messages), 1, messages)
                 self.assertIn(wanted, messages[0])
 
-    def test_a_navi_word_left_in_a_translation_is_plain(self) -> None:
-        for body, errors in (
-            (r"\Example{Oe.}{I want to eat \N{teylu}.}{b-x}", 0),
-            (r"\Example{Oe.}{The word \N*{mì} changes it.}{b-x}", 0),
-            (r"\Example{Oe.}{The words \N*{mungwrr} and \N*{nìfkrr} rhyme.}{b-x}", 0),
-            (r"\Example{Oe.}{One uses the verb \N*{var} like \N*{new}.}{b-x}", 0),
-            (r"\Example{Oe.}{The language's most beautiful: \N*{meoauniaea}.}{b-x}", 0),
-            (r"\Example{Oe.}{It's a short version of \N*{Ngari zìsìt amip livu lefpom}.}{b-x}", 0),
-            (r"\Example{Oe.}{But as for pronunciation one says \N*{tìomumì}.}{b-x}", 0),
-            (r"\Example{Oe.}{I want to eat \N*{teylu}.}{b-x}", 1),
+    def test_navi_in_a_translation_may_be_upright_or_italic(self) -> None:
+        # \N or \N* is the author's choice; the validator does not guess
+        # from the words before it whether a word is named
+        for body in (
+            r"\Example{Oe.}{I want to eat \N{teylu}.}{b-x}",
+            r"\Example{Oe.}{The word \N*{mì} changes it.}{b-x}",
+            r"\Example{Oe.}{But as for pronunciation one says \N*{tìomumì}.}{b-x}",
+            r"\Example{Oe.}{I want to eat \N*{teylu}.}{b-x}",
         ):
             with self.subTest(body=body):
-                messages = [m for m in example_errors(body) if "plain" in m]
-                self.assertEqual(len(messages), errors, messages)
+                self.assertEqual(example_errors(body), [])
 
     def test_notes_stand_before_the_examples(self) -> None:
         for body, errors in (
