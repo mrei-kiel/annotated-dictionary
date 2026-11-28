@@ -322,6 +322,9 @@ VARIANT_LABELS = (
     *(label for _, label in CASES if label is not None),
     "perf", "imperf", *INFIX_FORM_LABELS, *AFFIX_VARIANT_LABELS,
 )
+# The words of a \Use or \SubUse label that are no word type or category but
+# have a row in the Abbreviations chapter: \Use[proverb], \Use[idiom, poetic].
+USE_LABELS = ("proverb", "poetic")
 # A period written after a \Redirect, on its line.
 HAND_PERIOD_PATTERN = re.compile(r"[ \t]*\.")
 # What a variant's body may hold besides spaces.
@@ -6496,7 +6499,7 @@ def check_abbreviations(labels: Collection[str], written: Collection[str]) -> li
     """Every label on the lists has a row of its own, and only they; the rows
     printed as written are those of WRITTEN_ROWS, among them every relation
     list's symbol, a form's sign, lenition's and lit."""
-    listed = dict.fromkeys(GRAMMAR + CATEGORIES + VARIANT_LABELS)
+    listed = dict.fromkeys(GRAMMAR + CATEGORIES + VARIANT_LABELS + USE_LABELS)
     errors = [
         f"label {label!r} is missing from the Abbreviations chapter (a row \\Abbreviation{{{label}}}{{..}})"
         for label in listed

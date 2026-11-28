@@ -15,6 +15,7 @@ from validate_dictionary import (
     GRAMMAR,
     LIST_SYMBOLS,
     MARK_ROWS,
+    USE_LABELS,
     VARIANT_LABELS,
     abbreviation_notices,
     abbreviation_rows,
@@ -78,7 +79,7 @@ from validate_dictionary import (
 from navi_hyphenation import hyphenate as hyphenated, rule_breaks, syllables
 
 # Every label of the lists and every sign the Abbreviations chapter explains.
-ALL_LABELS = tuple(dict.fromkeys(GRAMMAR + CATEGORIES + VARIANT_LABELS))
+ALL_LABELS = tuple(dict.fromkeys(GRAMMAR + CATEGORIES + VARIANT_LABELS + USE_LABELS))
 ALL_SIGNS = tuple(LIST_SYMBOLS.values()) + MARK_ROWS
 
 
