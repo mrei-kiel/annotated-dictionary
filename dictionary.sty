@@ -1665,6 +1665,8 @@
 % [wɛl]): printed the same, with no redirect; a wholly regular form is not given;
 % regular number forms (dual, trial, pl., short pl.) are not given at all,
 % and one that is given all the same (ayu, for its note) has no redirect.
+% A factor or rest variant that is a headword of its own (me+ under mune)
+% links to it, printed as any variant.
 % \Redirect[labels]{display}[targets] is a line of its own, no link target:
 % the display in bold, the labels, " : ", the targets with commas between
 % them, and the period. The targets are anchors; one left out is the anchor
@@ -1705,8 +1707,11 @@
   }
 % The labels of a labelled variant a \Variant follows straight away.
 \tl_new:N \g__dictionary_variant_labels_tl
+% The labels of the variant being set, for its link (\__dictionary_variant_word:nn).
+\clist_new:N \l__dictionary_variant_labels_clist
 \NewDocumentCommand{\Variant}{s O{} m m}
   {
+    \clist_set:Nn \l__dictionary_variant_labels_clist {#2}
     \bool_lazy_or:nnTF { \tl_if_blank_p:n {#2} } { \str_if_eq_p:nn {#2} {coll.} }
       {
         \tl_gclear:N \g__dictionary_variant_labels_tl
@@ -1745,8 +1750,34 @@
 % after a space.
 \cs_new_protected:Npn \__dictionary_variant_word:nn #1#2
   {
-    \__dictionary_display:n {#1}
+    \clist_if_in:NnTF \l__dictionary_variant_labels_clist { factor }
+      { \__dictionary_variant_link:n {#1} }
+      {
+        \clist_if_in:NnTF \l__dictionary_variant_labels_clist { rest }
+          { \__dictionary_variant_link:n {#1} }
+          { \__dictionary_display:n {#1} }
+      }
     \tl_if_blank:nF {#2} { \c_space_tl\ignorespaces#2\unskip }
+  }
+% A factor or rest variant's display, a link to the headword it spells
+% where the .aux holds one and nothing else is spelled so (me+), else plain:
+% za- under zam has a redirect beside the prefix za-, another word.
+\cs_new_protected:Npn \__dictionary_variant_link:n #1
+  {
+    \group_begin:
+      \exp_args:NV \__dictionary_anchor:nn \c_novalue_tl {#1}
+      \bool_lazy_and:nnTF
+        { \tl_if_exist_p:c { g__dictionary_display_ \tl_use:N \l__dictionary_anchor_tl _tl } }
+        { \tl_if_exist_p:c { g__dictionary_key_ \tl_use:N \l__dictionary_anchor_tl _tl } }
+        {
+          \int_compare:nNnTF
+            { \exp_args:Nv \__dictionary_total:n { g__dictionary_key_ \tl_use:N \l__dictionary_anchor_tl _tl } }
+            = { 1 }
+            { \exp_args:NV \HL \l__dictionary_anchor_tl { \__dictionary_display:n {#1} } }
+            { \__dictionary_display:n {#1} }
+        }
+        { \__dictionary_display:n {#1} }
+    \group_end:
   }
 % After a variant: nothing if another \Variant follows; else the head's
 % bracket of variants closed and the labels forgotten.

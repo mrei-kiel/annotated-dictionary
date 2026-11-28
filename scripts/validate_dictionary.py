@@ -1643,14 +1643,23 @@ def etymology_level_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, s
 
 def relation_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """A \\SeeAlso target whose entry lists the entry in none of its lists and
-    names it in no reference of its text (an inline \\Ref is the link back).
-    main reports each as an error: See also is mutual."""
+    names it in no reference of its text (an inline \\Ref is the link back, and so
+    is a factor or rest variant spelled as the target, which dictionary.sty
+    links: me+ under mune). main reports each as an error: See also is mutual."""
     found = relations(macros)
     linked = {(relation.entry, relation.target) for relation in found}
     entries = entry_anchors(macros)
     for macro in macros:
         if macro.name == "Ref" and (entry := enclosing_headword(macro)) is not None:
             target = entries.get(macro.arguments[0].text.strip())
+            if target is not None:
+                linked.add((anchor_of(entry), target))
+        elif (
+            macro.name in VARIANTS
+            and (entry := enclosing_headword(macro)) is not None
+            and enclosing_affix_variant(macro) is macro
+        ):
+            target = entries.get(derived_anchor(macro.arguments[0].text))
             if target is not None:
                 linked.add((anchor_of(entry), target))
     for relation in found:
