@@ -2316,9 +2316,28 @@ class LabelTests(unittest.TestCase):
                 r"\Headword{\B{kxu}}{\Pronunciation{"
                 r"P*aw.nIm} \Grammar{vtr.} \InfixPositions{1,1} avoid.}",
                 r"\Headword{\B{kxu}}{\Pronunciation{t*a.r*on.ta}"
-                r" \Pronunciation{x} \Grammar{vtr.} \Category{nfp.} \InfixPositions{1,2} hunt.}",
+                r" \Pronunciation{ta.t*a.r*on} \Grammar{vtr.} \Category{nfp.} \InfixPositions{1,2} hunt.}",
                 r"\Headword{\B{kxu}}{\Pronunciation{ta.ta.ta.ta.ta.ta.ta.ta.ta.t*a.ta.t*a}"
                 r" \Grammar{vtr.} \InfixPositions{10,12} hunt.}",
+            ),
+            [],
+        )
+
+    def test_every_pronunciation_of_a_verb_marks_its_infix_places(self) -> None:
+        for head in (
+            r'\Pronunciation{t*a."r*on} \Pronunciation[coll.]{"tRon}',
+            r'\Pronunciation{t*a."r*on} \Variant[coll.]{tron}{\Pronunciation{"tR*on}}',
+        ):
+            with self.subTest(head=head):
+                messages = label_errors(rf"\Headword{{\B{{kxu}}}}{{{head} \Grammar{{vtr.}} hunt.}}")
+                self.assertEqual(len(messages), 1)
+                self.assertIn("every pronunciation of the word marks them", messages[0])
+
+    def test_a_variant_holding_an_infix_marks_no_infix_place(self) -> None:
+        self.assertEqual(
+            label_errors(
+                r'\Headword{\B{kxu}}{\Pronunciation{t*a."r*on} \Pronunciation[coll.]{"t*a.R*on}'
+                r' \Variant[perf]{tolaron}{\Pronunciation{to.la."Ron}} \Grammar{vtr.} hunt.}'
             ),
             [],
         )

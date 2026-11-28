@@ -78,7 +78,7 @@
     \Sense{rough \Note{behavior; used for people and things}.
       \Example{Kakana aylì'uri a poltxe oel nìsti, tsap'alute.}{I apologize for the rough words that I spoke in anger.}{b-aawa-ayliu-amip-few-new}
     }
-    \Form{nì\cp{ka}kan}{nì-}{\Pronunciation{nI."ka.kan} \Grammar{adv.} \Sense{roughly \Note{for behavior, people and things}.
+    \Form{nì\cp{ka}kan}{nì-}{\Pronunciation{nI."ka.kan} \Grammar{adv.} \Sense{roughly \Note{behavior; used for people and things}.
         \Example{Sempulìl asìltsan sney evengit ke txaw nìkakan.}{A good father doesn't punish his children roughly.}{b-aawa-ayliu-amip-few-new}
       }
     }
@@ -650,7 +650,7 @@
 
   % kä'ärìp
   \Headword{kä\cp{'ä}rìp}{
-    \Pronunciation{k\ae."P*\ae.R*Ip\textcorner} \Reef{kä\cp{ä}rìp}{k\aeE."*\ae.R*Ip\textcorner} \Variant[coll.]{\cp{kä}rìp}{\Pronunciation{"k\ae.RIp\textcorner}} \Grammar{vtr.}
+    \Pronunciation{k\ae."P*\ae.R*Ip\textcorner} \Reef{kä\cp{ä}rìp}{k\aeE."*\ae.R*Ip\textcorner} \Variant[coll.]{\cp{kä}rìp}{\Pronunciation{"k*\ae.R*Ip\textcorner}} \Grammar{vtr.}
     \Sense{push.}
     \Etymology{kä-, 'ärìp}
     \Opposite{za'ärìp}
@@ -760,15 +760,17 @@
       \Derivative{kawkrr}{never}
       \Derivative{kawkxan}{free, unblocked, unobstructed, clear}
       \Derivative{kawlo}{not once}
-      \Derivative{kawtu}{no one, nobody \Note{requires negation of the verb}}
+      \Derivative{kawtu}{no one, nobody}
       \Derivative{kawtseng}{nowhere}
       \Derivative{ke'u}{nothing}
       \Derivative{kefyak}{… right? … isn't it?}
       \Derivative{kekem}{no action or activity, nothing}
       \Derivative{kekem ke si}{do nothing}
+      \Derivative{keltsun}{impossible}
       \Derivative{ken'aw}{not only}
       \Derivative{ketartu}{outcast}
       \Derivative{ketsran}{whatever, whoever, however}
+      \Derivative{ketstun}{unkind, emotionally cold}
       \Derivative{kezemplltxe}{of course}
       \Derivative{luke}{without}
       \Derivative{nìk'ärìp}{steadily \Note{without letting it move}}
@@ -962,7 +964,13 @@
   \Redirect{kel\cp{trr}trr}
 
   % keltsun
-  \Redirect{kel\cp{tsun}}
+  \Headword{kel\cp{tsun}}{
+    \Pronunciation{kEl."\t{ts}\uU n} \Reef{kel\cp{tsùn}}{kEl."\t{ts}Un} \Grammar{adj.}
+    \Sense{impossible.
+      \Example{Fwa fpìl nìfya'o avenga' fìtìzinmì lu keltsun.}{It's impossible to think clearly (i.e. in an organized manner) in this muddled situation.}{b-mipa-ayliu-mipa-sioeykting-new-33483}
+    }
+    \Etymology{ke, letsunslu}
+  }
 
   % Kelutral
   \Headword{\cp{Kel}utral}{
@@ -1056,7 +1064,7 @@
 
   % kempe si
   \Headword{\cp{kem}pe si}{
-    \Pronunciation{"kEm.pE s*i} \Variant{pe\cp{hem} si}{\Pronunciation{pE."hEm si}} \Grammar{inter., vin.}
+    \Pronunciation{"kEm.pE s*i} \Variant{pe\cp{hem} si}{\Pronunciation{pE."hEm s*i}} \Grammar{inter., vin.}
     \Sense{do what (action)?
       \Example{Kempe si nga, ma sa'nutsyìp?}{What are you doing, little mommy?}{b-diminutives-conversational-expressions}
       \Example{Pol pole'un futa pehem si nì'en.}{He decided what to do on a hunch.}{b-new-year-new-vocabulary}
@@ -1271,7 +1279,19 @@
   }
 
   % ketstun
-  \Redirect{ke\cp{tstun}}
+  \Headword{ke\cp{tstun}}{
+    \Pronunciation{kE."\t{ts}t\uU n} \Reef{ke\cp{tstun}}{kE."\t{ts}tun} \Grammar{adj.} \Category{ofp.}
+    \Sense{unkind, emotionally cold.
+      \Use[proverb]{
+        \Example{Tute aketstun slivu 'eylan ke tsun.}{An unkind person cannot be a friend.}{b-vospikin-lefpom-happy-july}
+      }
+    }
+    \Etymology{ke, tstunwi}
+    \SeeAlso{tìktstunga'}
+    \Derivatives{
+      \Derivative{tìktstun}{unkindness, emotional coldness}
+    }
+  }
 
   % ketsuk-
   \Headword{ketsuk-}{
@@ -2224,8 +2244,8 @@
   \Redirect{\cp{krr}pe}
 
   % ku'up
-  \Headword{\cp{ku'}up}{
-    \Pronunciation{"k\uU P.\uU p\textcorner} \Reef{\cp{ku}ùp}{"ku.Up\textcorner} \Grammar{adj.}
+  \Headword{\cp{ku}'up}{
+    \Pronunciation{"ku.P\uU p\textcorner} \Reef{\cp{ku}ùp}{"ku.Up\textcorner} \Grammar{adj.}
     \Sense{heavy \Note{physical weight}.
       \Example{Ayskxe a mì sasna'o ku'up lu nìtxan.}{The rocks in that pile are very heavy.}{b-spring-vocabulary-part-2}
       \Example{Ke tsun tute a'aw tsatskxeti aku'up kxiveltek nì'awtu.}{One person alone can't lift that heavy rock.}{b-mipa-zisit-ayliu-amip-new}
@@ -2319,7 +2339,7 @@
         \Example{Ke kur fko fa kxetse.}{\emph{don't rely on s.t./s.o. untrustworthy or useless, just as a \N{Na'vi} tail can't be relied on to bear weight}.}{b-ulte-ayyoratu-leiu-winners-2}[one can't hang by a tail]
       }
     }
-    \Form{key\cp{kur}}{<eyk>}{\Pronunciation{kEj."k*\uU R} \Reef{key\cp{kùr}}{kEj."k*UR} \Grammar{vtr.} \InfixPositions{2,2} \Sense{hang (on, onto, \Ref{sìn}), let hang.
+    \Form{key\cp{kur}}{<eyk>}{\Pronunciation{kEj."k*\uU R} \Reef{key\cp{kùr}}{kEj."k*UR} \Grammar{vtr.} \InfixPositions{2,2} \Sense{hang (\Ref{sìn}, on, onto), let hang.
         \Example{'Ali'ät vulsìn keykur za'u fìtseng.}{Hang the choker on the branch and come here.}{b-wheres-bathroom-useful-things}
       }
     }

@@ -312,6 +312,9 @@ AFFIX_VARIANT_LABELS = ("factor", "rest")
 # The labels of an irregular verb form built with an infix of the second
 # position (zenängke under zenke), beside perf and imperf for the first.
 INFIX_FORM_LABELS = ("pej", "laud", "formal", "evid")
+# The labels of a verb's variant that already holds an infix, so marks no
+# infix place.
+INFIXED_FORM_LABELS = {"perf", "imperf", *INFIX_FORM_LABELS}
 # The labels of a \Variant and its \Redirect, in the order they are written,
 # the cases in case order.
 VARIANT_LABELS = (
@@ -1663,6 +1666,16 @@ def in_variant(macro: Macro) -> bool:
             return True
         parent = parent.parent
     return False
+
+
+def enclosing_variant(macro: Macro) -> Macro | None:
+    """The \\Variant or \\Variant* a macro stands in, if any."""
+    parent = macro.parent
+    while parent is not None:
+        if parent.name in VARIANTS:
+            return parent
+        parent = parent.parent
+    return None
 
 
 def enclosing_use(macro: Macro) -> Macro | None:
@@ -3613,8 +3626,21 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     first_reef: dict[Macro, str] = {}
     verbs: set[Macro] = set()
     positioned: set[Macro] = set()
+    # every Forest pronunciation of a headword's head, a variant's too, but
+    # those of a form already holding an infix (perf, pej, ..)
+    head_ipa: dict[Macro, list[Macro]] = {}
     for macro in macros:
         entry = enclosing_form(macro) or enclosing_headword(macro)
+        if (
+            macro.name == "Pronunciation"
+            and enclosing_headword(macro) is not None
+            and in_head(macro)
+            and not (
+                (variant := enclosing_variant(macro)) is not None
+                and INFIXED_FORM_LABELS & set(variant_labels(variant).split(", "))
+            )
+        ):
+            head_ipa.setdefault(enclosing_headword(macro), []).append(macro)
         if macro.name in ("Pronunciation", "Reef") and not in_variant(macro):
             heads = first_ipa if macro.name == "Pronunciation" else first_reef
             if enclosing_headword(macro) is not None and in_head(macro):
@@ -3652,6 +3678,15 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"verb {anchor_of(entry)!r}: its \\Reef {reef.strip()!r} has its {INFIX_DOT} in "
                     f"{dotted_syllables(reef)}, its \\Pronunciation in {dotted}"
                 )
+        if dotted:
+            for other in head_ipa.get(entry, []):
+                spelled = other.arguments[-1].text
+                if spelled.count(INFIX_DOT) != ipa.count(INFIX_DOT):
+                    yield other, (
+                        f"verb {anchor_of(entry)!r}: {spelled.strip()!r} marks "
+                        f"{spelled.count(INFIX_DOT)} infix places, its first \\Pronunciation "
+                        f"{ipa.strip()!r} {ipa.count(INFIX_DOT)}; every pronunciation of the word marks them"
+                    )
 
     for macro in macros:
         if macro.name in ("Grammar", "Category") and macro.source.startswith(".", macro.end):
