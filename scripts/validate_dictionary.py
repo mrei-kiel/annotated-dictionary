@@ -138,11 +138,11 @@ FORM_STAYS = frozenset({
     "trrpxìvitsyìp", "tskxaytsyìp", "tsongtsyìp", "txeptsyìp", "tìsyortsyìp", "utraltsyìp",
     "vultsyìp", "yawntutsyìp",
     # causatives, agent nouns and a pronoun ruled to stay
-    "eykil", "reykol", "tsweykayon", "mìnyu", "zeykoyu", "mohe",
+    "eykil", "reykol", "tsweykayon", "vezeyko", "mìnyu", "zeykoyu", "mohe",
     # fì- on a word other than a n.
     "fìtxan",
     # ke- on a word other than an adj.
-    "ke'aw", "keve'o",
+    "ke'aw", "keve'o", "kemuia",
 })
 # Each list's symbol, as its row in the Abbreviations chapter starts.
 LIST_SYMBOLS = {
