@@ -1684,7 +1684,7 @@
     \tl_clear:N \l__dictionary_label_sep_tl
   }
 % A label as the entries print it, written plain: a category's sign (flora,
-% loan), perf and imperf in small capitals, every other in italics, adp.+
+% loan), the infix form labels (perf, imperf, pej, laud, formal, evid) in small capitals, every other in italics, adp.+
 % with an upright +. A variant's labels and the Abbreviations chapter's rows.
 \cs_new_protected:Npn \__dictionary_label_print:n #1
   {
@@ -1695,6 +1695,10 @@
           {
             { perf } { \textsc { perf } }
             { imperf } { \textsc { imperf } }
+            { pej } { \textsc { pej } }
+            { laud } { \textsc { laud } }
+            { formal } { \textsc { formal } }
+            { evid } { \textsc { evid } }
           }
           { \emph { \__dictionary_word_types:n {#1} } }
       }
@@ -2795,7 +2799,8 @@
 %   target, an anchor; \Redirect{fì\cp{trr}} for a form, its target
 %   the anchor the display spells, printed after its headword (trr ▹ fìtrr); no anchor
 %   and no link to it, no IPA, no final period; labels coll., short, abbr., dual,
-%   trial, pl., short pl., agent., gen., dat., pat., top., perf, imperf, factor,
+%   trial, pl., short pl., agent., gen., dat., pat., top., perf, imperf, pej,
+%   laud, formal, evid, factor,
 %   rest, the same on the variant and its redirect; its display the
 %   variant's or form's, colour included
 % \Form{\cp{pam}tsyìp}{-tsyìp}{\Pronunciation{..} \Grammar{n.} \Sense{gloss.}}

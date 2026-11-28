@@ -309,12 +309,15 @@ NUMBER_LABELS = ("dual", "trial", "pl.", "short pl.")
 # The labels of a number's factor and rest forms (ki- and -hin of kinä): its
 # variants spelled as affixes, which keep their redirect for it.
 AFFIX_VARIANT_LABELS = ("factor", "rest")
+# The labels of an irregular verb form built with an infix of the second
+# position (zenängke under zenke), beside perf and imperf for the first.
+INFIX_FORM_LABELS = ("pej", "laud", "formal", "evid")
 # The labels of a \Variant and its \Redirect, in the order they are written,
 # the cases in case order.
 VARIANT_LABELS = (
     "coll.", "short", "abbr.", *NUMBER_LABELS,
     *(label for _, label in CASES if label is not None),
-    "perf", "imperf", *AFFIX_VARIANT_LABELS,
+    "perf", "imperf", *INFIX_FORM_LABELS, *AFFIX_VARIANT_LABELS,
 )
 # A period written after a \Redirect, on its line.
 HAND_PERIOD_PATTERN = re.compile(r"[ \t]*\.")
@@ -329,6 +332,10 @@ SIGN_MARKUP = {
     "rn": r"\textsc{rn}",
     "perf": r"\textsc{perf}",
     "imperf": r"\textsc{imperf}",
+    "pej": r"\textsc{pej}",
+    "laud": r"\textsc{laud}",
+    "formal": r"\textsc{formal}",
+    "evid": r"\textsc{evid}",
 }
 # The Abbreviations chapter: \Abbreviation{label}{..} a label of the lists,
 # printed by the package as the entries print it; \Abbreviation*{text}{..} a
