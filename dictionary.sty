@@ -384,9 +384,19 @@
           { \__dictionary_navi_loop: }
       }
   }
-% The arguments after an opaque command, emitted as they stand: an optional
-% one straight after it (\Ref[form]), then the braced ones.
+% The arguments after an opaque command, emitted as they stand: a star
+% (\I*{..}), an optional one straight after it (\Ref[form]), then the braced
+% ones.
 \cs_new_protected:Npn \__dictionary_navi_opaque:
+  {
+    \peek_charcode_remove:NTF *
+      {
+        \__dictionary_navi_emit:n { * }
+        \__dictionary_navi_unstarred:
+      }
+      { \__dictionary_navi_unstarred: }
+  }
+\cs_new_protected:Npn \__dictionary_navi_unstarred:
   {
     \peek_charcode:NTF [
       { \__dictionary_navi_optional:w }
@@ -778,9 +788,14 @@
 % sets, is \__dictionary_bold:n.
 \cs_new_protected:Npn \__dictionary_bold:n #1 { \textbf { \__dictionary_navi_slashes:n {#1} } }
 \NewDocumentCommand \B { m } { \__dictionary_bold:n {#1} }
-% \I{[..]}: IPA, tipa's input; every IPA the package sets goes through it or,
-% in \uU, \aeE, \optP and labels, \__dictionary_textipa:n. It copies out of
-% the PDF as IPA: [Pa."li.P\ae]
+% \I{"t*a.R*on}: IPA, tipa's input, in brackets, the one way the package sets
+% IPA; \Pronunciation, \Reef and \Spoken set theirs through it. \I*{..} is
+% the same without the brackets: a bare symbol (\I*{\uU}), a mark (\I*{"}).
+% A * is set as the centred dot that marks an infix's place; a line may
+% break after a syllable dot inside the IPA (not after a leading or a
+% closing one), at a high cost: a long pronunciation breaks there only where
+% its line would run over or gape. Inside a \Note or a use label the IPA is
+% upright. It copies out of the PDF as IPA: \I{Pa."li.P\ae}
 % gives [ʔa.ˈli.ʔæ], not tipa's ASCII. tipa's letters and marks carry their
 % Unicode in the PDF's fonts (\pdfglyphtounicode, below), so a viewer
 % selects, highlights, copies and searches them as any text. A mark tipa
@@ -789,7 +804,36 @@
 % r̩, \~{o} as õ (/ActualText). Nothing prints differently. IPA holds only
 % the symbols the validator lets it (COPYABLE_IPA in
 % scripts/validate_dictionary.py); any other would copy as tipa's ASCII.
-\NewDocumentCommand \I { m } { \__dictionary_textipa:n {#1} }
+\NewDocumentCommand \I { s m } { \__dictionary_ipa:Nn #1 {#2} }
+% Set in a \Note and a use label: IPA there upright.
+\bool_new:N \l__dictionary_ipa_upright_bool
+\tl_new:N \l__dictionary_ipa_tl
+% IPA #2, in brackets unless the boolean #1 is true (\I*).
+\cs_new_protected:Npn \__dictionary_ipa:Nn #1#2
+  {
+    \tl_if_head_eq_charcode:nNTF {#2} .
+      { \tl_set:Ne \l__dictionary_ipa_tl { \tl_tail:n {#2} } }
+      { \tl_set:Nn \l__dictionary_ipa_tl {#2} }
+    \tl_replace_all:Nnn \l__dictionary_ipa_tl { . } { \__dictionary_ipa_dot: }
+    \tl_replace_all:Nnn \l__dictionary_ipa_tl { * } { $ \cdot $ }
+    \tl_if_head_eq_charcode:nNT {#2} .
+      { \tl_put_left:Nn \l__dictionary_ipa_tl { . } }
+    \tl_put_right:Nn \l__dictionary_ipa_tl { \__dictionary_ipa_end: }
+    \bool_if:NF #1
+      {
+        \tl_put_left:Nn \l__dictionary_ipa_tl { [ }
+        \tl_put_right:Nn \l__dictionary_ipa_tl { ] }
+      }
+    \bool_if:NTF \l__dictionary_ipa_upright_bool { \textup } { \use:n }
+      { \exp_args:NV \__dictionary_textipa:n \l__dictionary_ipa_tl }
+  }
+% Marks where the IPA's own symbols end, before a closing bracket: no break
+% after a dot there. It sets nothing.
+\cs_new_protected:Npn \__dictionary_ipa_end: { }
+% A syllable dot, a line allowed to break after it unless the IPA ends there.
+\cs_new_protected:Npn \__dictionary_ipa_dot:
+  { . \peek_meaning:NF \__dictionary_ipa_end: { \penalty 9999 \scan_stop: } }
+% #1 set by tipa, its \t, \s and \~ tagged to copy as Unicode.
 \cs_new_protected:Npn \__dictionary_textipa:n #1
   {
     \textipa
@@ -1583,13 +1627,13 @@
   { \unskip \c_space_tl \__dictionary_form_symbol: \c_space_tl \bool_set_true:N \l__dictionary_first_item_bool \ignorespaces }
 % Forest's u in a closed syllable, spoken u or U, set as (u~U). Write it in a
 % \Pronunciation for every such u; Reef keeps its U apart, in \Reef.
-\NewDocumentCommand \uU { } { \__dictionary_textipa:n { (u $ \sim $ U) } }
+\NewDocumentCommand \uU { } { \__dictionary_ipa:Nn \c_true_bool { (u $ \sim $ U) } }
 % Reef's unstressed ä, spoken ae or E, set as (ae~E). Write it in a \Reef for
 % every ä outside the stressed syllable; a stressed ä stays \ae.
-\NewDocumentCommand \aeE { } { \__dictionary_textipa:n { ( \ae {} $ \sim $ E) } }
+\NewDocumentCommand \aeE { } { \__dictionary_ipa:Nn \c_true_bool { ( \ae {} $ \sim $ E) } }
 % Reef's glottal stop between two different vowels, which may be left out,
 % set as (P). Write it in a \Reef for every such stop; the spelling keeps its '.
-\NewDocumentCommand \optP { } { \__dictionary_textipa:n { (P) } }
+\NewDocumentCommand \optP { } { \__dictionary_ipa:Nn \c_true_bool { (P) } }
 
 % Pronunciations in the entry head. \Pronunciation{IPA} sets the IPA in
 % brackets. Adjacent pronunciations, with nothing but spaces between them,
@@ -1617,25 +1661,6 @@
 % \t{tS}; it needs a stress only where the \Pronunciation before it has one,
 % and may have as many " as it has. TeX drops the space after a control word, so a command other than
 % \uU, \aeE and \optP before a space takes {}: jak\textcorner{} si.
-% IPA #1 in brackets, a line allowed to break after a syllable dot inside it
-% (not after a leading or before a closing one), at a high cost: a long
-% pronunciation breaks there only where its line would run over or gape. A *
-% is set as the centred dot that marks an infix's place.
-\tl_new:N \l__dictionary_ipa_tl
-\cs_new_protected:Npn \__dictionary_set_ipa:n #1
-  {
-    \tl_if_head_eq_charcode:nNTF {#1} .
-      { \tl_set:Ne \l__dictionary_ipa_tl { \tl_tail:n {#1} } }
-      { \tl_set:Nn \l__dictionary_ipa_tl {#1} }
-    \tl_replace_all:Nnn \l__dictionary_ipa_tl { . } { \__dictionary_ipa_dot: }
-    \tl_replace_all:Nnn \l__dictionary_ipa_tl { * } { $ \cdot $ }
-    \tl_if_head_eq_charcode:nNT {#1} .
-      { \tl_put_left:Nn \l__dictionary_ipa_tl { . } }
-    \exp_args:NV \__dictionary_ipa:n \l__dictionary_ipa_tl
-  }
-\cs_new_protected:Npn \__dictionary_ipa:n #1 { \I { [#1] } }
-\cs_new_protected:Npn \__dictionary_ipa_dot:
-  { . \peek_charcode:NF ] { \penalty 9999 \scan_stop: } }
 \bool_new:N \g__dictionary_in_pronunciation_bool
 \NewDocumentCommand \Pronunciation { O{} m }
   {
@@ -1643,7 +1668,7 @@
     \bool_if:NTF \g__dictionary_in_pronunciation_bool
       { \c_space_tl \emph { or \tl_if_blank:nF {#1} { \c_space_tl #1 } } \c_space_tl }
       { \tl_if_blank:nF {#1} { \emph {#1} \c_space_tl } }
-    \__dictionary_set_ipa:n {#2}
+    \__dictionary_ipa:Nn \c_false_bool {#2}
     \__dictionary_next_in:nnn { \Pronunciation }
       { \bool_gset_true:N \g__dictionary_in_pronunciation_bool }
       { \bool_gset_false:N \g__dictionary_in_pronunciation_bool }
@@ -1652,7 +1677,7 @@
 % Reef says the word otherwise, spelled as Reef says it. A word used only in
 % Reef has the label \Category{rn}.
 \NewDocumentCommand \Reef { m m }
-  { ( \textsc { rn } : \c_space_tl \__dictionary_display:n {#1} \c_space_tl \__dictionary_set_ipa:n {#2} ) }
+  { ( \textsc { rn } : \c_space_tl \__dictionary_display:n {#1} \c_space_tl \__dictionary_ipa:Nn \c_false_bool {#2} ) }
 
 % Variants and redirects. \Variant[labels]{word}{body} declares another form
 % of the headword inside its entry; the body holds only \Pronunciation and
@@ -1981,7 +2006,7 @@
       \cs_set_eq:NN \Ref \__dictionary_label_ref:w
       \cs_set_eq:NN \B \__dictionary_label_bold:n
       \cs_set_eq:NN \Spoken \__dictionary_label_spoken:nn
-      \cs_set_eq:NN \I \__dictionary_label_ipa:n
+      \bool_set_true:N \l__dictionary_ipa_upright_bool
       \__dictionary_hyphens:Nn \l__dictionary_note_tl {#1}
       \exp_args:NV \emph \l__dictionary_note_tl
     \group_end:
@@ -2029,10 +2054,9 @@
 \cs_generate_variant:Nn \__dictionary_thousands:n { e }
 % \Spoken{\cp{ki}vol}{"ki.vol}: a word and how it is said, in free text: the
 % word bold, its IPA in brackets, read by the IPA checks.
-\cs_new_protected:Npn \__dictionary_spoken:nn #1#2 { \__dictionary_bold:n {#1} \c_space_tl \__dictionary_set_ipa:n {#2} }
+\cs_new_protected:Npn \__dictionary_spoken:nn #1#2 { \__dictionary_bold:n {#1} \c_space_tl \__dictionary_ipa:Nn \c_false_bool {#2} }
 \NewDocumentCommand \Spoken { m m } { \__dictionary_spoken:nn {#1} {#2} }
 \cs_new_protected:Npn \__dictionary_label_spoken:nn #1#2 { \textup { \__dictionary_spoken:nn {#1} {#2} } }
-\cs_new_protected:Npn \__dictionary_label_ipa:n #1 { \textup { \__dictionary_textipa:n {#1} } }
 % \Phrase{lu fkoru yayayr}{to be confused}: a set phrase and its gloss, the
 % phrase bold, a comma after it unless it ends a sentence; renderings of it
 % separated by |, as in an example: \Phrase{fya'o a | a fya'o}{how}.
@@ -2144,6 +2168,7 @@
         \group_begin:
           \cs_set_eq:NN \Ref \__dictionary_label_ref:w
           \cs_set_eq:NN \B \__dictionary_label_bold:n
+          \bool_set_true:N \l__dictionary_ipa_upright_bool
           \cs_set_eq:NN \Grammar \__dictionary_word_types:n
           % a control mark as a label, in the label's own bracket
           \cs_set_protected:Npn \Control ##1 { \textup { \texttt {##1} } control }
@@ -2607,7 +2632,7 @@
 \NewDocumentCommand \Literally { m } { [ lit. \c_space_tl \__dictionary_text:n {#1} ] }
 
 % Entry authoring reference:
-% \begin{Chapter}{K}{K \I{[k]} (\emph{KeK})} .. \end{Chapter} round a letter's entries,
+% \begin{Chapter}{K}{K \I{k} (\emph{KeK})} .. \end{Chapter} round a letter's entries,
 %   the bookmark and the heading; one blank line before each entry and before
 %   \end{Chapter}, none inside an entry, never two; on the line straight
 %   above every \Headword and \Redirect, % and its spelling as displayed (% Kiri,
@@ -2615,7 +2640,7 @@
 % An entry holds the package's macros and of other commands only \emph, \textsc,
 %   \$ and \- (English); a plain - between English words (well-being,
 %   \on{24}-hour), which the build sets as \hyp, never \hyp by hand; tipa's \textcorner \t \ae \s \~
-%   and \uU, \aeE, \optP only in IPA (\Pronunciation, \Reef, \Spoken, \I{[]}); any other is an
+%   and \uU, \aeE, \optP only in IPA (\Pronunciation, \Reef, \Spoken, \I, \I*); any other is an
 %   error, letters typed as they are (Noël); IPA copies out of the PDF as Unicode ([ʔa.ˈli.ʔæ])
 %   and holds only symbols that do (COPYABLE_IPA in scripts/validate_dictionary.py),
 %   any other (A, @, 3, \textbeltl, \s{N}) an error: give it its Unicode in
@@ -2757,7 +2782,7 @@
 %   gives (oeyktìng: o."Ejk\textcorner.t*IN, "wEjk\textcorner.t*IN);
 %   \Pronunciation[coll.]{..} for a colloquial one, right after another, the whole
 %   word as the head's (vo.spI."Paw), never a fragment; \Pronunciation[stress
-%   unknown]{..} when no source gives the stress; \I{[]} only in free text;
+%   unknown]{..} when no source gives the stress; \I{..} only in free text;
 %   every u in a closed syllable written \uU, no U and no u/U fragment;
 %   only Forest sounds (see \Pronunciation), Reef's in \Reef;
 %   a stress mark starts its syllable, at the word's start or after the syllable
@@ -2783,7 +2808,10 @@
 %   two primaries, each coloured, where the source stresses two and does not say
 %   one is secondary (\cp{txan}kel\cp{trr}trr, "t'an.kEl."t\s{r}.t\s{r}, and its forms),
 %   a variant said as its head and spelled alike as the head (\Variant[imperf]{\cp{'rr}ko}{});
-%   free-text IPA (\Spoken, \I{[]}) writes a closed u \uU too
+%   free-text IPA (\Spoken, \I, \I*) writes a closed u \uU too
+% \I{"t*a.R*on} for IPA in free text and the front matter, brackets, * and
+%   syllable dots as in \Pronunciation, never by hand (no \I{[..]}, no $\cdot$);
+%   \I*{..} for IPA without brackets: a bare symbol (\I*{\uU}), a mark (\I*{"})
 % \Reef{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]), only where Reef says the word
 %   otherwise, with the infix places (*) its Forest pronunciation marks; \Category{rn} after the word type of a word used only in Reef;
 %   every head (headword, form, variant) has its own as soon as its spelling or its IPA is not

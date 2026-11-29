@@ -1010,17 +1010,29 @@ class HeadTests(unittest.TestCase):
 
     def test_ipa_by_hand_holds_only_symbols_that_copy_as_unicode(self) -> None:
         # the front matter's tables, outside the letters, too
-        copyable = r"\I{[u/U]} \I{\t{ts}\uU n} \I{k\textcorner} \I{\s{l}} \I{[\ae{}\aeE]} \I{[v\~{o}]}"
+        copyable = r"""\I{u/U} \I{\t{ts}\uU n} \I{k\textcorner} \I*{\s{l}} \I{\ae{}\aeE} \I{v\~{o}} \I{"t*a}"""
         self.assertEqual([message for _, message in check_hand_markup(Path("t.tex"), copyable)], [])
-        messages = [message for _, message in check_hand_markup(Path("t.tex"), r"\I{[@.A.@]}")]
-        self.assertEqual(len(messages), 2, messages)
-        self.assertIn("holds '@', which does not copy out of the PDF as IPA", messages[0])
-        self.assertIn("holds 'A'", messages[1])
+        for source in (r"\I{@.A.@}", r"\I*{@.A.@}"):
+            with self.subTest(source=source):
+                messages = [message for _, message in check_hand_markup(Path("t.tex"), source)]
+                self.assertEqual(len(messages), 2, messages)
+                self.assertIn("holds '@', which does not copy out of the PDF as IPA", messages[0])
+                self.assertIn("holds 'A'", messages[1])
         # a tagged mark on a letter it would copy wrong: N̩, Ẽ, P͡s
         for ipa in (r"\s{N}", r"\~{E}", r"\t{Ps}", r"\t{tsj}"):
             with self.subTest(ipa=ipa):
-                messages = [m for _, m in check_hand_markup(Path("t.tex"), r"\I{[" + ipa + "]}")]
+                messages = [m for _, m in check_hand_markup(Path("t.tex"), r"\I{" + ipa + "}")]
                 self.assertEqual(len(messages), 1, messages)
+
+    def test_ipa_brackets_and_centre_dot_by_hand_are_an_error(self) -> None:
+        for source in (r"\I{[sI]}", r"\I*{[sI]}", r"\I{ [sI]}"):
+            with self.subTest(source=source):
+                messages = [m for _, m in check_hand_markup(Path("t.tex"), source)]
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("\\I sets the brackets itself", messages[0])
+        messages = [m for _, m in check_hand_markup(Path("t.tex"), r"""\I{"t$\cdot$a.R$\cdot$on}""")]
+        self.assertEqual(len([m for m in messages if "is * in the IPA" in m]), 2, messages)
+        self.assertEqual([m for _, m in check_hand_markup(Path("t.tex"), r"""\I{"t*a.R*on} \I*{(u/U)}""")], [])
 
     def test_dialect_form_without_word_or_pronunciation_is_an_error(self) -> None:
         for macro in (r"\Reef{ }{gu}", r"\Reef{kxù}{}"):
@@ -4820,13 +4832,13 @@ class HandMarkupTests(unittest.TestCase):
     arguments are checked."""
 
     def test_closed_u_in_free_text_ipa_is_forest_u(self) -> None:
-        messages = chapter_markup(r'\Sense{x \Note{e.g.~\I{[i."vo.mum]}}}')
+        messages = chapter_markup(r'\Sense{x \Note{e.g.~\I{i."vo.mum}}}')
         self.assertEqual(len(messages), 1, messages)
         self.assertIn(r"\uU", messages[0])
-        self.assertEqual(chapter_markup(r'\Sense{x \Note{e.g.~\I{[i."vo.m\uU m]}}}'), [])
+        self.assertEqual(chapter_markup(r'\Sense{x \Note{e.g.~\I{i."vo.m\uU m}}}'), [])
 
     def test_letter_heading_may_name_both_u(self) -> None:
-        self.assertEqual(check_hand_markup_messages(r"\begin{Chapter}{U}{U \I{[u/U]}}\end{Chapter}"), [])
+        self.assertEqual(check_hand_markup_messages(r"\begin{Chapter}{U}{U \I{u/U}}\end{Chapter}"), [])
 
     def test_marks_typed_by_hand_are_errors(self) -> None:
         for markup, expected in (
@@ -4846,7 +4858,7 @@ class HandMarkupTests(unittest.TestCase):
             (r"\Pronunciation{kE.} \emph{prod.} \Grammar{pref.}", "listed label"),
             (r"\Sense{\textup{x}.}", "\\textup"),
             (r"\Sense{be afraid (\emph{with the topical} for what of).}", "\\Note"),
-            (r"\Pronunciation{o.E} (\emph{coll. pronounced as:} \I{[wE-]}) \Grammar{pn.}", "\\Note"),
+            (r"\Pronunciation{o.E} (\emph{coll. pronounced as:} \I{wE-}) \Grammar{pn.}", "\\Note"),
             (r"\Use[\Control{+}]{taste.}", "\\Control"),
             (r"\Sense{`O, \emph{name}'.}", "\\Placeholder"),
             (r"\Sense{no (… \emph{noun}).}", "\\Placeholder"),
@@ -4901,7 +4913,7 @@ class HandMarkupTests(unittest.TestCase):
             chapter_markup(
                 r"\Headword{x}{\Pronunciation{\t{ts}a.\ae{}P\textcorner} \Pronunciation[coll.]{v\~{o}.s\uU n}"
                 r" \Reef{x}{\s{r}} \Grammar{n.} \Sense{\emph{x}, \textsc{see}, one-two …"
-                r" \Example{Oe.}{a cap for \$\on{16}, a dream\-walker.}{k} \I{[\ae]} \N{y} \N*{z}"
+                r" \Example{Oe.}{a cap for \$\on{16}, a dream\-walker.}{k} \I{\ae} \N{y} \N*{z}"
                 r' \B{\cp{y}} \Spoken{kivol}{"ki.vol} \Note{x}}}'
             ),
             [],
@@ -4932,7 +4944,7 @@ class HandMarkupTests(unittest.TestCase):
             [],
         )
         self.assertEqual(
-            check_hand_markup_messages(r"\begin{Chapter}{K}{K \I{[k]} (\emph{KeK})}\end{Chapter}"), []
+            check_hand_markup_messages(r"\begin{Chapter}{K}{K \I{k} (\emph{KeK})}\end{Chapter}"), []
         )
 
     def test_placeholder_stands_in_a_phrase_or_english(self) -> None:
@@ -4996,7 +5008,7 @@ class HandMarkupTests(unittest.TestCase):
     def test_italic_english_word_spelled_like_a_headword_is_noticed(self) -> None:
         # a Na'vi word in \emph is an error (check_names); an English one may be either
         source = (
-            r"\begin{Chapter}{T}{T \I{[t]} (\emph{tìftang})}"
+            r"\begin{Chapter}{T}{T \I{t} (\emph{tìftang})}"
             r"\Headword{ta}{\Pronunciation{ta} \Grammar{adp.} \Sense{from."
             r" \Example{Oe.}{Use \emph{var} like \emph{new}, \N*{ikran}; \emph{really}.}{k}}}"
             r"\end{Chapter}"
@@ -5029,7 +5041,7 @@ class FrontMatterTests(unittest.TestCase):
         for markup in (
             r"\begin{itemize}\item a \begin{itemize}\item b\end{itemize}\end{itemize}",
             "\\begin{tabular}{l}a \\\\\n\\end{tabular}\n\n\\medskip\nNote",
-            r"\I{[\t{ts}Un]}",
+            r"\I{\t{ts}Un}",
         ):
             with self.subTest(markup=markup):
                 self.assertEqual(check_hand_markup_messages(markup), [])
@@ -5038,7 +5050,7 @@ class FrontMatterTests(unittest.TestCase):
         for markup, expected in (
             # numbers are generated; a reference prints its target's
             (r"e.g. \B{pxen\textsuperscript{\on{2}}} \emph{trial}", "homograph number"),
-            (r"\B{pum} \I{[pum]} (\textsc{rn:} \B{pùm} \I{[pUm]})", "\\Reef"),
+            (r"\B{pum} \I{pum} (\textsc{rn:} \B{pùm} \I{pUm})", "\\Reef"),
             (r"\include{03_ipa}", "\\input"),
         ):
             with self.subTest(markup=markup):

@@ -273,9 +273,13 @@ class DictionaryStyTest(unittest.TestCase):
     def test_ipa_breaks_after_a_syllable_dot(self) -> None:
         built = build(self.directory, "ipa")
         self.assertEqual(built.returncode, 0)
-        pages = built.log.split("Completed box being shipped out [")[1:5]
-        # a break after each inner dot: none after a leading one or before the ]
-        self.assertEqual([page.count(r"\penalty 9999") for page in pages], [1, 1, 2, 2])
+        pages = built.log.split("Completed box being shipped out [")[1:8]
+        # a break after each inner dot: none after a leading one or a trailing
+        # one, in brackets or not
+        self.assertEqual([page.count(r"\penalty 9999") for page in pages], [1, 1, 2, 2, 2, 1, 2])
+        # \I in a note upright: tipa's T3 font in shape n beside the note's italics
+        self.assertEqual(set(re.findall(r"\\T3/\w+/\w+/(\w+)/", pages[6])), {"n"})
+        self.assertIn("it", re.findall(r"\\T1/\w+/\w+/(\w+)/", pages[6]))
         self.assertNotIn("Overfull \\hbox", built.log)
 
     @unittest.skipUnless(PDFTOTEXT, "pdftotext not found")
@@ -294,7 +298,7 @@ class DictionaryStyTest(unittest.TestCase):
             ("the nasal o, o and its combining tilde", "[võ.ˈvæʔ]"),
             ("Reef's b d g S tS, (ae~E), (P)", "[ˈbo.d(æ∼ɛ).ɡ(ʔ)ʊ.t͡ʃa.ʃa]"),
             ("\\Spoken", "lu [ˈhi.za.jo]"),
-            ("\\I by hand", "[u/ʊ] [ˈwɛ-] tɪ. + u.s (n)"),
+            ("\\I and \\I* in free text", "[u/ʊ] [ˈwɛ-] tɪ. + u.s (n) [ˈt·a.ɾ·on] (u∼ʊ)"),
             ("a use label's IPA, \\uU inside \\I", "[f(u∼ʊ)]"),
         ):
             with self.subTest(case):

@@ -76,7 +76,7 @@ def headword_word(display: str) -> str:
 def main_ipa(body: str) -> str | None:
     """The first pronunciation of a headword body, or its first \\I."""
     match = re.search(
-        r"\\(?:Pronunciation(?![A-Za-z])\s*(?:\[[^\]{}]*\])?|I(?![A-Za-z]))\s*", body
+        r"\\(?:Pronunciation(?![A-Za-z])\s*(?:\[[^\]{}]*\])?|I(?![A-Za-z])\*?)\s*", body
     )
     if match is None:
         return None

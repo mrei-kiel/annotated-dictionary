@@ -4032,7 +4032,7 @@ NOTE_AFTER_PERIOD_PATTERN = re.compile(
     r"(?<=[^\s.])(?<!s\.t)(?<!s\.o)(?<!etc)\.\s+\\Note\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}\s*"
     r"(?=$|\\Example|\\Source|\\Use|\\SubUse)"
 )
-NAVI_ARGUMENT_PATTERN = re.compile(r"\\(?:B|N\*?|I)\s*\{[^{}]*\}")
+NAVI_ARGUMENT_PATTERN = re.compile(r"\\(?:B|N\*?|I\*?)\s*\{[^{}]*\}")
 # A number in English text is set in old-style figures, \on{24}: the digits
 # outside the number macros and Na'vi; a number whole in one \on, a comma
 # only from five digits.
@@ -5616,7 +5616,7 @@ NAVI_HAND_MARKUP = (
         "\\hyp{} in Na'vi: write -; the build hyphenates each piece",
     ),
 )
-# Hand markup a macro has replaced, anywhere in the entries.
+# Hand markup a macro has replaced, anywhere in the book.
 REPLACED_MARKUP = (
     (re.compile(r"\\em(?![A-Za-z])"), "\\em, {\\em ..}: write \\emph{..}"),
     (
@@ -5631,6 +5631,14 @@ REPLACED_MARKUP = (
         re.compile(r"\\ding\s*\{43\}[\s~]*(?=\\Ref|\\B(?![A-Za-z])|‹)"),
         "\\ding{43} before a reference: the pointing hand stands only in a \\SeeAlso list; "
         "write the reference plain",
+    ),
+    (
+        re.compile(r"\\I(?![A-Za-z])\*?\s*\{\s*\["),
+        "\\I{[..]}: \\I sets the brackets itself; write \\I{..}, or \\I*{..} for IPA without them",
+    ),
+    (
+        re.compile(r"\$\s*\\cdot\s*\$"),
+        "$\\cdot$ by hand: an infix's centre dot is * in the IPA (\\I{\"t*a.R*on})",
     ),
 )
 # Markup that prints wrong wherever it stands, the chapters before the
@@ -5771,8 +5779,8 @@ OWN_MESSAGE_COMMANDS = frozenset(
         "HL", "subitem", "hyp",
     }
 )
-# \I{[..]}: IPA in free text.
-IPA_PATTERN = re.compile(r"\\I(?![A-Za-z])\s*(?=\{)")
+# \I{..} and \I*{..}: IPA in free text.
+IPA_PATTERN = re.compile(r"\\I(?![A-Za-z])\*?\s*(?=\{)")
 # The macros holding IPA, with the index of their IPA argument.
 IPA_ARGUMENTS = {"Pronunciation": 0, "Reef": 1, "Spoken": 1}
 
@@ -6315,8 +6323,9 @@ def uncopyable_ipa(ipa: str) -> Iterator[str]:
 
 def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]:
     """No \\-, \\mbox or \\hyp in Na'vi: the build hyphenates it (IPA keeps
-    its own check); no {\\em ..}, \\cb or markup that prints wrong
-    (LAYOUT_MARKUP) anywhere; outside the letters, no markup a macro sets
+    its own check); no {\\em ..}, \\cb, \\I{[..]}, $\\cdot$ or other markup a
+    macro has replaced (REPLACED_MARKUP) or that prints wrong (LAYOUT_MARKUP)
+    anywhere; outside the letters, no markup a macro sets
     (FRONT_MATTER_MARKUP) and no hyphenated example the build breaks
     otherwise; no \\I{..} holding a symbol that would not copy out of the PDF
     as IPA (COPYABLE_IPA) anywhere; no \\slash, \\FormMark, \\DialectForm,
