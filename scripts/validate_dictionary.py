@@ -50,6 +50,9 @@ SIGNATURES = {
     "LINK": (URL, TEXT),
     "href": (URL, TEXT),
     "HL": (TARGET, TEXT),
+    # the front matter's sections, and a link to one by its heading
+    "FrontSection": (TEXT,),
+    "SectionRef": (TEXT,),
     "Ref": (TARGET, TEXT),
     "Headword": (ANCHOR, TEXT, TEXT),
     # \Redirect[labels]{display}[targets]: see redirect_targets
@@ -1014,6 +1017,16 @@ def in_head_display(macro: Macro) -> bool:
             return True
         child, parent = parent, parent.parent
     return False
+
+
+def check_section_references(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """Every \\SectionRef names a front section by its heading as written."""
+    headings = {macro.arguments[0].text for macro in macros if macro.name == "FrontSection"}
+    for macro in macros:
+        if macro.name == "SectionRef" and macro.arguments[0].text not in headings:
+            yield macro, (
+                f"\\SectionRef {macro.arguments[0].text!r} names no \\FrontSection heading"
+            )
 
 
 def check_references(
@@ -5743,7 +5756,10 @@ CHAPTER_MARKUP = (
 # macros, a few text commands, and the IPA's sounds inside IPA only. Commands
 # with a message of their own (CHAPTER_MARKUP, REPLACED_MARKUP, \HL) are left
 # to it.
-OUTSIDE_ENTRIES = ("DefineSite", "DefineOrigin", "DefineSource", "LINK", "href", "HL")
+OUTSIDE_ENTRIES = (
+    "DefineSite", "DefineOrigin", "DefineSource", "LINK", "href", "HL",
+    "FrontSection", "SectionRef",
+)
 ENTRY_COMMANDS = frozenset(
     {name.rstrip("*") for name in SIGNATURES if name not in OUTSIDE_ENTRIES}
     | {"B", "N", "I", "cp", "on", "emph", "textsc", "$", "-"}
@@ -6628,6 +6644,10 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         errors += 1
 
     for macro, message in check_references(macros, headword_displays(macros)):
+        report_error(macro, message)
+        errors += 1
+
+    for macro, message in check_section_references(macros):
         report_error(macro, message)
         errors += 1
 
