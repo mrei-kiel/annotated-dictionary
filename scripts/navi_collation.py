@@ -23,6 +23,10 @@ DIPHTHONGS = ("aw", "ay", "ew", "ey")
 
 CollationKey = tuple[tuple[int, int | str], ...]
 
+# The IPA macro, \I or \I* (dictionary.sty), up to its braced argument: the
+# one pattern every check that reads free-text IPA builds on.
+IPA_MACRO = r"\\I(?![A-Za-z])\*?"
+
 
 def braced_argument(source: str, position: int) -> tuple[str, int] | None:
     while position < len(source) and source[position].isspace():
@@ -76,7 +80,7 @@ def headword_word(display: str) -> str:
 def main_ipa(body: str) -> str | None:
     """The first pronunciation of a headword body, or its first \\I."""
     match = re.search(
-        r"\\(?:Pronunciation(?![A-Za-z])\s*(?:\[[^\]{}]*\])?|I(?![A-Za-z])\*?)\s*", body
+        r"(?:\\Pronunciation(?![A-Za-z])\s*(?:\[[^\]{}]*\])?|" + IPA_MACRO + r")\s*", body
     )
     if match is None:
         return None

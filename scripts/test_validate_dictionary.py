@@ -84,15 +84,15 @@ ALL_SIGNS = tuple(LIST_SYMBOLS.values()) + MARK_ROWS
 
 
 HEADWORDS = r"""
-\Headword{\B{txaw}}{\I{[t'aw]} \emph{adj.} raw.}
-\Headword{\B{txa\-wew}}{\I{["t'a.wEw]} \emph{n.} hunt.}
-\Headword{\B{tsun}}{\I{[tsun]} \emph{vin.} can.}
-\Headword{\B{kxu}}{\I{[k'u]} \emph{n.} harm.}
+\Headword{\B{txaw}}{\I{t'aw} \emph{adj.} raw.}
+\Headword{\B{txa\-wew}}{\I{"t'a.wEw} \emph{n.} hunt.}
+\Headword{\B{tsun}}{\I{tsun} \emph{vin.} can.}
+\Headword{\B{kxu}}{\I{k'u} \emph{n.} harm.}
 """
 
 
 def errors(derivatives: str) -> list[str]:
-    source = HEADWORDS + r"\Headword{\B{ta}}{\I{[ta]} from." + derivatives + "}\n"
+    source = HEADWORDS + r"\Headword{\B{ta}}{\I{ta} from." + derivatives + "}\n"
     macros = [
         macro
         for macro in walk(source, Path("t.tex"), 0, len(source))
@@ -157,19 +157,19 @@ class DerivativeItemTests(unittest.TestCase):
 
 
 REFERENCE_HEADWORDS = r"""
-\Headword{\B{\cp{tu}te}}{\I{["tu.tE]} \emph{n.} person.}
-\Headword{\B{tseng}}{\I{[tsEN]} \emph{n.} place.}
-\Headword{\B{pe}\texttt{+}}{\I{[pE]} \emph{inter.} what.}
-\Headword{\B{\mbox{nì-}}}{\I{[nI]} \emph{pref.} adverbial.}
-\Headword{‹\B{us}›}{\I{[us]} \emph{inf.} participle.}
-\Headword[aystampe]{\B{(ay)stam\cp{pe}}}{\I{[aj."stam.pE]} \emph{inter.} who?}
-\Headword{\B{win}}{\I{[win]} \emph{adj.} fast.}
-\Headword{\B{za'u}}{\I{["za.?u]} \emph{vin.} come; \Form{\B{zau}}{}{\I{[za.u]}}}
+\Headword{\B{\cp{tu}te}}{\I{"tu.tE} \emph{n.} person.}
+\Headword{\B{tseng}}{\I{tsEN} \emph{n.} place.}
+\Headword{\B{pe}\texttt{+}}{\I{pE} \emph{inter.} what.}
+\Headword{\B{\mbox{nì-}}}{\I{nI} \emph{pref.} adverbial.}
+\Headword{‹\B{us}›}{\I{us} \emph{inf.} participle.}
+\Headword[aystampe]{\B{(ay)stam\cp{pe}}}{\I{aj."stam.pE} \emph{inter.} who?}
+\Headword{\B{win}}{\I{win} \emph{adj.} fast.}
+\Headword{\B{za'u}}{\I{"za.?u} \emph{vin.} come; \Form{\B{zau}}{}{\I{za.u}}}
 """
 
 
 def reference_errors(body: str) -> list[str]:
-    source = REFERENCE_HEADWORDS + r"\Headword{\B{ta}}{\I{[ta]} " + body + "}\n"
+    source = REFERENCE_HEADWORDS + r"\Headword{\B{ta}}{\I{ta} " + body + "}\n"
     macros = [
         macro
         for macro in walk(source, Path("t.tex"), 0, len(source))
@@ -185,7 +185,7 @@ def gloss_errors(*entries: str) -> list[str]:
 
 
 GLOSS_TARGET = (
-    r"\Headword{\B{tìng nari}}{\I{[tIN na.ri]} \Grammar{vin.}"
+    r"\Headword{\B{tìng nari}}{\I{tIN na.ri} \Grammar{vin.}"
     r" \Sense{look, look out (for s.t.), look at \Literally{give eye} \Note{literally}. \Example{X}{Y}{z}}}"
 )
 
@@ -196,41 +196,41 @@ class DerivativeGlossTests(unittest.TestCase):
     def test_the_target_gloss_or_a_cut_passes(self) -> None:
         for gloss in ("look, look out (for s.t.), look at", "look, look at", "look out", "look (\\Category{ofp.})"):
             with self.subTest(gloss=gloss):
-                parent = rf"\Headword{{\B{{nari}}}}{{\I{{[na.ri]}} \Grammar{{n.}} \Sense{{eye.}} \Derivatives{{\Derivative{{tìng nari}}{{{gloss}}}}}}}"
+                parent = rf"\Headword{{\B{{nari}}}}{{\I{{na.ri}} \Grammar{{n.}} \Sense{{eye.}} \Derivatives{{\Derivative{{tìng nari}}{{{gloss}}}}}}}"
                 self.assertEqual(gloss_errors(GLOSS_TARGET, parent), [])
 
     def test_a_cut_of_a_gloss_whose_note_nests_braces_passes(self) -> None:
         # glove. \Note{.. \Spoken{mehawn\cp{tsyokx}}{..}}: the note before the period, a cut drops it
         target = (
-            r"\Headword{\B{hawntsyokx}}{\I{[hawn]} \Grammar{n.}"
+            r"\Headword{\B{hawntsyokx}}{\I{hawn} \Grammar{n.}"
             r" \Sense{glove \Note{plurals usually pronounced \Spoken{mehawn\cp{tsyokx}}{mawn.tsjok}}.}}"
         )
-        parent = r"\Headword{\B{tsyokx}}{\I{[tsjok]} \Grammar{n.} \Sense{hand.} \Derivatives{\Derivative{hawntsyokx}{glove}}}"
+        parent = r"\Headword{\B{tsyokx}}{\I{tsjok} \Grammar{n.} \Sense{hand.} \Derivatives{\Derivative{hawntsyokx}{glove}}}"
         self.assertEqual(gloss_errors(target, parent), [])
 
     def test_a_cut_may_drop_one_note_of_two(self) -> None:
         target = (
-            r"\Headword{\B{fula}}{\I{[fu.la]} \Grammar{conj.}"
+            r"\Headword{\B{fula}}{\I{fu.la} \Grammar{conj.}"
             r" \Sense{that \Note{to introduce a clause} \Note{\Ref{tsala} exists but is rarely in use}.}}"
         )
         for gloss, errors in (("that \\Note{to introduce a clause}", 0), ("that", 0), ("that \\Note{to form}", 1)):
             with self.subTest(gloss=gloss):
-                parent = rf"\Headword{{\B{{fu}}}}{{\I{{[fu]}} \Grammar{{conj.}} \Sense{{or.}} \Derivatives{{\Derivative{{fula}}{{{gloss}}}}}}}"
+                parent = rf"\Headword{{\B{{fu}}}}{{\I{{fu}} \Grammar{{conj.}} \Sense{{or.}} \Derivatives{{\Derivative{{fula}}{{{gloss}}}}}}}"
                 self.assertEqual(len(gloss_errors(target, parent)), errors)
 
     def test_a_names_derivative_may_gloss_it_with_its_note(self) -> None:
         # Vitrautral (Tree of Souls) under vitra: the name, its note, or a cut of either
         target = (
-            r"\Headword{\B{Vitrautral}}{\I{[vit]} \Grammar{n.} \Category{name}"
+            r"\Headword{\B{Vitrautral}}{\I{vit} \Grammar{n.} \Category{name}"
             r" \Sense{\N{Vitrautral} \Note{Tree of Souls, a sacred tree}.}}"
         )
         for gloss, errors in (("Tree of Souls", 0), ("Tree of Souls, a sacred tree", 0), ("Vitrautral", 0), ("Soul Tree", 1)):
             with self.subTest(gloss=gloss):
-                parent = rf"\Headword{{\B{{vitra}}}}{{\I{{[vit]}} \Grammar{{n.}} \Sense{{soul.}} \Derivatives{{\Derivative{{Vitrautral}}{{{gloss}}}}}}}"
+                parent = rf"\Headword{{\B{{vitra}}}}{{\I{{vit}} \Grammar{{n.}} \Sense{{soul.}} \Derivatives{{\Derivative{{Vitrautral}}{{{gloss}}}}}}}"
                 self.assertEqual(len(gloss_errors(target, parent)), errors)
         # a word not a name keeps its note a bracket only
-        target = r"\Headword{\B{utral}}{\I{[ut]} \Grammar{n.} \Sense{tree \Note{a tall plant}.}}"
-        parent = r"\Headword{\B{ut}}{\I{[ut]} \Grammar{n.} \Sense{x.} \Derivatives{\Derivative{utral}{a tall plant}}}"
+        target = r"\Headword{\B{utral}}{\I{ut} \Grammar{n.} \Sense{tree \Note{a tall plant}.}}"
+        parent = r"\Headword{\B{ut}}{\I{ut} \Grammar{n.} \Sense{x.} \Derivatives{\Derivative{utral}{a tall plant}}}"
         self.assertEqual(len(gloss_errors(target, parent)), 1)
 
     def test_a_gloss_ending_in_an_abbreviation_is_no_final_period(self) -> None:
@@ -249,14 +249,14 @@ class DerivativeGlossTests(unittest.TestCase):
         self.assertEqual(len(period_errors("once.")), 1)
 
     def test_a_reworded_gloss_is_an_error(self) -> None:
-        parent = r"\Headword{\B{nari}}{\I{[na.ri]} \Grammar{n.} \Sense{eye.} \Derivatives{\Derivative{tìng nari}{watch}}}"
+        parent = r"\Headword{\B{nari}}{\I{na.ri} \Grammar{n.} \Sense{eye.} \Derivatives{\Derivative{tìng nari}{watch}}}"
         messages = gloss_errors(GLOSS_TARGET, parent)
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("cut", messages[0])
 
     def test_two_parents_glossing_one_target_differently_is_an_error(self) -> None:
-        first = r"\Headword{\B{nari}}{\I{[na.ri]} \Grammar{n.} \Sense{eye.} \Derivatives{\Derivative{tìng nari}{look}}}"
-        second = r"\Headword{\B{tìng}}{\I{[tIN]} \Grammar{vtr.} \Sense{give.} \Derivatives{\Derivative{tìng nari}{look at}}}"
+        first = r"\Headword{\B{nari}}{\I{na.ri} \Grammar{n.} \Sense{eye.} \Derivatives{\Derivative{tìng nari}{look}}}"
+        second = r"\Headword{\B{tìng}}{\I{tIN} \Grammar{vtr.} \Sense{give.} \Derivatives{\Derivative{tìng nari}{look at}}}"
         messages = gloss_errors(GLOSS_TARGET, first, second)
         self.assertEqual(len(messages), 2, messages)
         self.assertTrue(all("every parent" in message for message in messages), messages)
@@ -427,7 +427,7 @@ class ReferenceTests(unittest.TestCase):
 
 
 def list_errors(body: str) -> list[str]:
-    source = REFERENCE_HEADWORDS + r"\Headword{\B{ta}}{\I{[ta]} from." + body + "}\n"
+    source = REFERENCE_HEADWORDS + r"\Headword{\B{ta}}{\I{ta} from." + body + "}\n"
     macros = [
         macro
         for macro in walk(source, Path("t.tex"), 0, len(source))
@@ -579,10 +579,10 @@ class ListTests(unittest.TestCase):
 
 
 RELATED = {
-    "kxu": r"\I{[k'u]} \emph{n.} harm.",
-    "win": r"\I{[win]} \emph{adj.} fast.",
-    "tseng": r"\I{[tsEN]} \emph{n.} place. \Form{\B{tsenge}}{}{}",
-    "us": r"\I{[us]} \emph{inf.} participle.",
+    "kxu": r"\I{k'u} \emph{n.} harm.",
+    "win": r"\I{win} \emph{adj.} fast.",
+    "tseng": r"\I{tsEN} \emph{n.} place. \Form{\B{tsenge}}{}{}",
+    "us": r"\I{us} \emph{inf.} participle.",
 }
 
 
@@ -669,7 +669,7 @@ class RelationTests(unittest.TestCase):
     def test_lists_of_a_form_are_kept_apart_from_its_headword_lists(self) -> None:
         errors, _ = relation_findings(
             kxu=(
-                r"\Form{kxutsyìp}{\Ref{-tsyìp}{\mbox{-tsyìp}}}{\I{[k'u]} \Grammar{n.} x."
+                r"\Form{kxutsyìp}{\Ref{-tsyìp}{\mbox{-tsyìp}}}{\I{k'u} \Grammar{n.} x."
                 rf" \Opposite{{{ref('us')}}}}} \SeeAlso{{{ref('us')}}}"
             ),
             us=rf"\Opposite{{{ref('kxutsyìp')}}}",
@@ -678,9 +678,9 @@ class RelationTests(unittest.TestCase):
 
     def test_forms_of_one_entry_may_list_each_other(self) -> None:
         errors, _ = relation_findings(kxu=(
-            r"\Form{kxuam}{\Ref{-tsyìp}{\mbox{-tsyìp}}}{\I{[k'u]} \Grammar{n.} x."
+            r"\Form{kxuam}{\Ref{-tsyìp}{\mbox{-tsyìp}}}{\I{k'u} \Grammar{n.} x."
             rf" \Opposite{{{ref('kxuay')}}}}}"
-            r" \Form{kxuay}{\Ref{-tsyìp}{\mbox{-tsyìp}}}{\I{[k'u]} \Grammar{n.} y."
+            r" \Form{kxuay}{\Ref{-tsyìp}{\mbox{-tsyìp}}}{\I{k'u} \Grammar{n.} y."
             rf" \Opposite{{{ref('kxuam')}}}}}"
         ))
         self.assertEqual(errors, [])
@@ -694,7 +694,7 @@ class RelationTests(unittest.TestCase):
     def test_list_item_pointing_inside_its_own_entry_is_an_error(self) -> None:
         # (a list naming its own headword is check_reference_list's error)
         errors, _ = relation_findings(kxu=(
-            r"\Form{kxutsyìp}{\Ref{-tsyìp}{\mbox{-tsyìp}}}{\I{[k'u]} \Grammar{n.} x.}"
+            r"\Form{kxutsyìp}{\Ref{-tsyìp}{\mbox{-tsyìp}}}{\I{k'u} \Grammar{n.} x.}"
             rf" \SeeAlso{{{ref('kxutsyìp')}}}"
         ))
         self.assertEqual(len(errors), 1, errors)
@@ -714,9 +714,9 @@ class RelationTests(unittest.TestCase):
 
     def test_etymology_to_an_affix_needs_no_derivative(self) -> None:
         source = (
-            r"\Headword{\B{tì-}}{\I{[tI]} \Grammar{pref.} nominalizer.}" "\n"
-            r"\Headword{\B{-tu}}{\I{[tu]} \Grammar{n., suf.} person.}" "\n"
-            r"\Headword{\B{kxu}}{\I{[k'u]} \Grammar{n.} harm."
+            r"\Headword{\B{tì-}}{\I{tI} \Grammar{pref.} nominalizer.}" "\n"
+            r"\Headword{\B{-tu}}{\I{tu} \Grammar{n., suf.} person.}" "\n"
+            r"\Headword{\B{kxu}}{\I{k'u} \Grammar{n.} harm."
             r" \Etymology{\Ref{tì-}{tì-} \Ref{-tu}{-tu}}}" "\n"
         )
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
@@ -724,9 +724,9 @@ class RelationTests(unittest.TestCase):
 
     def test_etymology_to_an_affix_spelled_like_another_needs_no_derivative(self) -> None:
         source = (
-            r"\Headword{\B{za-}}{\I{[za]} \Grammar{pref.} toward.}" "\n"
-            r"\Headword[za-2]{\B{za-}}{\I{[za]} \Grammar{num., pref.} 64.}" "\n"
-            r"\Headword{\B{kxu}}{\I{[k'u]} \Grammar{n.} harm. \Etymology{za-2}}" "\n"
+            r"\Headword{\B{za-}}{\I{za} \Grammar{pref.} toward.}" "\n"
+            r"\Headword[za-2]{\B{za-}}{\I{za} \Grammar{num., pref.} 64.}" "\n"
+            r"\Headword{\B{kxu}}{\I{k'u} \Grammar{n.} harm. \Etymology{za-2}}" "\n"
         )
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         self.assertEqual(affix_entries(macros), {"si", "za-", "za-2"})
@@ -735,8 +735,8 @@ class RelationTests(unittest.TestCase):
     def test_word_with_an_affix_type_but_no_affix_mark_lists_its_derivatives(self) -> None:
         # sì, conj. and suf., is spelled as a word: what is built with it is
         # listed under it
-        head = r"\Headword{\B{sì}}{\I{[sI]} \Grammar{conj., suf.} and.BODY}" "\n"
-        word = r"\Headword{\B{saylahe}}{\I{[saj.\"la.hE]} \Grammar{adv.} etc. \Etymology{sì}}" "\n"
+        head = r"\Headword{\B{sì}}{\I{sI} \Grammar{conj., suf.} and.BODY}" "\n"
+        word = r"\Headword{\B{saylahe}}{\I{saj.\"la.hE} \Grammar{adv.} etc. \Etymology{sì}}" "\n"
         for body, wanted in (("", 1), (r" \Derivatives{\Derivative{saylahe}{et cetera}}", 0)):
             with self.subTest(body=body):
                 source = head.replace("BODY", body) + word
@@ -747,8 +747,8 @@ class RelationTests(unittest.TestCase):
 
     def test_etymology_to_si_needs_no_derivative(self) -> None:
         source = (
-            r"\Headword{\B{si}}{\I{[si]} \Grammar{v.} auxiliary.}" "\n"
-            r"\Headword{\B{win si}}{\I{[win si]} \Grammar{vin.} hurry."
+            r"\Headword{\B{si}}{\I{si} \Grammar{v.} auxiliary.}" "\n"
+            r"\Headword{\B{win si}}{\I{win si} \Grammar{vin.} hurry."
             r" \Etymology{\Ref{si}{si}}}" "\n"
         )
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
@@ -757,12 +757,12 @@ class RelationTests(unittest.TestCase):
     def test_si_verb_built_on_an_si_verb_needs_no_si_of_its_own(self) -> None:
         # eltur tìtxen si < eltu, tìtxen si, -r: si stands in tìtxen si
         source = (
-            r"\Headword{\B{si}}{\I{[si]} \Grammar{v.} auxiliary.}" "\n"
-            r"\Headword{\B{win}}{\I{[win]} \Grammar{adj.} fast.}" "\n"
-            r"\Headword{\B{win si}}{\I{[win si]} \Grammar{vin.} hurry. \Etymology{win, si}"
+            r"\Headword{\B{si}}{\I{si} \Grammar{v.} auxiliary.}" "\n"
+            r"\Headword{\B{win}}{\I{win} \Grammar{adj.} fast.}" "\n"
+            r"\Headword{\B{win si}}{\I{win si} \Grammar{vin.} hurry. \Etymology{win, si}"
             r" \Derivatives{\Derivative{kxu win si}{x}}}" "\n"
-            r"\Headword{\B{kxu}}{\I{[k'u]} \Grammar{n.} harm. \Derivatives{\Derivative{kxu win si}{x}}}" "\n"
-            r"\Headword{\B{kxu win si}}{\I{[k'u win si]} \Grammar{vin.} x. \Etymology{kxu, win si}}" "\n"
+            r"\Headword{\B{kxu}}{\I{k'u} \Grammar{n.} harm. \Derivatives{\Derivative{kxu win si}{x}}}" "\n"
+            r"\Headword{\B{kxu win si}}{\I{k'u win si} \Grammar{vin.} x. \Etymology{kxu, win si}}" "\n"
         )
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         errors = [message for _, message in check_relations(macros)]
@@ -770,9 +770,9 @@ class RelationTests(unittest.TestCase):
 
     def test_si_verb_without_si_in_etymology_is_an_error(self) -> None:
         source = (
-            r"\Headword{\B{si}}{\I{[si]} \Grammar{v.} auxiliary.}" "\n"
-            r"\Headword{\B{win}}{\I{[win]} \Grammar{adj.} fast.}" "\n"
-            r"\Headword{\B{win si}}{\I{[win si]} \Grammar{vin.} hurry.}" "\n"
+            r"\Headword{\B{si}}{\I{si} \Grammar{v.} auxiliary.}" "\n"
+            r"\Headword{\B{win}}{\I{win} \Grammar{adj.} fast.}" "\n"
+            r"\Headword{\B{win si}}{\I{win si} \Grammar{vin.} hurry.}" "\n"
         )
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         errors = [message for _, message in check_relations(macros)]
@@ -854,9 +854,9 @@ class RelationTests(unittest.TestCase):
     def test_stem_under_see_also_beside_an_affix_only_etymology_is_an_error(self) -> None:
         # fìkintrr < fì-, kintrr; not fì- with kintrr under See also
         source = (
-            r"\Headword{\B{fì-}}{\I{[fI]} \Grammar{pref.} this.}" "\n"
-            r"\Headword{\B{kintrr}}{\I{[kin.tr]} \Grammar{n.} week. \SeeAlso{fìkintrr}}" "\n"
-            r"\Headword{\B{fìkintrr}}{\I{[fI.kin.tr]} \Grammar{n.} this week. \Etymology{fì-} \SeeAlso{kintrr}}" "\n"
+            r"\Headword{\B{fì-}}{\I{fI} \Grammar{pref.} this.}" "\n"
+            r"\Headword{\B{kintrr}}{\I{kin.tr} \Grammar{n.} week. \SeeAlso{fìkintrr}}" "\n"
+            r"\Headword{\B{fìkintrr}}{\I{fI.kin.tr} \Grammar{n.} this week. \Etymology{fì-} \SeeAlso{kintrr}}" "\n"
         )
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         errors = [message for _, message in check_relations(macros)]
@@ -866,8 +866,8 @@ class RelationTests(unittest.TestCase):
     def test_parts_out_of_word_order_are_a_notice(self) -> None:
         # txewluke < txew, luke; eykil < il, <eyk> (an infix after the word it sits in)
         source = (
-            r"\Headword{\B{txew\cp{lu}ke}}{\I{[t'Ew.lu.kE]} \Grammar{adj.} x. \Etymology{luke, txew}}" "\n"
-            r"\Headword{\B{eykil}}{\I{[Ej.kil]} \Grammar{vtr.} y. \Etymology{il, <eyk>}}" "\n"
+            r"\Headword{\B{txew\cp{lu}ke}}{\I{t'Ew.lu.kE} \Grammar{adj.} x. \Etymology{luke, txew}}" "\n"
+            r"\Headword{\B{eykil}}{\I{Ej.kil} \Grammar{vtr.} y. \Etymology{il, <eyk>}}" "\n"
         )
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         notices = [message for _, _, message in part_order_notices(macros)]
@@ -877,9 +877,9 @@ class RelationTests(unittest.TestCase):
     def test_part_beside_its_own_part_is_a_notice(self) -> None:
         # koaktan < koaktu, -an; not koaktu, koak, -an
         source = (
-            r"\Headword{\B{koak}}{\I{[ko.ak]} \Grammar{n.} x. \Derivatives{\Derivative{koaktu}{y}\Derivative{koaktan}{z}}}" "\n"
-            r"\Headword{\B{koaktu}}{\I{[ko.ak.tu]} \Grammar{n.} y. \Etymology{koak} \Derivatives{\Derivative{koaktan}{z}}}" "\n"
-            r"\Headword{\B{koaktan}}{\I{[ko.ak.tan]} \Grammar{n.} z. \Etymology{koaktu, koak}}" "\n"
+            r"\Headword{\B{koak}}{\I{ko.ak} \Grammar{n.} x. \Derivatives{\Derivative{koaktu}{y}\Derivative{koaktan}{z}}}" "\n"
+            r"\Headword{\B{koaktu}}{\I{ko.ak.tu} \Grammar{n.} y. \Etymology{koak} \Derivatives{\Derivative{koaktan}{z}}}" "\n"
+            r"\Headword{\B{koaktan}}{\I{ko.ak.tan} \Grammar{n.} z. \Etymology{koaktu, koak}}" "\n"
         )
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         notices = [message for _, _, message in etymology_level_notices(macros)]
@@ -925,7 +925,7 @@ class HeadTests(unittest.TestCase):
         )
 
     def test_entry_without_pronunciation_is_an_error(self) -> None:
-        messages = head_errors(r"\Headword{\B{kxu}}{\I{[k'u]} \Grammar{n.} harm.}")
+        messages = head_errors(r"\Headword{\B{kxu}}{\I{k'u} \Grammar{n.} harm.}")
         self.assertEqual(len(messages), 1)
         self.assertIn("\\Pronunciation", messages[0])
 
@@ -3462,7 +3462,7 @@ class VariantTests(unittest.TestCase):
         self.assertTrue(all("entry" in message for message in messages))
 
     def test_variant_body_holding_more_than_pronunciations_is_an_error(self) -> None:
-        for body in (r"\Pronunciation{t} \Grammar{n.}", r"\I{[t]}", "guess"):
+        for body in (r"\Pronunciation{t} \Grammar{n.}", r"\I{t}", "guess"):
             with self.subTest(body=body):
                 messages = variant_errors(
                     entries=r"\Headword{\B{tseng}}{\Pronunciation{t} \Variant{tseng}{"
@@ -4306,7 +4306,7 @@ def homograph_errors(*entries: str) -> list[str]:
 def word(display: str, number: int | None = None, anchor: str | None = None) -> str:
     superscript = rf"\textsuperscript{{\on{{{number}}}}}" if number else ""
     written = f"[{anchor}]" if anchor is not None else ""
-    return rf"\Headword{written}{{{display}{superscript}}}{{\I{{[x]}} \Grammar{{n.}} x.}}"
+    return rf"\Headword{written}{{{display}{superscript}}}{{\I{{x}} \Grammar{{n.}} x.}}"
 
 
 class HomographTests(unittest.TestCase):

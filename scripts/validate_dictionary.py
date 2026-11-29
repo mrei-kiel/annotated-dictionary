@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from navi_collation import (
+    IPA_MACRO,
     CollationKey,
     braced_argument,
     collation_key,
@@ -4032,7 +4033,7 @@ NOTE_AFTER_PERIOD_PATTERN = re.compile(
     r"(?<=[^\s.])(?<!s\.t)(?<!s\.o)(?<!etc)\.\s+\\Note\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}\s*"
     r"(?=$|\\Example|\\Source|\\Use|\\SubUse)"
 )
-NAVI_ARGUMENT_PATTERN = re.compile(r"\\(?:B|N\*?|I\*?)\s*\{[^{}]*\}")
+NAVI_ARGUMENT_PATTERN = re.compile(r"(?:\\(?:B|N\*?)|" + IPA_MACRO + r")\s*\{[^{}]*\}")
 # A number in English text is set in old-style figures, \on{24}: the digits
 # outside the number macros and Na'vi; a number whole in one \on, a comma
 # only from five digits.
@@ -5633,7 +5634,7 @@ REPLACED_MARKUP = (
         "write the reference plain",
     ),
     (
-        re.compile(r"\\I(?![A-Za-z])\*?\s*\{\s*\["),
+        re.compile(IPA_MACRO + r"\s*\{\s*\["),
         "\\I{[..]}: \\I sets the brackets itself; write \\I{..}, or \\I*{..} for IPA without them",
     ),
     (
@@ -5780,7 +5781,7 @@ OWN_MESSAGE_COMMANDS = frozenset(
     }
 )
 # \I{..} and \I*{..}: IPA in free text.
-IPA_PATTERN = re.compile(r"\\I(?![A-Za-z])\*?\s*(?=\{)")
+IPA_PATTERN = re.compile(IPA_MACRO + r"\s*(?=\{)")
 # The macros holding IPA, with the index of their IPA argument.
 IPA_ARGUMENTS = {"Pronunciation": 0, "Reef": 1, "Spoken": 1}
 
