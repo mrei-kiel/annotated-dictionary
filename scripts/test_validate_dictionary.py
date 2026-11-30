@@ -5895,7 +5895,7 @@ class ReefGlottalStopTests(unittest.TestCase):
             with self.subTest(reef=reef):
                 self.assertGreaterEqual(len(reef_form_errors(reef_head(r"\cp{fra}'u", '"fRa.Pu', reef))), 1)
 
-    def test_a_diphthong_counts_as_its_vowel(self) -> None:
+    def test_the_vowels_beside_the_stop_count(self) -> None:
         good = reef_head(r"nì\cp{'aw}", 'nI."Paw', r"""\Reef{nì\cp{aw}}{nI."aw} """)
         self.assertEqual(reef_form_errors(good), [])
 
