@@ -1631,8 +1631,9 @@
 % Reef's unstressed ä, spoken ae or E, set as (ae~E). Write it in a \Reef for
 % every ä outside the stressed syllable; a stressed ä stays \ae.
 \NewDocumentCommand \aeE { } { \__dictionary_ipa:Nn \c_true_bool { ( \ae {} $ \sim $ E) } }
-% Reef's glottal stop between two different vowels, which may be left out,
+% Reef's glottal stop between two identical vowels, which may be left out,
 % set as (P). Write it in a \Reef for every such stop; the spelling keeps its '.
+% One between two different vowels Reef leaves out of spelling and IPA alike.
 \NewDocumentCommand \optP { } { \__dictionary_ipa:Nn \c_true_bool { (P) } }
 
 % Pronunciations in the entry head. \Pronunciation{IPA} sets the IPA in
@@ -2819,10 +2820,11 @@
 %   (kavùk si) and derived word that keeps its syllable; sy and tsy of one syllable sh [S] and ch
 %   [\t{tS}] (\Reef{shawm}{S*awm}); tx, kx, px d, g, b where they start a syllable, and where they
 %   close one before such a one (\Reef{ad\cp{ge}}{ad."gE}), not after a consonant in their syllable
-%   (spxam, sp'am) nor closing a word (gitx, git'); no glottal stop between identical vowels
-%   (\Reef{rä\cp{ä}}{R\aeE."\ae}); peeginùm is named in the validator. What Reef may say either way
-%   stays as the head spells it and shows in the IPA only: a glottal stop between two other vowels
-%   \optP (\Reef{\cp{fra}'u}{"fRa.\optP u}; the pseudovowels rr and ll are no vowels here, trr'ong has none), an unstressed ä \aeE (before a
+%   (spxam, sp'am) nor closing a word (gitx, git'); no glottal stop between different vowels,
+%   a diphthong's first and ù against u among them (\Reef{\cp{fra}u}{"fRa.u}, \Reef{nì\cp{aw}}{nI."aw});
+%   peeginùm is named in the validator. What Reef may say either way
+%   stays as the head spells it and shows in the IPA only: a glottal stop between identical vowels
+%   \optP (\Reef{rä\cp{'ä}}{R\aeE."\optP\ae}; the pseudovowels rr and ll are no vowels here, trr'ong has none), an unstressed ä \aeE (before a
 %   letter with a space, R\aeE p\textcorner."tUm), a stressed one and that of a word of one syllable
 %   \ae, as every ä of a word whose stress is unknown. A closed u, Forest's \uU, is tense (\Reef{tsun}{\t{ts}un})
 %   or lax, never \uU;

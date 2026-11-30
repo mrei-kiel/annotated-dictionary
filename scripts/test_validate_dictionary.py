@@ -5846,17 +5846,31 @@ class ReefGlottalStopTests(unittest.TestCase):
     def test_head_with_a_glottal_stop_between_identical_vowels_needs_a_reef_form(self) -> None:
         messages = reef_form_errors(reef_head(r"me\cp{'em}", 'mE."PEm'))
         self.assertEqual(len(messages), 1, messages)
-        self.assertIn("identical vowels", messages[0])
+        self.assertIn(r"glottal stop between vowels and no \Reef", messages[0])
 
-    def test_its_reef_form_without_the_stop_passes(self) -> None:
-        entry = reef_head(r"me\cp{'em}", 'mE."PEm', r'\Reef{me\cp{em}}{mE."Em} ')
-        self.assertEqual(reef_form_errors(entry), [])
+    def test_its_reef_form_keeps_the_stop_and_writes_the_pair(self) -> None:
+        for display, ipa, reef in (
+            (r"me\cp{'em}", 'mE."PEm', r"""\Reef{me\cp{'em}}{mE."\optP Em} """),
+            (r"rä\cp{'ä}", r'R\ae."P\ae', r"""\Reef{rä\cp{'ä}}{R\aeE."\optP\ae} """),
+        ):
+            with self.subTest(display=display):
+                self.assertEqual(reef_form_errors(reef_head(display, ipa, reef)), [])
 
-    def test_reef_form_keeping_the_stop_between_identical_vowels_is_an_error(self) -> None:
-        entry = reef_head(r"\cp{ku'}up", r'"k\uU P.\uU p\textcorner', r"""\Reef{\cp{ku'}ùp}{"ku\optP.Up\textcorner} """)
+    def test_reef_form_leaving_out_the_stop_between_identical_vowels_is_an_error(self) -> None:
+        entry = reef_head(r"me\cp{'em}", 'mE."PEm', r"""\Reef{me\cp{em}}{mE."Em} """)
         messages = reef_form_errors(entry)
         self.assertEqual(len(messages), 1, messages)
-        self.assertIn("keeps", messages[0])
+        self.assertIn("leaves out the glottal stop between identical vowels", messages[0])
+
+    def test_reef_form_with_a_plain_stop_between_identical_vowels_is_an_error(self) -> None:
+        entry = reef_head(r"me\cp{'em}", 'mE."PEm', r"""\Reef{me\cp{'em}}{mE."PEm} """)
+        self.assertEqual(len(reef_form_errors(entry)), 1)
+
+    def test_u_and_lax_u_are_different_vowels(self) -> None:
+        good = reef_head(r"\cp{ku}'up", r'"k\uU.P\uU p\textcorner', r"""\Reef{\cp{ku}ùp}{"ku.Up\textcorner} """)
+        self.assertEqual(reef_form_errors(good), [])
+        bad = reef_head(r"\cp{ku}'up", r'"k\uU.P\uU p\textcorner', r"""\Reef{\cp{ku}'ùp}{"ku.\optP Up\textcorner} """)
+        self.assertEqual(len(reef_form_errors(bad)), 2)
 
     def test_a_form_and_a_variant_are_read_too(self) -> None:
         entry = reef_head(
@@ -5868,14 +5882,22 @@ class ReefGlottalStopTests(unittest.TestCase):
     def test_head_with_a_stop_between_other_vowels_needs_a_reef_form(self) -> None:
         messages = reef_form_errors(reef_head(r"\cp{fra}'u", '"fRa.Pu'))
         self.assertEqual(len(messages), 1, messages)
-        self.assertIn(r"\optP", messages[0])
+        self.assertIn(r"glottal stop between vowels and no \Reef", messages[0])
 
-    def test_its_reef_form_keeps_the_stop_in_its_spelling_and_writes_the_pair(self) -> None:
-        good = reef_head(r"\cp{fra}'u", '"fRa.Pu', r"""\Reef{\cp{fra}'u}{"fRa.\optP u} """)
+    def test_its_reef_form_leaves_the_stop_out_of_spelling_and_ipa(self) -> None:
+        good = reef_head(r"\cp{fra}'u", '"fRa.Pu', r"""\Reef{\cp{fra}u}{"fRa.u} """)
         self.assertEqual(reef_form_errors(good), [])
-        for reef in (r"""\Reef{\cp{fra}'u}{"fRa.Pu} """, r"""\Reef{\cp{fra}u}{"fRa.u} """):
+        for reef in (
+            r"""\Reef{\cp{fra}'u}{"fRa.Pu} """,
+            r"""\Reef{\cp{fra}'u}{"fRa.\optP u} """,
+            r"""\Reef{\cp{fra}u}{"fRa.\optP u} """,
+        ):
             with self.subTest(reef=reef):
-                self.assertEqual(len(reef_form_errors(reef_head(r"\cp{fra}'u", '"fRa.Pu', reef))), 1)
+                self.assertGreaterEqual(len(reef_form_errors(reef_head(r"\cp{fra}'u", '"fRa.Pu', reef))), 1)
+
+    def test_a_diphthong_counts_as_its_vowel(self) -> None:
+        good = reef_head(r"nì\cp{'aw}", 'nI."Paw', r"""\Reef{nì\cp{aw}}{nI."aw} """)
+        self.assertEqual(reef_form_errors(good), [])
 
     def test_pseudo_vowels_do_not_count_for_the_stop(self) -> None:
         self.assertEqual(reef_form_errors(reef_head(r"trr\cp{'ong}", r't\s{r}."PoN')), [])
