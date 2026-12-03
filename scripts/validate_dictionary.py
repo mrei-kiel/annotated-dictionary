@@ -2067,8 +2067,8 @@ RULED_APART = (
 )
 # Entries the owner has ruled one sense across word types ruled apart, each
 # word type a use: ketsran (adj. with -a-, conj. introducing a clause, one
-# meaning).
-RULED_TOGETHER = {"ketsran"}
+# meaning), srankehe (part., intj., one gloss in its source).
+RULED_TOGETHER = {"ketsran", "srankehe"}
 # A use label naming a word type: the word type takes a sense instead.
 WORD_TYPE_LABEL_PATTERN = re.compile(r"(?:as )?(?:vtr|vin)\.|(?:in)?transitive use")
 
