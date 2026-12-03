@@ -33,8 +33,13 @@ REGISTER_CEILING = 40
 TARGET_DISPLAY = re.compile(r"^\\Dictionary@targetdisplay ?\{([^{}]*)\}", re.MULTILINE)
 # the page a letter ends on, counted from 1 ({230})
 LETTERS_END = re.compile(r"^\\Dictionary@lettersend ?\{(\d+)\}", re.MULTILINE)
-# a target's anchor and its display's plain spelling ({=8}{'ur})
-TARGET_WITH_DISPLAY = re.compile(r"^\\Dictionary@targetdisplay ?\{([^{}]*)\}\{([^{}\\]*)\}$", re.MULTILINE)
+# a target's anchor and its display, plain or with its stressed syllable
+# coloured ({=8}{'ur}, {=14}{aw\cp {nge}yä})
+TARGET_WITH_DISPLAY = re.compile(
+    r"^\\Dictionary@targetdisplay ?\{([^{}]*)\}\{((?:[^{}\\]|\\cp ?\{[^{}\\]*\})*)\}$", re.MULTILINE
+)
+# the stress colour in a display, \cp {nge}
+STRESS_COLOUR = re.compile(r"\\cp ?\{([^{}\\]*)\}")
 REGISTER = re.compile(r"\\[gl]__dictionary_[^=\\]*=\\count\d+|\\c@Dictionary\w*=\\count\d+")
 # The log line dictionary.sty writes where a letter begins; before the first,
 # the front matter.
@@ -115,9 +120,14 @@ def line_below(chunks: list[Chunk], x: float, y: float, display: str) -> bool:
     )
 
 
+def target_displays(aux: str) -> dict[str, str]:
+    """Each target's display as the PDF prints it, its stress colour dropped."""
+    return {anchor: STRESS_COLOUR.sub(r"\1", display) for anchor, display in TARGET_WITH_DISPLAY.findall(aux)}
+
+
 def check_link_targets(build: Build) -> list[str]:
     """Every headword's, redirect's and form's target just above the start of its own line."""
-    displays = dict(TARGET_WITH_DISPLAY.findall(build.aux))
+    displays = target_displays(build.aux)
     destinations = build.reader.named_destinations
     cases = []
     for anchor in TARGET_DISPLAY.findall(build.aux):

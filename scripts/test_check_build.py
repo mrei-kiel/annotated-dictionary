@@ -43,6 +43,10 @@ class LogTests(unittest.TestCase):
         chunks = [check_build.Chunk(80.5, 758.9, 10.9, "b"), check_build.Chunk(80.5, 758.9, 10.9, "’ur")]
         self.assertTrue(check_build.line_below(chunks, 302.6, 772.5, "'ur"))
 
+    def test_a_display_with_its_stress_coloured_reads_as_printed(self) -> None:
+        aux = "\\Dictionary@targetdisplay{=8}{'ur}\n\\Dictionary@targetdisplay{=14}{aw\\cp {nge}yä}\n"
+        self.assertEqual(check_build.target_displays(aux), {"=8": "'ur", "=14": "awngeyä"})
+
     def test_a_target_with_nothing_below_fails(self) -> None:
         chunks = [check_build.Chunk(80.5, 758.9, 10.9, "b"), check_build.Chunk(302.6, 700.0, 10.9, "’ur")]
         self.assertFalse(check_build.line_below(chunks, 302.6, 772.5, "'ur"))
