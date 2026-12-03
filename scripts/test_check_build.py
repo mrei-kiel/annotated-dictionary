@@ -43,6 +43,11 @@ class LogTests(unittest.TestCase):
         chunks = [check_build.Chunk(80.5, 758.9, 10.9, "b"), check_build.Chunk(80.5, 758.9, 10.9, "’ur")]
         self.assertTrue(check_build.line_below(chunks, 302.6, 772.5, "'ur"))
 
+    def test_an_infix_misplaced_by_the_extraction_is_found_by_its_display(self) -> None:
+        # the aux writes <iyev>, the PDF prints ‹iyev›
+        chunks = [check_build.Chunk(80.5, 758.9, 10.9, "4"), check_build.Chunk(80.5, 758.9, 10.9, "‹iyev›")]
+        self.assertTrue(check_build.line_below(chunks, 302.6, 772.5, "<iyev>"))
+
     def test_a_display_with_its_stress_coloured_reads_as_printed(self) -> None:
         aux = "\\Dictionary@targetdisplay{=8}{'ur}\n\\Dictionary@targetdisplay{=14}{aw\\cp {nge}yä}\n"
         self.assertEqual(check_build.target_displays(aux), {"=8": "'ur", "=14": "awngeyä"})

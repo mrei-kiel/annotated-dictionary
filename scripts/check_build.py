@@ -112,8 +112,9 @@ def line_below(chunks: list[Chunk], x: float, y: float, display: str) -> bool:
     """Whether a line starts just below a target at (x, y): a chunk at its x,
     or the target's own display at its height wherever pypdf places it (it
     reports a chunk at the x of the text written before it in the stream:
-    the right column's ’ur at the left column's b)."""
-    word = display.replace("'", "’")
+    the right column's ’ur at the left column's b). An infix's display, <iyev>,
+    prints in guillemets, ‹iyev›."""
+    word = display.replace("'", "’").replace("<", "‹").replace(">", "›")
     return any(
         0 < y - c.y <= TARGET_RISE_MAX and (-1 <= c.x - x <= TARGET_SHIFT_MAX or c.text == word)
         for c in chunks
