@@ -67,9 +67,11 @@
 % anchor, so the next \addvspace still finds it: the heading keeps its place.
 % Where a letter ends, the page it ends on, counted from 1 as pages are
 % shipped out, goes to the .aux too (\Dictionary@lettersend{230}), set the
-% same way: the checks on the guide words (scripts/check_build.py) know by
-% it the letters' last page, one the last entry only runs over onto among
-% them.
+% same way but inside the columns, after the last entry: after them it is
+% lost where the last letter's columns fill its last page, nothing left for
+% \end{document} to ship it with. The checks on the guide words
+% (scripts/check_build.py) know by it the letters' last page, one the last
+% entry only runs over onto among them.
 % The bookmark is the letter's name as printed (Ä, Ì); its destination is
 % named as a link is (see \__dictionary_link_name:n).
 % Inside, / is active: a plain / anywhere in an entry is set as \slash, a
@@ -131,7 +133,7 @@
       [ 8 \baselineskip ]
     \char_set_catcode_active:N \/
   }
-  { \end { multicols } \__dictionary_letters_mark:n { out } \__dictionary_letters_end: }
+  { \__dictionary_letters_end: \end { multicols } \__dictionary_letters_mark:n { out } }
 \cs_new_protected:Npn \__dictionary_slash: { \unskip \slash \ignorespaces }
 \group_begin:
   \char_set_catcode_active:N \/
