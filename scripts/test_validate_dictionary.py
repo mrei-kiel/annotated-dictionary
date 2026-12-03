@@ -3175,6 +3175,7 @@ class ExampleTests(unittest.TestCase):
             r"\Sense{\Example{Kxu lu.}{It's harm.}{b-x} \Note{\B{kxu} left out} \Example{Lu.}{It is.}{b-x}}",
             r"\Sense{\Use[after the clause, as \B{a fì'ul}]{\Example{Lu a fì'ul.}{It is.}{b-x}}}",
             r"\Sense{\Example{Lu.}{It is \Note{\Ref{kxu} left out}.}{b-x}}",
+            r"\Reef{gu}{gu} \Sense{\Example{Gu lu.}{It's harm.}{b-x}}",
         ):
             with self.subTest(body=body):
                 self.assertEqual(errors(body), [])

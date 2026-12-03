@@ -5288,15 +5288,15 @@ def label_forms(macro: Macro) -> list[str]:
 
 def check_placement(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Examples that hold no form of their entry's words (any spelling of its
-    head, forms and variants, by navi_forms' lenient matcher), unless they say
-    the word is left out."""
+    head, forms, variants and Reef forms, by navi_forms' lenient matcher),
+    unless they say the word is left out."""
     spellings: dict[int, list[str]] = defaultdict(list)
     for macro in macros:
         if macro.name in ("Headword", FORM_MACRO):
             head = macro if macro.name == "Headword" else enclosing_headword(macro)
             if head is not None:
                 spellings[id(head)].append(spelling(macro.arguments[1].text))
-        elif macro.name in ("Variant", "Variant*"):
+        elif macro.name in ("Variant", "Variant*", "Reef"):
             head = enclosing_headword(macro)
             if head is not None:
                 spellings[id(head)].append(spelling(macro.arguments[0].text))
