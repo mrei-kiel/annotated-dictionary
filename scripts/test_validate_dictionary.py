@@ -5752,7 +5752,7 @@ class WordingTests(unittest.TestCase):
                 head("<äng>", r"\Grammar{inf.} \InfixSlot{2}", r"\Sense{\emph{to indicate negative feelings of the speaker}.}"),
                 head("tul", r"\Grammar{vin.}", r"\Sense{run, go \Note{used with \Ref{ne}}. \Example{Tul.}{To run is good.}{k-k}}"),
                 head("ohe", r"\Grammar{pn.}", r"\Sense{I (\Ordinal{1} person singular; deferential or ceremonial).}"),
-                head("x", r"\Grammar{n.}", r"\Sense{gray thing \Note{i.e. a color}, e.g. ash; Sky People, the \N{Omatikaya}.}"),
+                head("x", r"\Grammar{n.}", r"\Sense{gray thing \Note{i.e. a color}, e.g. ash; Skypeople, a Skyperson, the \N{Omatikaya}.}"),
                 head("x", r"\Grammar{n.}", r"\Sense{\Use[idiom]{x.} \Use[fig.]{y.} \Use[of the weather]{z.}}"),
                 head("-o", r"\Grammar{suf.}", r"\Sense{\emph{on n.s to mark indefiniteness}.}"),
                 head("x", r"\Grammar{n.}", r"\Sense{the clan. \Example{Omatikaya.}{the \N{Omatikaya}.}{k-k}}"),
@@ -5776,7 +5776,7 @@ class WordingTests(unittest.TestCase):
     def test_a_losing_spelling_in_english_text_is_an_error(self) -> None:
         for text, word in (
             ("grey stone", "grey"), ("a pretence", "pretence"), ("clan that specialises", "specialises"),
-            ("travellers", "travellers"), ("Skypeople", "Skypeople"), ("a Skyperson", "Skyperson"),
+            ("travellers", "travellers"), ("Sky People", "Sky People"), ("a Sky Person", "Sky Person"), ("skypeople", "skypeople"),
             (r"a pseudo\hyp{}vowel", "pseudo"), ("the Omaticaya clan", "Omaticaya"), ("the Omaticaya's", "Omaticaya"),
             ("clan specialising in", "specialising"),
         ):

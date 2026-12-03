@@ -4041,8 +4041,8 @@ BRITISH_SPELLINGS = {
 # The losing spelling of a name, and the ruled one; Na'vi keeps its own (the
 # clan is the Omatikaya in English too, never Omaticaya).
 NAME_SPELLINGS = {
-    "Skypeople": "Sky People", "skypeople": "Sky People", "Skyperson": "Sky Person",
-    "skyperson": "Sky Person", "Omaticaya": "\\N{Omatikaya}",
+    "Sky People": "Skypeople", "skypeople": "Skypeople", "Sky Person": "Skyperson",
+    "skyperson": "Skyperson", "Omaticaya": "\\N{Omatikaya}",
 }
 WORDING_WORD_PATTERN = re.compile(
     r"\b(" + "|".join(sorted(BRITISH_SPELLINGS | NAME_SPELLINGS, key=len, reverse=True)) + r")\b"
