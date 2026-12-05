@@ -1724,6 +1724,17 @@ def enclosing_form(macro: Macro) -> Macro | None:
     return None
 
 
+def in_derivative(macro: Macro) -> bool:
+    """Whether a macro stands in a \\Derivative line (its target's type there,
+    kiss (\\Grammar{n.}), says nothing of the entry listing it)."""
+    parent = macro.parent
+    while parent is not None:
+        if parent.name == "Derivative":
+            return True
+        parent = parent.parent
+    return False
+
+
 def enclosing_part(macro: Macro) -> Macro | None:
     """The \\Sense, \\Use or \\SubUse a macro stands in, if any."""
     parent = macro.parent
@@ -3723,7 +3734,7 @@ def check_labels(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             form = enclosing_form(macro)
             if form is not None and enclosing_part(macro) is None:
                 heads.setdefault(form, macro.arguments[-1].text)
-        elif macro.name == "Grammar" and entry is not None:
+        elif macro.name == "Grammar" and entry is not None and not in_derivative(macro):
             if VERB_TYPES & {label.strip() for label in macro.arguments[0].text.split(",")}:
                 verbs.add(entry)
         elif macro.name == "InfixPositions" and entry is not None:

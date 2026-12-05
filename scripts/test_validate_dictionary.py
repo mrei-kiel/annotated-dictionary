@@ -2260,6 +2260,18 @@ class LabelTests(unittest.TestCase):
             [],
         )
 
+    def test_target_type_in_a_derivative_line_makes_no_verb(self) -> None:
+        # kxu (n.) listing kxu si (vin.): no infix places asked of kxu
+        noun = (
+            r"\Headword{\B{kxu}}{\Pronunciation{k'u} \Grammar{n.} \Sense{harm.}"
+            r" \Derivatives{\Derivative{kxu si}{harm (\Grammar{vin.})}}}"
+        )
+        self.assertEqual(label_errors(noun), [])
+        verb = r"\Headword{\B{kxu}}{\Pronunciation{k'u} \Grammar{vin.} \Sense{harm.}}"
+        messages = label_errors(verb)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("marks no infix place", messages[0])
+
     def test_label_off_the_list_is_an_error(self) -> None:
         for head, label in (
             (r"\Grammar{noun}", "'noun'"),
