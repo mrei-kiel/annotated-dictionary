@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import itertools
 import os
 import re
 import string
@@ -1475,16 +1476,20 @@ def gloss_items(text: str) -> list[str]:
 
 
 def bracket_cuts(item: str) -> set[str]:
-    """An item with each choice of its brackets dropped, the item itself too."""
-    # each subset of the brackets: six at most (64 cuts), more than any gloss has
+    """An item with each choice of its brackets dropped, the item itself too;
+    a merged note (a; b) may also be cut to its leading parts, (a)."""
+    # each choice per bracket: six brackets at most, more than any gloss has
     brackets = list(re.finditer(r"\([^()]*\)", item))[:6]
+    choices = []
+    for bracket in brackets:
+        parts = bracket.group()[1:-1].split(";")
+        choices.append([""] + ["(" + ";".join(parts[:count]).strip() + ")" for count in range(1, len(parts) + 1)])
     cuts = set()
-    for mask in range(1 << len(brackets)):
+    for picked in itertools.product(*choices):
         text, last = "", 0
-        for index, bracket in enumerate(brackets):
-            if mask >> index & 1:
-                text += item[last : bracket.start()]
-                last = bracket.end()
+        for bracket, choice in zip(brackets, picked):
+            text += item[last : bracket.start()] + choice
+            last = bracket.end()
         cuts.add(" ".join((text + item[last:]).split()))
     return cuts
 
