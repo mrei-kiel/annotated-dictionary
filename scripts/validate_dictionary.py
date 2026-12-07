@@ -88,6 +88,7 @@ SIGNATURES = {
     "Fraction": (TEXT, TEXT),
     "Numeral": (TEXT,),
     "Spoken": (TEXT, TEXT),
+    "Spoken*": (TEXT, TEXT),
     "Phrase": (TEXT, TEXT),
     "Placeholder": (TEXT,),
 }
@@ -221,7 +222,7 @@ OPTIONS = {
     "Variant*": None,
 }
 # Macros with a starred form of their own signature.
-STARRED = ("Example", "Variant")
+STARRED = ("Example", "Variant", "Spoken")
 # A starred variant is a regular form: printed, without a redirect.
 VARIANTS = ("Variant", "Variant*")
 
@@ -4096,7 +4097,7 @@ NAVI_ARGUMENT_PATTERN = re.compile(r"(?:\\(?:B|N\*?)|" + IPA_MACRO + r")\s*\{[^{
 # outside the number macros and Na'vi; a number whole in one \on, a comma
 # only from five digits.
 NUMBER_MACRO_PATTERN = re.compile(
-    r"\\(?:on|Numeral|Ordinal|B|N\*?|I|InfixSlot)\s*\{[^{}]*\}|\\(?:Fraction|Spoken)\s*\{[^{}]*\}\s*\{[^{}]*\}"
+    r"\\(?:on|Numeral|Ordinal|B|N\*?|I|InfixSlot)\s*\{[^{}]*\}|\\(?:Fraction|Spoken\*?)\s*\{[^{}]*\}\s*\{[^{}]*\}"
 )
 DIGIT_PATTERN = re.compile(r"\d")
 SPLIT_NUMBER_PATTERN = re.compile(r"\\on\{\d{1,3}\}[.,]\\on\{\d{3}\}|\\on\{\d+\.\d|\\on\{\d,\d{3}\}")
@@ -5657,6 +5658,7 @@ NAVI_ARGUMENTS = {
     FORM_MACRO: 1,
     "Reef": 0,
     "Spoken": 0,
+    "Spoken*": 0,
     "Phrase": 0,
 }
 # \B, \N, and \N*: an italic Na'vi word in English text
@@ -5840,8 +5842,27 @@ OWN_MESSAGE_COMMANDS = frozenset(
 )
 # \I{..} and \I*{..}: IPA in free text.
 IPA_PATTERN = re.compile(IPA_MACRO + r"\s*(?=\{)")
+# \B{word} straight before \I{..}: a \Spoken written out by hand.
+HAND_SPOKEN_PATTERN = re.compile(r"\\B\s*\{[^{}]*\}[\s~]*" + IPA_MACRO + r"\s*\{")
+
+
+def free_ipa_errors(name: str, ipa: str) -> Iterator[str]:
+    """An entry's \\I{..} checked as a \\Spoken's IPA is: its sounds, dots and
+    stress places, and a stress on each word of two syllables or more, but in
+    a fragment (\\I{"wE-}); its closed u is check_hand_markup's own."""
+    macro = Macro(name, (), ipa, 0, len(ipa), Path(), 0, None, None)
+    for check in (
+        lambda: check_ipa_sounds(macro, ipa, "Na'vi", REEF_SOUNDS),
+        lambda: check_swallowed_space(macro, ipa),
+        lambda: check_dot_spaces(macro, ipa),
+        lambda: check_stresses(macro, ipa, needs_stress=True),
+        lambda: check_monosyllables(macro, ipa),
+    ):
+        yield from (message for _, message in check())
+
+
 # The macros holding IPA, with the index of their IPA argument.
-IPA_ARGUMENTS = {"Pronunciation": 0, "Reef": 1, "Spoken": 1}
+IPA_ARGUMENTS ={"Pronunciation": 0, "Reef": 1, "Spoken": 1, "Spoken*": 1}
 
 
 def ipa_spans(source: str, macros: Iterable[Macro]) -> list[tuple[int, int]]:
@@ -6062,6 +6083,25 @@ def hand_notes(source: str, macros: list[Macro], start: int, end: int) -> Iterat
         yield match.start()
 
 
+def check_spoken_spelling(macro: Macro) -> Iterator[tuple[Macro, str]]:
+    """\\Spoken's IPA spells out its word, in Forest or Reef spelling;
+    \\Spoken*'s departs from it, else the star goes."""
+    display, ipa = macro.arguments[0].text, macro.arguments[1].text
+    if not ipa.strip():
+        return
+    differences = [spelling_notice(display, ipa, reef) for reef in (False, True)]
+    if macro.name == "Spoken" and None not in differences:
+        yield macro, (
+            f"\\Spoken {differences[0]}: where the IPA departs from the spelling, "
+            "write \\Spoken*"
+        )
+    elif macro.name == "Spoken*" and None in differences:
+        yield macro, (
+            f"\\Spoken* {spelling(display)!r}: its IPA {ipa.strip()!r} spells out the word; "
+            "drop the star"
+        )
+
+
 def check_marks(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """The arguments of the macros that set a mark, a placeholder in Na'vi,
     a use label's attention marks and a derivative gloss holding a
@@ -6081,7 +6121,7 @@ def check_marks(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield macro, f"\\{macro.name} {argument!r} must be a number"
         elif macro.name == "Fraction" and not all(a.text.strip().isdigit() for a in macro.arguments):
             yield macro, "\\Fraction takes two numbers"
-        elif macro.name == "Spoken":
+        elif macro.name in ("Spoken", "Spoken*"):
             yield from check_ipa(macro, macro.arguments[1].text)
             yield from check_ipa_sounds(macro, macro.arguments[1].text, "Na'vi", REEF_SOUNDS)
             yield from check_swallowed_space(macro, macro.arguments[1].text)
@@ -6089,6 +6129,7 @@ def check_marks(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield from check_infix_dots(macro, macro.arguments[1].text)
             yield from check_stress_places(macro, macro.arguments[1].text)
             yield from check_closed_u(macro, macro.arguments[1].text)
+            yield from check_spoken_spelling(macro)
         elif macro.name == "Placeholder" and in_navi(macro):
             yield macro, (
                 f"\\Placeholder {argument!r} in Na'vi: it stands for a word in a \\Phrase "
@@ -6193,7 +6234,7 @@ def punctuation_errors(source: str, macros: list[Macro], start: int, end: int) -
 # notes, literal readings, citations and pronunciations.
 UNREAD_AT_END = frozenset(
     {"Note", "Literally", "Source", "Grammar", "Category", "InfixSlot", "Control", "Pronunciation",
-     "Reef", "Variant", "Variant*", "Spoken", "InfixPositions", "Derivatives"} | set(LISTS)
+     "Reef", "Variant", "Variant*", "Spoken", "Spoken*", "InfixPositions", "Derivatives"} | set(LISTS)
 )
 # A text ends in one of these; an ellipsis, whose spacing and marks no rule
 # settles yet, and a colon before the examples it introduces are let be.
@@ -6308,7 +6349,7 @@ def bold_notices(
     macros = list(walk(source, path, 0, len(source)))
     spans = []
     for macro in macros:
-        if macro.name in ("Example", "Example*", "Ref", "HL", "Phrase", "Spoken", "Derivative"):
+        if macro.name in ("Example", "Example*", "Ref", "HL", "Phrase", "Spoken", "Spoken*", "Derivative"):
             spans.append((macro.start, macro.end))
         elif macro.name in DISPLAYS:
             argument = macro.arguments[DISPLAYS[macro.name]] if len(macro.arguments) > DISPLAYS[macro.name] else None
@@ -6422,6 +6463,14 @@ def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]
             parsed = braced_argument(source, match.end())
             for syllable in plain_closed_u(parsed[0] if parsed is not None else ""):
                 found.append((match.start(), closed_u_message(f"\\I{{{parsed[0]}}}", syllable)))
+            if parsed is not None:
+                name = match.group().strip().lstrip("\\")
+                found.extend((match.start(), message) for message in free_ipa_errors(name, parsed[0]))
+        for match in HAND_SPOKEN_PATTERN.finditer(source, body, chapter.end(1)):
+            found.append((match.start(), (
+                f"{match.group().strip()}..}}: a word with its IPA is \\Spoken{{word}}{{IPA}} "
+                "(\\Spoken* where the IPA departs from the spelling)"
+            )))
         for position in hand_notes(source, macros, body, chapter.end(1)):
             found.append((position, "a usage note by hand, (\\emph{..}): write \\Note{..}"))
         found.extend(punctuation_errors(source, macros, body, chapter.end(1)))

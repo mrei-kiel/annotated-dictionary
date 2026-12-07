@@ -4850,6 +4850,36 @@ class HandMarkupTests(unittest.TestCase):
         self.assertIn(r"\uU", messages[0])
         self.assertEqual(chapter_markup(r'\Sense{x \Note{e.g.~\I{i."vo.m\uU m}}}'), [])
 
+    def test_free_text_ipa_in_entries_is_checked(self) -> None:
+        for markup, expected in (
+            (r"\Sense{x \Note{said \I{ki.vol}}}", "no stress"),
+            (r'\Sense{x \Note{said \I{"ki. vol}}}', "after a syllable dot"),
+            (r'\Sense{x \Note{said \I{k"i.vol}}}', "does not start a syllable"),
+            (r'\Sense{x \Note{said \I{"tsin}}}', "one syllable"),
+            (r'\Sense{x \Note{said \I{"ki.q}}}', "not among"),
+        ):
+            with self.subTest(markup=markup):
+                messages = chapter_markup(markup)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(expected, messages[0])
+        # a fragment, a single sound, a word of one syllable, two stressed words
+        for markup in (
+            r'\Sense{x \Note{before case endings \I{"wE-}, \I{aj."wE-}}}',
+            r"\Sense{x \Use[linguistic]{the sound \I{P}.}}",
+            r"\Sense{x \Note{shortened to \I{spi}}}",
+            r'\Sense{x \Note{said \I{aj."nan.taN saj."Ri.ti}}}',
+        ):
+            with self.subTest(markup=markup):
+                self.assertEqual(chapter_markup(markup), [])
+        # the front matter's \I is not an entry's
+        self.assertEqual(check_hand_markup_messages(r"See \I{ki.vol}."), [])
+
+    def test_bold_word_before_its_ipa_is_spoken(self) -> None:
+        messages = chapter_markup(r'\Sense{x \Note{e.g. \B{kivol} \I{"ki.vol}}}')
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn(r"\Spoken{word}{IPA}", messages[0])
+        self.assertEqual(chapter_markup(r'\Sense{x \Note{\B{säpi} is shortened to \I{spi}}}'), [])
+
     def test_letter_heading_may_name_both_u(self) -> None:
         self.assertEqual(check_hand_markup_messages(r"\begin{Chapter}{U}{U \I{u/U}}\end{Chapter}"), [])
 
@@ -4990,6 +5020,10 @@ class HandMarkupTests(unittest.TestCase):
             (r'\Sense{x \Spoken{niä}{ni"\ae}}', "syllable dot"),
             (r'\Sense{x \Spoken{kivol}{"ki. vol}}', "after a syllable dot"),
             (r'\Sense{x \Spoken{sempul}{"sEm.pul}}', r"\uU"),
+            (r"\Sense{x \Spoken{mehawntsyokx}{mawn.\t{ts}jok'}}", r"write \Spoken*"),
+            (r'\Sense{x \Spoken{sìn peyì}{sIm.pE."jI}}', r"'n' against 'm'"),
+            (r'\Sense{x \Spoken*{kivol}{"ki.vol}}', "drop the star"),
+            (r'\Sense{x \Spoken*{mehawnven}{mawn. "vEn}}', "after a syllable dot"),
             (r"\Sense{x \Use[idiom, !stress change!]{y}}", "no ! in a label"),
             (r"\Derivatives{\Derivative{fteke}{\Note{requires \Ref{<iv>}} so that not}}", "holds a reference"),
         ):
@@ -5004,6 +5038,15 @@ class HandMarkupTests(unittest.TestCase):
             ),
             [],
         )
+        # spelled out, in Forest or Reef; departing, with the star
+        for source in (
+            r'\Sense{x \Note{e.g. \Spoken{kintrr\cp{am}}{kin.t\s{r}."am}}}',
+            r"\Sense{x \Spoken{Sempul Lì'fyayä}" r'{"sEm.p\uU l "lIP.fja.j\ae}}',
+            r"\Sense{x \Spoken{tsùn}{\t{ts}Un}}",
+            r"\Sense{x \Note{\Spoken*{mehawn\cp{tsyokx}}" r"""{mawn."\t{ts}jok'}}}""",
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(mark_errors(source), [])
 
     def test_bold_phrase_and_mention_are_noticed(self) -> None:
         source = (

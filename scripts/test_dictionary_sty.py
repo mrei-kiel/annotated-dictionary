@@ -298,6 +298,8 @@ class DictionaryStyTest(unittest.TestCase):
             ("the nasal o, o and its combining tilde", "[võ.ˈvæʔ]"),
             ("Reef's b d g S tS, (ae~E), (P)", "[ˈbo.d(æ∼ɛ).ɡ(ʔ)ʊ.t͡ʃa.ʃa]"),
             ("\\Spoken", "lu [ˈhi.za.jo]"),
+            ("\\Spoken*", "mehawntsyokx [mawn.ˈt͡sjokʼ]"),
+            ("\\Spoken* in a note", "sìn peyì [sɪm.pɛ.ˈjɪ]"),
             ("\\I and \\I* in free text", "[u/ʊ] [ˈwɛ-] tɪ. + u.s (n) [ˈt·a.ɾ·on] (u∼ʊ)"),
             ("a use label's IPA, \\uU inside \\I", "[f(u∼ʊ)]"),
         ):
