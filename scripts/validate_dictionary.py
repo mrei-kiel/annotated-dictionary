@@ -1811,7 +1811,7 @@ def opens_container(macro: Macro) -> bool:
 # Names glossed with their English name, not the Na'vi one, by ruling; a loan
 # (name, loan) is glossed so too.
 ENGLISH_NAME_GLOSSES = frozenset({
-    "Ayram Alusìng", "Ayvitrayä Ramunong", "Txintseng Sawtuteyä", "Uniltaron",
+    "Ayram Alusìng", "Ayvitrayä Ramunong", "Txärpawk", "Txintseng Sawtuteyä", "Uniltaron",
     "Uniltìrantokx", "Uniltìrantokxolo'",
 })
 # A clan's note: `a Forest Na'vi clan', `l'Ona, a Na'vi clan', `a Na'vi clan of ..'.
