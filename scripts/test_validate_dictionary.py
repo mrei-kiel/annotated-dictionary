@@ -5024,6 +5024,8 @@ class HandMarkupTests(unittest.TestCase):
             (r'\Sense{x \Spoken{sìn peyì}{sIm.pE."jI}}', r"'n' against 'm'"),
             (r'\Sense{x \Spoken*{kivol}{"ki.vol}}', "drop the star"),
             (r'\Sense{x \Spoken*{mehawnven}{mawn. "vEn}}', "after a syllable dot"),
+            (r"\Sense{x \Spoken{don}{don}}", "not among the Forest sounds"),
+            (r"\Sense{x \Spoken[Reef]{tsun}{\t{ts}\uU n}}", "Reef says u or U"),
             (r"\Sense{x \Use[idiom, !stress change!]{y}}", "no ! in a label"),
             (r"\Derivatives{\Derivative{fteke}{\Note{requires \Ref{<iv>}} so that not}}", "holds a reference"),
         ):
@@ -5038,11 +5040,21 @@ class HandMarkupTests(unittest.TestCase):
             ),
             [],
         )
-        # spelled out, in Forest or Reef; departing, with the star
+        # a Reef word without [Reef]: Reef's sounds and Reef's spelling; an
+        # option other than [Reef], the word then read as Forest
+        for source, expected in (
+            (r"\Sense{x \Spoken{chal}{\t{tS}al}}", r"where the word is said in Reef, \Spoken[Reef]"),
+            (r"\Sense{x \Spoken[reef]{don}{don}}", "must be [Reef]"),
+        ):
+            with self.subTest(source=source):
+                self.assertTrue(any(expected in message for message in mark_errors(source)))
+        # spelled out, in Forest, or in Reef with [Reef], its u tense or lax;
+        # departing, with the star
         for source in (
             r'\Sense{x \Note{e.g. \Spoken{kintrr\cp{am}}{kin.t\s{r}."am}}}',
             r"\Sense{x \Spoken{Sempul Lì'fyayä}" r'{"sEm.p\uU l "lIP.fja.j\ae}}',
-            r"\Sense{x \Spoken{tsùn}{\t{ts}Un}}",
+            r"\Sense{x \Spoken[Reef]{tsun}{\t{ts}un} and \Spoken[Reef]{tsùn}{\t{ts}Un}}",
+            r"\Sense{x \Note{\Spoken[Reef]{chal}{\t{tS}al}}}",
             r"\Sense{x \Note{\Spoken*{mehawn\cp{tsyokx}}" r"""{mawn."\t{ts}jok'}}}""",
         ):
             with self.subTest(source=source):

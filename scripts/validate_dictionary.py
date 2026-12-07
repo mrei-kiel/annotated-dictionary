@@ -206,6 +206,8 @@ COLLOQUIAL = "coll."
 ONE_PIECE_PATTERN = re.compile(r"[A-Za-zäìÄÌé']+")
 # A pronunciation whose stress no source gives.
 STRESS_UNKNOWN = "stress unknown"
+# A word said in Reef, in free text: \Spoken[Reef]{..}{..}.
+REEF_SPOKEN = "Reef"
 # Macros taking a [bracketed] option before their braced arguments, and the
 # options each accepts.
 OPTIONS = {
@@ -220,6 +222,8 @@ OPTIONS = {
     "Redirect": None,  # variant labels, checked by check_variants
     "Variant": None,
     "Variant*": None,
+    "Spoken": (REEF_SPOKEN,),
+    "Spoken*": (REEF_SPOKEN,),
 }
 # Macros with a starred form of their own signature.
 STARRED = ("Example", "Variant", "Spoken")
@@ -6084,22 +6088,37 @@ def hand_notes(source: str, macros: list[Macro], start: int, end: int) -> Iterat
 
 
 def check_spoken_spelling(macro: Macro) -> Iterator[tuple[Macro, str]]:
-    """\\Spoken's IPA spells out its word, in Forest or Reef spelling;
-    \\Spoken*'s departs from it, else the star goes."""
+    """\\Spoken's IPA spells out its word, in Forest spelling, or in Reef's
+    with [Reef]; \\Spoken*'s departs from it, else the star goes."""
     display, ipa = macro.arguments[0].text, macro.arguments[1].text
     if not ipa.strip():
         return
-    differences = [spelling_notice(display, ipa, reef) for reef in (False, True)]
-    if macro.name == "Spoken" and None not in differences:
+    difference = spelling_notice(display, ipa, macro.option == REEF_SPOKEN)
+    if macro.name == "Spoken" and difference is not None:
         yield macro, (
-            f"\\Spoken {differences[0]}: where the IPA departs from the spelling, "
-            "write \\Spoken*"
+            f"\\Spoken {difference}: where the IPA departs from the spelling, write "
+            "\\Spoken*; where the word is said in Reef, \\Spoken[Reef]"
         )
-    elif macro.name == "Spoken*" and None in differences:
+    elif macro.name == "Spoken*" and difference is None:
         yield macro, (
             f"\\Spoken* {spelling(display)!r}: its IPA {ipa.strip()!r} spells out the word; "
             "drop the star"
         )
+
+
+def check_spoken_dialect(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
+    """A \\Spoken word is Forest: its sounds Forest's, its closed u \\uU. With
+    [Reef] it is a \\Reef form: Reef's sounds, u or U and no \\uU."""
+    if macro.option == REEF_SPOKEN:
+        yield from check_ipa_sounds(macro, ipa, "Reef", REEF_SOUNDS)
+        if FOREST_U in ipa:
+            yield macro, (
+                f"\\{macro.name}[{REEF_SPOKEN}] {ipa.strip()!r} holds {FOREST_U}: "
+                "Reef says u or U"
+            )
+    else:
+        yield from check_ipa_sounds(macro, ipa, "Forest", FOREST_SOUNDS)
+        yield from check_closed_u(macro, ipa)
 
 
 def check_marks(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
@@ -6122,13 +6141,13 @@ def check_marks(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         elif macro.name == "Fraction" and not all(a.text.strip().isdigit() for a in macro.arguments):
             yield macro, "\\Fraction takes two numbers"
         elif macro.name in ("Spoken", "Spoken*"):
+            yield from check_option(macro)
             yield from check_ipa(macro, macro.arguments[1].text)
-            yield from check_ipa_sounds(macro, macro.arguments[1].text, "Na'vi", REEF_SOUNDS)
+            yield from check_spoken_dialect(macro, macro.arguments[1].text)
             yield from check_swallowed_space(macro, macro.arguments[1].text)
             yield from check_dot_spaces(macro, macro.arguments[1].text)
             yield from check_infix_dots(macro, macro.arguments[1].text)
             yield from check_stress_places(macro, macro.arguments[1].text)
-            yield from check_closed_u(macro, macro.arguments[1].text)
             yield from check_spoken_spelling(macro)
         elif macro.name == "Placeholder" and in_navi(macro):
             yield macro, (

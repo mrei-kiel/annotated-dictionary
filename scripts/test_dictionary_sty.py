@@ -300,6 +300,8 @@ class DictionaryStyTest(unittest.TestCase):
             ("\\Spoken", "lu [ˈhi.za.jo]"),
             ("\\Spoken*", "mehawntsyokx [mawn.ˈt͡sjokʼ]"),
             ("\\Spoken* in a note", "sìn peyì [sɪm.pɛ.ˈjɪ]"),
+            ("\\Spoken[Reef]", "tsun [t͡sun]"),
+            ("\\Spoken*[Reef] in a note", "chal [t͡ʃal]"),
             ("\\I and \\I* in free text", "[u/ʊ] [ˈwɛ-] tɪ. + u.s (n) [ˈt·a.ɾ·on] (u∼ʊ)"),
             ("a use label's IPA, \\uU inside \\I", "[f(u∼ʊ)]"),
         ):
