@@ -4230,25 +4230,44 @@ class NumberAffixVariantTests(unittest.TestCase):
             r"""\Headword{\B{ki\cp{pxì}}}{\Pronunciation{ki."p'I} \Grammar{num., n.} \Sense{one-seventh.} """
             r"""\Etymology{kinä, -pxì}}""" "\n"
             r"""\Headword{\B{vol}}{\Pronunciation{vol} \Variant[factor]{vo-}{\Pronunciation{vo.}} """
-            r"""\Grammar{num., adj.} \Sense{eight.} """
-            r"""\Form{\cp{ki}vol}{kinä}{\Pronunciation{"ki.vol} \Grammar{num., adj.} \Sense{fifty-six.}}}""" "\n"
+            r"""\Grammar{num., adj.} \Sense{eight.}}""" "\n"
+            r"""\Headword{\B{vo\cp{hin}}}{\Pronunciation{vo."hin} \Grammar{num., adj.} \Sense{fifteen.} """
+            r"""\Etymology{vol, kinä}}""" "\n"
+            r"""\Headword{\B{ki\cp{vo}hin}}{\Pronunciation{ki.vo."hin} \Grammar{num., adj.} \Sense{sixty-three.} """
+            r"""\Etymology{kinä, vol, kinä}}""" "\n"
+        )
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        self.assertEqual([message for _, message in check_relations(macros)], [])
+        self.assertEqual([message for _, message in check_lists(macros)], [])
+
+    def test_number_lists_no_number_as_derivative(self) -> None:
+        source = SEVEN.replace(
+            r"\Sense{seven.}", r"\Sense{seven.} \Derivatives{\Derivative{vohin}{fifteen}}"
+        ) + (
+            r"""\Headword{\B{vol}}{\Pronunciation{vol} \Grammar{num., adj.} \Sense{eight.}}""" "\n"
             r"""\Headword{\B{vo\cp{hin}}}{\Pronunciation{vo."hin} \Grammar{num., adj.} \Sense{fifteen.} """
             r"""\Etymology{vol, kinä}}""" "\n"
         )
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
-        self.assertEqual([message for _, message in check_relations(macros)], [])
+        messages = [message for _, message in check_relations(macros)]
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("a number lists no number", messages[0])
 
-    def test_word_no_factor_or_rest_use_names_lists_its_derivative(self) -> None:
-        # zazam starts with za- but is not built with it: zam's use names zafu only
+    def test_power_of_eight_lists_the_powers_built_on_it(self) -> None:
         source = (
-            r"""\Headword{\B{zam}}{\Pronunciation{zam} \Variant[factor]{za-}{\Pronunciation{za.}} """
-            r"""\Grammar{num., adj.} \Sense{sixty-four. \Use[factor, to form higher numbers]{\Phrase{zafu}{70}; etc.}}}""" "\n"
+            r"""\Headword{\B{zam}}{\Pronunciation{zam} \Grammar{num., adj.} \Sense{sixty-four.} """
+            r"""\Derivatives{\Derivative{zazam}{4096}}}""" "\n"
             r"""\Headword{\B{\cp{za}zam}}{\Pronunciation{"za.zam} \Grammar{num., adj.} \Sense{4096.} \Etymology{zam}}""" "\n"
+            r"""\Headword{\B{\cp{vo}zam}}{\Pronunciation{"vo.zam} \Grammar{num., adj.} \Sense{512.} \Etymology{zam}}""" "\n"
         )
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         messages = [message for _, message in check_relations(macros)]
         self.assertEqual(len(messages), 1, messages)
-        self.assertIn("does not list 'zazam'", messages[0])
+        self.assertIn("does not list 'vozam'", messages[0])
+
+    def test_word_not_a_number_repeats_no_etymology_target(self) -> None:
+        messages = list_errors(r" \Etymology{tìng, tìng}")
+        self.assertTrue(any("repeats within the list" in m for m in messages), messages)
 
     def test_word_built_with_the_number_itself_lists_its_derivative(self) -> None:
         # Vospxìkin ends in kin, not in the rest form -hin

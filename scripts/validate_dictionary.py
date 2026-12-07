@@ -1139,7 +1139,10 @@ def check_reference_list(
         target = item.arguments[0].text.strip()
         if target == own:
             yield item, f"\\{macro.name} target {target!r} is its own entry"
-        if target in seen:
+        # a number names one twice as factor and rest (mrrvomrr < mrr, vol, mrr)
+        if target in seen and not (
+            macro.name == "Etymology" and entry is not None and is_number_entry(entry)
+        ):
             yield item, f"\\{macro.name} target {target!r} repeats within the list"
         seen.add(target)
 
@@ -1291,24 +1294,20 @@ def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Targets kept apart and mirrored across entries. An affix, or an entry
     built into words like one, needs no \\Derivatives for the words naming it
     in their \\Etymology: it would list every word built with it. Nor does a
-    number for a word a factor or rest \\Use names and spelled as built with
-    that form, starting with the factor (kipxì, kivol in a form list) or
-    ending in the rest (vohin); vozam, named by none, is listed. A headword
-    ending in such an entry's word (an n. si verb) names it in its
-    \\Etymology. An \\Opposite shares a word type with its entry."""
+    number for a number built on it (mevolaw < mune, vol, 'aw): a number
+    lists no number under \\Derivatives, its factor and rest \\Use being
+    the way in, but a power of eight lists the powers built on it (vol,
+    zam: vozam). A headword ending in such an entry's word (an n. si verb)
+    names it in its \\Etymology. An \\Opposite shares a word type with its
+    entry."""
     found = relations(macros)
     affixes = affix_entries(macros)
-    numbers = number_affixes(macros)
-    used = factor_and_rest_words(macros)
+    numbers = number_entries(macros)
 
-    def built_with_affix_variant(relation: Relation) -> bool:
-        form = enclosing_form(relation.item)
-        anchor = anchor_of(form) if form is not None else relation.entry
-        return (
-            anchor in used
-            and relation.target in numbers
-            and any(numbers[relation.target].build(word) for word in word_forms(anchor))
-        )
+    def between_numbers(relation: Relation) -> bool:
+        """Two numbers, not both powers of eight."""
+        named = {relation.entry, relation.target}
+        return named <= numbers and not named <= POWERS_OF_EIGHT
 
     listed: dict[tuple[str, str], set[str]] = defaultdict(set)
     for relation in found:
@@ -1348,7 +1347,11 @@ def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     for relation in found:
         entry, target = relation.entry, relation.target
         if relation.kind == "Derivatives":
-            if entry not in listed[target, "Etymology"]:
+            if between_numbers(relation):
+                yield relation.item, (
+                    f"\\Derivative {target!r}: a number lists no number under \\Derivatives"
+                )
+            elif entry not in listed[target, "Etymology"]:
                 yield relation.item, (
                     f"\\Derivative {target!r} has no \\Etymology back to {entry!r}"
                 )
@@ -1356,7 +1359,7 @@ def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             if (
                 entry not in listed[target, "Derivatives"]
                 and target not in affixes
-                and not built_with_affix_variant(relation)
+                and not between_numbers(relation)
             ):
                 yield relation.item, (
                     f"\\Etymology {target!r} does not list {entry!r} under \\Derivatives"
@@ -2792,50 +2795,31 @@ def enclosing_affix_variant(macro: Macro) -> Macro | None:
     return parent
 
 
-@dataclass(frozen=True)
-class NumberAffixes:
-    """The letters a word built with a number's factor form starts with, and
-    those a word built with its rest form ends in (kinä: ki, hin)."""
-
-    starts: set[str]
-    ends: set[str]
-
-    def build(self, word: str) -> bool:
-        """Whether a word is spelled as built with one of them."""
-        return any(word != start and word.startswith(start) for start in self.starts) or any(
-            word != end and word.endswith(end) for end in self.ends
-        )
+# The powers of eight with a word of their own: each lists those built on it
+# (vol and zam vozam), as no other number lists a number.
+POWERS_OF_EIGHT = frozenset({"vol", "zam", "vozam", "zazam"})
 
 
-def number_affixes(macros: Iterable[Macro]) -> dict[str, NumberAffixes]:
-    """Each number with a factor or rest variant, by its headword's anchor."""
-    found: dict[str, NumberAffixes] = {}
-    for macro in macros:
-        entry = enclosing_headword(macro)
-        if macro.name not in VARIANTS or entry is None or enclosing_form(macro) is not None:
-            continue
-        labels = set(variant_labels(macro).split(", "))
-        affixes = found.setdefault(anchor_of(entry), NumberAffixes(set(), set()))
-        if "factor" in labels:
-            affixes.starts.update(word_forms(macro.arguments[0].text))
-        if "rest" in labels:
-            affixes.ends.update(word_forms(macro.arguments[0].text))
-    return found
+def number_entries(macros: Iterable[Macro]) -> set[str]:
+    """The anchors of the headwords whose head is a number, num. first in
+    their \\Grammar (mevolaw, num., adj.; not -pxì, a suffix)."""
+    return {
+        anchor_of(macro)
+        for macro in macros
+        if macro.name == "Headword" and macro.parent is None and is_number_entry(macro)
+    }
 
 
-def factor_and_rest_words(macros: Iterable[Macro]) -> set[str]:
-    """The anchors a number's \\Use[factor, ..] or \\Use[rest, ..] names: the
-    words built with its factor or rest form (kivol, kipxì, vohin)."""
-    named: set[str] = set()
-    for macro in macros:
-        if macro.name != "Ref":
-            continue
-        parent = macro.parent
-        while parent is not None and parent.name != "Use":
-            parent = parent.parent
-        if parent is not None and (parent.option or "").split(",")[0].strip() in AFFIX_VARIANT_LABELS:
-            named.add(macro.arguments[0].text.strip())
-    return named
+HEAD_GRAMMAR_PATTERN = re.compile(r"\\Grammar\{([^{}]*)\}")
+
+
+def is_number_entry(entry: Macro) -> bool:
+    """Whether a headword's first \\Grammar labels it num. and no affix."""
+    match = HEAD_GRAMMAR_PATTERN.search(entry.arguments[-1].text)
+    if match is None:
+        return False
+    labels = [label.strip() for label in match[1].split(",")]
+    return labels[0] == "num." and not set(labels) & set(AFFIX_TYPES)
 
 
 def ipa_words(ipa: str) -> Iterator[str]:
