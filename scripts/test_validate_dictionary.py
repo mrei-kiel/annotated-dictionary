@@ -22,8 +22,8 @@ from validate_dictionary import (
     affix_entries,
     agrees,
     anchor_of,
-    check_entry_order,
     entry_keys,
+    generated_redirects,
     check_abbreviations,
     check_derivatives,
     check_head_layout,
@@ -68,7 +68,6 @@ from validate_dictionary import (
     ipa_notices,
     ipa_words,
     italic_notices,
-    name_of,
     relation_notices,
     etymology_level_notices,
     part_order_notices,
@@ -3315,23 +3314,26 @@ ENTRIES = r"""
 \Headword{\B{tsatseng}}{\Pronunciation{"\t{ts}a.\t{ts}EN} \Variant{tsa\cp{tseng}}{\Pronunciation{\t{ts}a."\t{ts}EN}} \Grammar{adv.} there.}
 """
 
-REDIRECTS = r"""
-\Redirect[dual]{men}['en]
-\Redirect[trial]{pxen\textsuperscript{\on{2}}}['en]
-\Redirect[short pl., agent.]{sal}[tsa'u]
-\Redirect{\cp{tse}nge}[tseng]
-\Redirect{tsa\cp{tse}nge}[tsatseng]
-"""
 
-
-def variant_errors(*extra: str, entries: str = ENTRIES, redirects: str = REDIRECTS) -> list[str]:
-    source = entries + redirects + "\n".join(extra)
+def variant_errors(*extra: str, entries: str = ENTRIES) -> list[str]:
+    source = entries + "\n".join(extra)
     macros = [
         macro
         for macro in walk(source, Path("t.tex"), 0, len(source))
         if macro.complete
     ]
     return [message for _, message in check_variants(macros)]
+
+
+def redirects_of(*entries: str) -> set[tuple[str, str, str]]:
+    """The redirects the build generates over these entries: each spelling,
+    the anchor it names and its labels."""
+    source = "\n".join(entries)
+    macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+    return {
+        (derived_anchor(redirect.display), redirect.target, redirect.labels)
+        for redirect in generated_redirects(macros)
+    }
 
 
 SHORT_PLURAL_ENTRIES = ENTRIES + r"""
@@ -3341,14 +3343,22 @@ SHORT_PLURAL_ENTRIES = ENTRIES + r"""
 
 
 class VariantTests(unittest.TestCase):
-    def test_declared_variants_and_redirects_pass(self) -> None:
+    def test_declared_variants_pass(self) -> None:
         self.assertEqual(variant_errors(), [])
 
-    def test_short_plural_spelled_like_a_headword_without_its_redirect_is_an_error(self) -> None:
-        messages = variant_errors(entries=SHORT_PLURAL_ENTRIES)
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'huru'", messages[0])
-        self.assertIn("'kuru'", messages[0])
+    def test_variants_get_their_redirects_with_the_labels_they_print(self) -> None:
+        # tsatseng is spelled like its headword; tsenga stands between tseng
+        # and tsenge, which would else stand right beside it
+        self.assertEqual(
+            redirects_of(ENTRIES, r"\Headword{\B{tsenga}}{\Pronunciation{x} \Grammar{n.} x.}"),
+            {
+                ("men", "'en", "dual"), ("pxen", "'en", "trial"),
+                ("sal", "tsa'u", "short pl., agent."), ("tsenge", "tseng", ""),
+            },
+        )
+
+    def test_short_plural_spelled_like_a_headword_gets_its_redirect(self) -> None:
+        self.assertIn(("huru", "kuru", "short pl."), redirects_of(SHORT_PLURAL_ENTRIES))
 
     def test_plural_with_optional_ay_is_an_error(self) -> None:
         entries = ENTRIES.replace(
@@ -3356,40 +3366,35 @@ class VariantTests(unittest.TestCase):
             r"""\Variant[pl.]{(ay)\cp{sa}'u}{\Pronunciation{aj."sa.Pu} \Pronunciation{"sa.Pu}}"""
             r" \Variant[short pl., agent.]{sal}{\Pronunciation{sal}}",
         )
-        messages = variant_errors(r"\Redirect[pl.]{\cp{sa}'u}[tsa'u]", entries=entries)
+        messages = variant_errors(entries=entries)
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("short pl.", messages[0])
 
-    def test_short_plural_with_its_redirect_passes(self) -> None:
-        self.assertEqual(
-            variant_errors(r"\Redirect[short pl.]{\cp{hu}ru}[kuru]", entries=SHORT_PLURAL_ENTRIES), []
-        )
-
-    def test_short_plural_redirected_under_another_label_is_an_error(self) -> None:
-        messages = variant_errors(r"\Redirect[pl.]{\cp{hu}ru}[kuru]", entries=SHORT_PLURAL_ENTRIES)
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("short pl.", messages[0])
-
-    def test_short_plural_spelled_like_a_form_without_its_redirect_is_an_error(self) -> None:
+    def test_short_plural_spelled_like_a_form_or_an_affix_gets_its_redirect(self) -> None:
         entries = ENTRIES + r"""
 \Headword{\B{\cp{kxa}ra}}{\Pronunciation{"k'a.Ra} \Grammar{n.} x.}
 \Headword{\B{\cp{ka}ru}}{\Pronunciation{"ka.Ru} \Grammar{vtr.} y.
   \Form{\cp{ka}ra}{-a}{\Pronunciation{"ka.Ra} \Grammar{adj.} \Sense{z.}}}
-"""
-        messages = variant_errors(entries=entries)
-        self.assertTrue(any("'kxara'" in message for message in messages), messages)
-
-    def test_short_plural_spelled_like_an_affix_without_its_redirect_is_an_error(self) -> None:
-        entries = ENTRIES + r"""
 \Headword{\B{txi}}{\Pronunciation{t'i} \Grammar{n.} x.}
 \Headword{\B{-ti}}{\Pronunciation{.ti} \Grammar{suf.} y.}
 """
-        messages = variant_errors(entries=entries)
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'-ti'", messages[0])
-        self.assertEqual(variant_errors(r"\Redirect[short pl.]{ti}[txi]", entries=entries), [])
+        found = redirects_of(entries)
+        self.assertIn(("kara", "kxara", "short pl."), found)
+        self.assertIn(("ti", "txi", "short pl."), found)
 
-    def test_nouns_that_do_not_lenite_or_are_no_count_nouns_pass(self) -> None:
+    def test_short_plural_given_as_a_variant_is_redirected_once(self) -> None:
+        variant = r"\Variant[short pl.]{\cp{hu}ru}{}"
+        source = SHORT_PLURAL_ENTRIES.replace(
+            r'\Pronunciation{"ku.Ru} \Grammar{n.}', r'\Pronunciation{"ku.Ru} ' + variant + r" \Grammar{n.}"
+        )
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        found = [
+            (redirect.kind, redirect.labels) for redirect in generated_redirects(macros)
+            if derived_anchor(redirect.display) == "huru"
+        ]
+        self.assertEqual(found, [("variant", "short pl.")])
+
+    def test_nouns_that_do_not_lenite_or_are_no_count_nouns_get_no_short_plural(self) -> None:
         # 'll does not lenite; a name and an uncountable noun take no plural
         entries = ENTRIES + r"""
 \Headword{\B{\cp{'ll}ngo}}{\Pronunciation{"P\s{l}.No} \Grammar{n.} x.}
@@ -3399,77 +3404,12 @@ class VariantTests(unittest.TestCase):
 \Headword{\B{\cp{ta}ra}}{\Pronunciation{"ta.Ra} \Grammar{vtr.} y.}
 \Headword{\B{\cp{fa}ra}}{\Pronunciation{"fa.Ra} \Grammar{vtr.} y.}
 """
-        self.assertEqual(variant_errors(entries=entries), [])
-
-    def test_redirect_displays_its_variant_as_the_variant_does(self) -> None:
-        # the colour too: \cp{tse}nge, not tsenge
-        redirects = REDIRECTS.replace(r"\Redirect{\cp{tse}nge}[tseng]", r"\Redirect{tsenge}[tseng]")
-        messages = variant_errors(redirects=redirects)
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn(r"\cp{tse}nge", messages[0])
-
-    def test_redirect_displays_its_form_as_the_form_does(self) -> None:
-        entry = (
-            r'\Headword{\cp{ho}na}{\Pronunciation{"ho.na} \Grammar{adj.} x.'
-            r'\Form{nì\cp{ho}na}{nì-}{\Pronunciation{nI."ho.na} \Grammar{adv.} \Sense{x.}}}'
-        )
-        self.assertEqual(variant_errors(entry, r"\Redirect{nì\cp{ho}na}"), [])
-        messages = variant_errors(entry, r"\Redirect{nì\cp{hon}a}")
-        self.assertEqual(len(messages), 1, messages)
-
-    def test_redirect_with_empty_display_is_an_error(self) -> None:
-        messages = variant_errors(r"\Redirect{ }['en]")
-        self.assertEqual(len(messages), 1)
-        self.assertIn("empty", messages[0])
-
-    def test_redirect_has_no_anchor(self) -> None:
-        source = r"\Redirect[dual]{men}['en]"
-        macros = list(walk(source, Path("t.tex"), 0, len(source)))
-        self.assertEqual([argument.text for argument in macros[0].arguments], ["men", "'en"])
-        self.assertEqual([macro.name for macro in macros], ["Redirect", "Ref"])
-        self.assertTrue(macros[0].complete)
-
-    def test_redirect_targets_are_anchors_with_commas_between(self) -> None:
-        source = r"\Redirect{tsa\cp{tse}nge}[tsatseng, tseng]"
-        refs = [macro for macro in walk(source, Path("t.tex"), 0, len(source)) if macro.name == "Ref"]
-        self.assertEqual([anchor_of(ref) for ref in refs], ["tsatseng", "tseng"])
-
-    def test_redirect_target_other_than_anchors_is_an_error(self) -> None:
-        for target in (r"[\Ref{'en}{'en}]", "[]"):
-            with self.subTest(target=target):
-                messages = variant_errors(r"\Redirect{fil}" + target)
-                self.assertTrue(messages)
-                self.assertIn("anchor", " ".join(messages))
-
-    def test_redirect_to_something_other_than_a_headword_is_an_error(self) -> None:
-        messages = variant_errors(r"\Redirect{fil}[mun]")
-        self.assertEqual(len(messages), 1)
-        self.assertIn("'mun'", messages[0])
-
-    def test_redirect_without_target_spelled_like_a_headword_is_an_error(self) -> None:
-        messages = variant_errors(r"\Redirect[trial]{pxen}")
-        self.assertEqual(len(messages), 1)
-        self.assertIn("headword 'pxen'", messages[0])
-
-    def test_redirect_without_target_spelling_no_form_is_an_error(self) -> None:
-        messages = variant_errors(r"\Redirect{fil}")
-        self.assertEqual(len(messages), 1)
-        self.assertIn("no form", messages[0])
-
-    def test_hand_written_final_period_is_an_error(self) -> None:
-        for line in (
-            r"\Redirect{fil}['en].",
-            r"\Redirect{fil}['en] .",
-        ):
-            with self.subTest(line=line):
-                messages = variant_errors(line)
-                self.assertEqual(len(messages), 1)
-                self.assertIn("period", messages[0])
+        self.assertFalse([r for r in redirects_of(entries) if r[2] == "short pl."])
 
     def test_variant_outside_an_entry_is_an_error(self) -> None:
         messages = variant_errors(
             r"\Variant{tsenge}{}",
-            r"\Redirect{fil \Variant{fìl}{}}['en]",
+            r"\Sense{fil \Variant{fìl}{}}",
         )
         self.assertEqual(len(messages), 2)
         self.assertTrue(all("entry" in message for message in messages))
@@ -3481,7 +3421,6 @@ class VariantTests(unittest.TestCase):
                     entries=r"\Headword{\B{tseng}}{\Pronunciation{t} \Variant{tseng}{"
                     + body
                     + r"} \Grammar{n.} place.}",
-                    redirects="",
                 )
                 self.assertIn("\\Pronunciation", "".join(messages))
 
@@ -3490,7 +3429,6 @@ class VariantTests(unittest.TestCase):
             variant_errors(
                 entries=r"\Headword{\B{tseng}}{\Pronunciation{t} \Variant{tseng}{"
                 r"\Pronunciation{tE} \Reef{tsèng}{t}} \Grammar{n.} place.}",
-                redirects="",
             ),
             [],
         )
@@ -3498,31 +3436,15 @@ class VariantTests(unittest.TestCase):
     def test_empty_variant_word_is_an_error(self) -> None:
         messages = variant_errors(
             entries=r"\Headword{\B{tseng}}{\Pronunciation{t} \Variant{ }{} \Grammar{n.} place.}",
-            redirects="",
         )
         self.assertEqual(len(messages), 1)
         self.assertIn("empty", messages[0])
-
-    def test_variant_without_redirect_or_headword_is_an_error(self) -> None:
-        messages = variant_errors(
-            redirects=REDIRECTS.replace(r"\Redirect{\cp{tse}nge}[tseng]", "")
-        )
-        self.assertEqual(len(messages), 1)
-        self.assertIn("'tsenge'", messages[0])
-
-    def test_redirect_to_another_headword_does_not_declare_the_variant(self) -> None:
-        messages = variant_errors(
-            redirects=REDIRECTS.replace(r"\cp{tse}nge}[tseng]", r"\cp{tse}nge}['en]", 1)
-        )
-        self.assertEqual(len(messages), 1)
-        self.assertIn("'tsenge'", messages[0])
 
     def test_regular_number_form_is_an_error(self) -> None:
         for label in ("dual", "trial", "pl.", "short pl.", "short pl., agent."):
             with self.subTest(label=label):
                 messages = variant_errors(
                     entries=ENTRIES.replace(r"\Variant[dual]{men}", rf"\Variant*[{label}]{{men}}"),
-                    redirects=REDIRECTS.replace(r"\Redirect[dual]{men}['en]", ""),
                 )
                 self.assertEqual(len(messages), 1)
                 self.assertIn("'men'", messages[0])
@@ -3531,127 +3453,65 @@ class VariantTests(unittest.TestCase):
     def test_regular_variant_printed_under_a_number_label_is_an_error(self) -> None:
         messages = variant_errors(
             entries=ENTRIES.replace(r"\Variant[trial]{pxen}{}", r"\Variant*{pxen}{}"),
-            redirects=REDIRECTS.replace(r"\Redirect[trial]{pxen\textsuperscript{\on{2}}}['en]", ""),
         )
         self.assertEqual(len(messages), 1)
         self.assertIn("'pxen'", messages[0])
         self.assertIn("number form", messages[0])
 
-    def test_regular_variant_needs_no_redirect(self) -> None:
-        self.assertEqual(
-            variant_errors(
-                entries=ENTRIES.replace(r"\Variant[dual]{men}", r"\Variant*[dat.]{men}"),
-                redirects=REDIRECTS.replace(r"\Redirect[dual]{men}['en]", ""),
-            ),
-            [],
-        )
-
-    def test_regular_variant_with_a_redirect_is_an_error(self) -> None:
-        messages = variant_errors(entries=ENTRIES.replace(r"\Variant[dual]{men}", r"\Variant*[dat.]{men}"))
-        self.assertEqual(len(messages), 1)
-        self.assertIn("'men'", messages[0])
-        self.assertIn("regular", messages[0])
+    def test_regular_variant_gets_no_redirect(self) -> None:
+        entries = ENTRIES.replace(r"\Variant[dual]{men}", r"\Variant*[dat.]{men}")
+        self.assertEqual(variant_errors(entries=entries), [])
+        self.assertFalse([r for r in redirects_of(entries) if r[0] == "men"])
 
     def test_regular_variant_label_off_the_list_is_an_error(self) -> None:
         messages = variant_errors(
             entries=ENTRIES.replace(r"\Variant[dual]{men}", r"\Variant*[duel]{men}"),
-            redirects=REDIRECTS.replace(r"\Redirect[dual]{men}['en]", ""),
         )
         self.assertEqual(len(messages), 1)
         self.assertIn("'duel'", messages[0])
 
-    def test_variant_spelled_like_its_headword_needs_no_redirect(self) -> None:
-        self.assertNotIn("tsatseng", "".join(variant_errors()))
-
-    def test_variant_with_a_headword_of_its_spelling_needs_no_redirect(self) -> None:
-        self.assertEqual(
-            variant_errors(
-                redirects=REDIRECTS.replace(r"\Redirect[trial]{pxen\textsuperscript{\on{2}}}['en]", "")
-            ),
-            [],
-        )
-
-    def test_variant_and_redirect_with_different_labels_are_an_error(self) -> None:
-        messages = variant_errors(redirects=REDIRECTS.replace("[dual]", "[trial]"))
-        self.assertEqual(len(messages), 1)
-        self.assertIn("'men'", messages[0])
-        self.assertIn("label", messages[0])
+    def test_variant_spelled_like_its_headword_gets_no_redirect_one_like_another_does(self) -> None:
+        # tsa\cp{tseng} spells its headword, pxen another
+        found = {spelling for spelling, _, _ in redirects_of(ENTRIES)}
+        self.assertNotIn("tsatseng", found)
+        self.assertIn("pxen", found)
 
     OR_AFTER_LABEL = (
         r"\Headword{\B{tute}}{\Pronunciation{t} \Variant*[dat.]{mesute}{} "
         r"\Variant{meste}{} \Variant*[top.]{pxesute}{} \Grammar{n.} person.}"
     )
+    # a headword between tute and its variants, so that they keep their redirects
+    MEMBER = r"\Headword{\B{kem}}{\Pronunciation{kEm} \Grammar{n.} deed.}"
 
     def test_or_variant_takes_the_label_of_the_labelled_variant_before_it(self) -> None:
-        self.assertEqual(
-            variant_errors(
-                entries=self.OR_AFTER_LABEL,
-                redirects=r"\Redirect[dat.]{meste}[tute]",
-            ),
-            [],
-        )
-
-    def test_or_variant_after_a_label_with_an_unlabelled_redirect_is_an_error(self) -> None:
-        messages = variant_errors(
-            entries=self.OR_AFTER_LABEL,
-            redirects=r"\Redirect{meste}[tute]",
-        )
-        self.assertEqual(len(messages), 1)
-        self.assertIn("'meste'", messages[0])
-        self.assertIn("'dat.'", messages[0])
+        self.assertEqual(variant_errors(entries=self.OR_AFTER_LABEL), [])
+        self.assertIn(("meste", "tute", "dat."), redirects_of(self.OR_AFTER_LABEL, self.MEMBER))
 
     def test_or_variant_takes_no_label_across_other_text(self) -> None:
-        self.assertEqual(
-            variant_errors(
-                entries=self.OR_AFTER_LABEL.replace(r" \Variant{meste}", r" \Grammar{n.} \Variant{meste}"),
-                redirects=r"\Redirect{meste}[tute]",
-            ),
-            [],
-        )
+        entries = self.OR_AFTER_LABEL.replace(r" \Variant{meste}", r" \Grammar{n.} \Variant{meste}")
+        self.assertIn(("meste", "tute", ""), redirects_of(entries, self.MEMBER))
 
     def test_or_variant_takes_no_label_from_a_colloquial_one(self) -> None:
-        self.assertEqual(
-            variant_errors(
-                entries=r"\Headword{\B{omum}}{\Pronunciation{t} \Variant[coll.]{kemum}{} "
-                r"\Variant{komum}{} \Grammar{vtr.} know.}",
-                redirects=r"\Redirect[coll.]{kemum}[omum]"
-                r"\Redirect{komum}[omum]",
-            ),
-            [],
-        )
-
-    def test_label_check_skips_a_variant_with_a_full_entry(self) -> None:
-        self.assertEqual(
-            variant_errors(
-                entries=ENTRIES.replace("[trial]{pxen}", "{pxen}"),
-                redirects=REDIRECTS.replace(r"\Redirect[trial]{pxen\textsuperscript{\on{2}}}['en]", ""),
-            ),
-            [],
+        entries = r"\Headword{\B{omum}}{\Pronunciation{t} \Variant[coll.]{kemum}{} \Variant{komum}{} \Grammar{vtr.} know.}"
+        self.assertEqual(variant_errors(entries=entries), [])
+        self.assertLessEqual(
+            {("kemum", "omum", "coll."), ("komum", "omum", "")}, redirects_of(entries, self.MEMBER)
         )
 
     def test_label_off_the_list_is_an_error(self) -> None:
-        messages = variant_errors(
-            entries=ENTRIES.replace("[dual]", "[duel]"),
-            redirects=REDIRECTS.replace("[dual]", "[duel]"),
-        )
-        self.assertEqual(len(messages), 2)
-        self.assertTrue(all("'duel'" in message for message in messages))
+        messages = variant_errors(entries=ENTRIES.replace("[dual]", "[duel]"))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("'duel'", messages[0])
 
     def test_labels_out_of_order_are_an_error(self) -> None:
-        messages = variant_errors(
-            entries=ENTRIES.replace("[short pl., agent.]", "[agent., short pl.]"),
-            redirects=REDIRECTS.replace("[short pl., agent.]", "[agent., short pl.]"),
-        )
-        self.assertEqual(len(messages), 2)
-        self.assertTrue(all("order" in message for message in messages))
+        messages = variant_errors(entries=ENTRIES.replace("[short pl., agent.]", "[agent., short pl.]"))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("order", messages[0])
 
     def test_variant_pronounced_like_its_head_takes_no_pronunciation(self) -> None:
         tute = (
             r'\Headword{\cp{tu}te}{\Pronunciation{"tu.tE} \Variant{\cp{tu}té}{BODY} \Grammar{n.} \Sense{x.}'
             r' \Form{\cp{tu}tepe}{-pe}{\Pronunciation{"tu.tE.pE} \Variant{\cp{tu}tépe}{FORM} \Grammar{n.}}}'
-        )
-        redirects = "\n".join(
-            (REDIRECTS, r"\Redirect{\cp{tu}té}[tute]", r"\Redirect{\cp{tu}tepe}", r"\Redirect{\cp{tu}tépe}[tutepe]")
         )
         for body, form, wanted in (
             (r'\Pronunciation{"tu.tE}', "", 1),
@@ -3660,9 +3520,7 @@ class VariantTests(unittest.TestCase):
             (r'\Pronunciation{tu."tE}', r'\Pronunciation{tu."tE.pE}', 0),
         ):
             with self.subTest(body=body, form=form):
-                messages = variant_errors(
-                    entries=ENTRIES + tute.replace("BODY", body).replace("FORM", form), redirects=redirects
-                )
+                messages = variant_errors(entries=ENTRIES + tute.replace("BODY", body).replace("FORM", form))
                 self.assertEqual(len(messages), wanted, messages)
                 if wanted:
                     self.assertIn("pronounced like its head", messages[0])
@@ -3671,9 +3529,8 @@ class VariantTests(unittest.TestCase):
         def run(*labels: str) -> list[str]:
             words = ("sal", "sat", "sar", "sey", "sari")
             variants = " ".join(rf"\Variant[{label}]{{{word}}}{{}}" for label, word in zip(labels, words))
-            redirects = "\n".join(rf"\Redirect[{label}]{{{word}}}[tsa'u]" for label, word in zip(labels, words))
             entries = ENTRIES.replace(r"\Variant[short pl., agent.]{sal}{\Pronunciation{sal}}", variants)
-            return variant_errors(entries=entries, redirects=REDIRECTS.replace(r"\Redirect[short pl., agent.]{sal}[tsa'u]", redirects))
+            return variant_errors(entries=entries)
 
         self.assertEqual(run("short pl., agent.", "short pl., dat.", "short pl., pat.", "short pl., top."), [])
         messages = run("short pl., agent.", "short pl., pat.", "short pl., dat.")
@@ -3694,6 +3551,131 @@ class VariantTests(unittest.TestCase):
         self.assertEqual(len(messages), 4, messages)
         self.assertTrue(any(r"\Etymology" in message for message in messages))
         self.assertTrue(any("lit." in message for message in messages))
+
+
+# futa and its colloquial fta, spelled like the headword fta
+FUTA = (
+    r"""\Headword{\B{\cp{fu}ta}}{\Pronunciation{"fu.ta} \Variant[coll.]{fta}{\Pronunciation{fta}} \Grammar{conj.} that.}"""
+    "\n"
+    r"""\Headword{\B{fta}}{\Pronunciation{fta} \Grammar{vtr.} pass.}"""
+)
+
+
+class HomographVariantTests(unittest.TestCase):
+    """A variant spelled like another headword is redirected; one that is
+    that headword's own word is a \\Variant*, without."""
+
+    def test_variant_spelled_like_another_headword_is_redirected(self) -> None:
+        self.assertEqual(variant_errors(entries=FUTA), [])
+        self.assertIn(("fta", "futa", "coll."), redirects_of(FUTA))
+
+    def test_variant_spelled_like_another_headword_is_redirected_whatever_its_uses(self) -> None:
+        uses = FUTA.replace(r"\Grammar{vtr.} pass.}", r"\Grammar{vtr.} \Sense{\Use[coll.]{dare.} \Use[b]{pass.}}}")
+        self.assertIn(("fta", "futa", "coll."), redirects_of(uses))
+
+    def test_starred_variant_spelled_like_another_headword_is_not(self) -> None:
+        starred = FUTA.replace(r"\Variant[coll.]", r"\Variant*[coll.]")
+        self.assertEqual(variant_errors(entries=starred), [])
+        self.assertNotIn(("fta", "futa", "coll."), redirects_of(starred))
+
+    def test_variant_spelled_like_its_own_headword_is_not_redirected(self) -> None:
+        self.assertNotIn(("tsatseng", "tsatseng", ""), redirects_of(ENTRIES))
+
+    def test_plus_is_read_and_is_an_error(self) -> None:
+        macro = next(walk(r"\Variant+[coll.]{fta}{}", Path("t.tex"), 0, 22))
+        self.assertEqual((macro.name, macro.plus, macro.option), ("Variant", True, "coll."))
+        messages = variant_errors(entries=FUTA.replace(r"\Variant[coll.]", r"\Variant+[coll.]"))
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("drop the +", messages[0])
+
+
+# 'en declares the trial pxen, spelled like the headword pxen
+DECLARED = ENTRIES.replace(r"\Variant[trial]{pxen}{} \Grammar{n.}", r"\Redirects[trial]{pxen} \Grammar{n.}")
+
+
+class DeclaredRedirectTests(unittest.TestCase):
+    """\\Redirects[labels]{display} in a head: one more redirect to the entry."""
+
+    def test_redirects_reads_its_labels_and_display(self) -> None:
+        source = r"\Redirects[trial]{pxen}"
+        macros = list(walk(source, Path("t.tex"), 0, len(source)))
+        self.assertEqual([macro.name for macro in macros], ["Redirects"])
+        self.assertEqual((macros[0].option, macros[0].arguments[0].text), ("trial", "pxen"))
+        self.assertTrue(macros[0].complete)
+
+    def test_declared_redirect_passes_and_is_generated(self) -> None:
+        self.assertEqual(variant_errors(entries=DECLARED), [])
+        self.assertIn(("pxen", "'en", "trial"), redirects_of(DECLARED))
+
+    def test_declared_redirect_of_the_own_headword_is_an_error(self) -> None:
+        messages = variant_errors(entries=DECLARED.replace(r"\Redirects[trial]{pxen}", r"\Redirects{'en}"))
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("own headword", messages[0])
+
+    def test_declared_redirect_the_build_makes_anyway_is_an_error(self) -> None:
+        for entries in (
+            # men, a variant with its own redirect
+            DECLARED.replace(r"\Redirects[trial]{pxen}", r"\Redirects[dual]{men}"),
+            # huru, kuru's short plural
+            SHORT_PLURAL_ENTRIES.replace(
+                r'\Pronunciation{"ku.Ru} \Grammar{n.}', r'\Pronunciation{"ku.Ru} \Redirects[short pl.]{\cp{hu}ru} \Grammar{n.}'
+            ),
+        ):
+            with self.subTest(entries=entries):
+                messages = variant_errors(entries=entries)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("makes this redirect itself", messages[0])
+
+    def test_declared_redirect_of_a_form_the_build_makes_anyway_is_an_error(self) -> None:
+        # pamrel stands between pam and pamtsyìp, which keeps its redirect
+        source = PAMREL + "\n" + pam(
+            form(r"\cp{pam}tsyìp"),
+            head=r"\Pronunciation{pam} \Redirects{\cp{pam}tsyìp} \Grammar{n.} \Sense{sound.}",
+        )
+        messages = [m for m in variant_errors(entries=TSYIP + source) if "\\Redirects" in m]
+        self.assertTrue(messages)
+        self.assertTrue(all("makes this redirect itself" in m for m in messages), messages)
+
+    def test_declared_short_plural_under_other_labels_passes(self) -> None:
+        entries = SHORT_PLURAL_ENTRIES.replace(
+            r'\Pronunciation{"ku.Ru} \Grammar{n.}', r'\Pronunciation{"ku.Ru} \Redirects[coll.]{\cp{hu}ru} \Grammar{n.}'
+        )
+        self.assertEqual(variant_errors(entries=entries), [])
+
+    def test_declared_redirect_label_off_the_list_is_an_error(self) -> None:
+        messages = variant_errors(entries=DECLARED.replace("[trial]{pxen}", "[triel]{pxen}"))
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'triel'", messages[0])
+
+    def test_declared_redirect_outside_an_entry_is_an_error(self) -> None:
+        messages = variant_errors(r"\Redirects{pxen}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("inside an entry", messages[0])
+
+    def test_declared_redirect_after_the_word_type_is_an_error(self) -> None:
+        source = r"\Headword{'en}{\Pronunciation{PEn} \Grammar{n.} \Redirects[trial]{pxen} \Sense{guess.}}"
+        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+        messages = [message for _, message in check_head_layout(macros)]
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("\\Redirects after the head's \\Grammar", messages[0])
+
+
+class HandRedirectTests(unittest.TestCase):
+    def test_redirect_in_a_letter_is_an_error(self) -> None:
+        for source in (
+            r"\begin{Chapter}{F}{F}" "\n" r"\Redirect[short pl.]{pil}[fil]" "\n" r"\end{Chapter}",
+            r"\Redirect{fil}" "\n" r"\begin{Chapter}{F}{F}\end{Chapter}",
+        ):
+            with self.subTest(source=source):
+                messages = [m for _, m in check_hand_markup(Path("14_f.tex"), source)]
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("redirects are generated", messages[0])
+
+    def test_redirects_and_redirect_outside_a_letter_pass(self) -> None:
+        self.assertEqual(
+            [m for _, m in check_hand_markup(Path("14_f.tex"), r"\begin{Chapter}{F}{F}\Redirects{pil}\end{Chapter}")], []
+        )
+        self.assertEqual([m for _, m in check_hand_markup(Path("00_dict.tex"), r"\Redirect{fil}")], [])
 
 
 TSYIP = r"""\Headword{\B{\mbox{-tsyìp}}}{\Pronunciation{.\t{ts}jIp\textcorner} \Grammar{suf.} \Sense{diminutive.}}
@@ -3890,22 +3872,23 @@ class FormTests(unittest.TestCase):
         )
         self.assertFalse([m for m in messages if "stands in two" in m], messages)
 
-    def test_variant_spelled_like_its_form_needs_no_redirect(self) -> None:
+    def test_variant_spelled_like_its_form_gets_no_redirect(self) -> None:
         body = (
             r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Variant{pam\cp{tsyìp}}{\Pronunciation{pam."\t{ts}jIp\textcorner}}"""
             r" \Grammar{n.} small sound."
         )
-        source = TSYIP + pam(rf"\Form{{\cp{{pam}}tsyìp}}{{\Ref{{-tsyìp}}{{x}}}}{{{body}}}")
-        source += "\n" + PAMREL + "\n" + FORM_REDIRECT
+        source = TSYIP + pam(rf"\Form{{\cp{{pam}}tsyìp}}{{\Ref{{-tsyìp}}{{x}}}}{{{body}}}") + "\n" + PAMREL
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         self.assertEqual([message for _, message in check_variants(macros)], [])
+        self.assertEqual(
+            [(r.kind, r.target) for r in generated_redirects(macros)], [("form", "pamtsyìp")]
+        )
 
     def test_infix_positions_in_a_form_count_its_own_pronunciation(self) -> None:
         body = r"""\Pronunciation{"z*Ej.ko} \Grammar{vtr.} \InfixPositions{1,1} \Sense{heal.}"""
         self.assertEqual(form_errors(pam(form(body=body))), [])
 
 
-FORM_REDIRECT = r"\Redirect{\cp{pam}tsyìp}"
 # a headword between pam and pamtsyìp (r before ts)
 PAMREL = r"""\Headword{\B{\cp{pam}rel}}{\Pronunciation{"pam.REl} \Grammar{n.} \Sense{writing.}}"""
 # pamtsyìp's head with its short variant pamtsìp
@@ -3915,27 +3898,15 @@ SHORT_FORM_BODY = (
 )
 
 
-def form_redirect_errors(*extra: str, body: str = "") -> list[str]:
-    """check_variants over pam with the form pamtsyìp, and these lines."""
+def form_redirects(*extra: str, body: str = "") -> set[tuple[str, str, str]]:
+    """The redirects generated over pam with the form pamtsyìp, and these lines."""
     spelled = form(r"\cp{pam}tsyìp", body=body) if body else form(r"\cp{pam}tsyìp")
-    source = TSYIP + pam(spelled) + "\n" + "\n".join(extra)
-    macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
-    return [message for _, message in check_variants(macros)]
+    return redirects_of(TSYIP + pam(spelled), *extra)
 
 
 class FormRedirectTests(unittest.TestCase):
-    def test_form_with_a_redirect_through_its_headword_passes(self) -> None:
-        self.assertEqual(form_redirect_errors(PAMREL, FORM_REDIRECT), [])
-
-    def test_form_without_a_redirect_is_an_error(self) -> None:
-        messages = form_redirect_errors(PAMREL)
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'pamtsyìp'", messages[0])
-        self.assertIn("\\Redirect", messages[0])
-
-    def test_redirect_with_two_targets_is_an_error(self) -> None:
-        messages = form_redirect_errors(PAMREL, FORM_REDIRECT, r"\Redirect{pa}[pam, pamrel]")
-        self.assertEqual(len([m for m in messages if "one target" in m]), 1, messages)
+    def test_form_with_a_headword_between_gets_its_redirect(self) -> None:
+        self.assertEqual(form_redirects(PAMREL), {("pamtsyìp", "pamtsyìp", "")})
 
     def test_headwords_naming_each_other_as_variants_is_an_error(self) -> None:
         krra = r"""\Headword{\B{\cp{krr}a}}{\Pronunciation{"k\s{r}.a} \Variant{a \cp{krr}}{\Pronunciation{a "k\s{r}}} \Grammar{conj.} \Sense{when.}}"""
@@ -3953,113 +3924,74 @@ class FormRedirectTests(unittest.TestCase):
         messages = [message for _, message in check_variants(macros)]
         self.assertFalse([m for m in messages if "each other" in m], messages)
 
-    def test_form_beside_its_headword_needs_no_redirect(self) -> None:
+    def test_form_beside_its_headword_gets_no_redirect(self) -> None:
         # nothing stands between pam and where pamtsyìp would go
-        self.assertEqual(form_redirect_errors(), [])
-
-    def test_form_redirect_beside_its_headword_is_an_error(self) -> None:
-        messages = form_redirect_errors(FORM_REDIRECT)
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("stands beside", messages[0])
+        self.assertEqual(form_redirects(), set())
 
     def test_redirect_of_another_form_of_the_headword_does_not_stand_between(self) -> None:
         # pamrel, a form of pam too, has its redirect dropped beside pam as well
         pamrel_form = form(r"\cp{pam}rel", body=r"""\Pronunciation{"pam.REl} \Grammar{n.} \Sense{writing.}""")
-        source = TSYIP + pam(pamrel_form + " " + form(r"\cp{pam}tsyìp"))
-        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
-        self.assertEqual([message for _, message in check_variants(macros)], [])
+        self.assertEqual(redirects_of(TSYIP + pam(pamrel_form + " " + form(r"\cp{pam}tsyìp"))), set())
 
-    def test_form_of_another_letter_needs_its_redirect(self) -> None:
+    def test_form_of_another_letter_gets_its_redirect(self) -> None:
         # fìpam would stand in the f chapter, far from pam
         fipam = form(r"fì\cp{pam}", body=r"""\Pronunciation{fI."pam} \Grammar{n.} \Sense{this sound.}""",
                      affixes=r"\Ref{-tsyìp}{\mbox{-tsyìp}}")
-        source = TSYIP + pam(fipam)
-        macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
-        messages = [message for _, message in check_variants(macros)]
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'fìpam'", messages[0])
+        self.assertEqual(redirects_of(TSYIP + pam(fipam)), {("fìpam", "fìpam", "")})
 
-    def test_redirect_naming_the_form_its_display_spells_is_an_error(self) -> None:
-        messages = form_redirect_errors(PAMREL, r"\Redirect{\cp{pam}tsyìp}[pamtsyìp]")
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("drop the [pamtsyìp]", messages[0])
-
-    def test_redirect_reads_its_target_from_its_display(self) -> None:
-        source = TSYIP + pam(form(r"\cp{pam}tsyìp")) + "\n" + FORM_REDIRECT
-        redirect = next(m for m in walk(source, Path("t.tex"), 0, len(source)) if m.name == "Redirect")
-        self.assertEqual(redirect.arguments[1].text, "pamtsyìp")
+    def test_headwords_and_redirects_sort_across_files(self) -> None:
+        # pamrel, in another file, stands between pam and pamtsyìp all the same
+        macros = [
+            m
+            for path, text in ((Path("p.tex"), TSYIP + pam(form(r"\cp{pam}tsyìp"))), (Path("q.tex"), PAMREL))
+            for m in walk(text, path, 0, len(text))
+            if m.complete
+        ]
+        self.assertEqual([derived_anchor(r.display) for r in generated_redirects(macros)], ["pamtsyìp"])
 
     def test_variant_in_a_form_redirects_to_the_form(self) -> None:
-        self.assertEqual(
-            form_redirect_errors(PAMREL, FORM_REDIRECT, r"\Redirect[short]{pamtsìp}[pamtsyìp]", body=SHORT_FORM_BODY),
-            [],
-        )
-        messages = form_redirect_errors(
-            PAMREL, FORM_REDIRECT, r"\Redirect[short]{pamtsìp}[pam]", body=SHORT_FORM_BODY,
-        )
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'pamtsyìp'", messages[0])
+        self.assertIn(("pamtsìp", "pamtsyìp", "short"), form_redirects(PAMREL, body=SHORT_FORM_BODY))
 
 
 PAMA = r"""\Variant[coll.]{pama}{\Pronunciation{"pa.ma}}"""
 
 
-def variant_redirect_errors(variants: str, *extra: str) -> list[str]:
-    """check_variants over pam with these variants in its head, and these
-    lines after it."""
+def variant_redirects(variants: str, *extra: str) -> set[tuple[str, str, str]]:
+    """The redirects generated over pam with these variants in its head, and
+    these lines after it."""
     head = r"\Pronunciation{pam} " + variants + r" \Grammar{n.} \Sense{sound.}"
-    source = TSYIP + pam(head=head) + "\n" + "\n".join(extra)
-    macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
-    return [message for _, message in check_variants(macros)]
+    return redirects_of(TSYIP + pam(head=head), *extra)
 
 
 class VariantBesideItsHeadwordTests(unittest.TestCase):
-    def test_head_variant_beside_its_headword_needs_no_redirect(self) -> None:
-        # pama sorts right after pam, pamrel after it
-        self.assertEqual(variant_redirect_errors(PAMA, PAMREL), [])
+    def test_head_variant_beside_its_headword_gets_no_redirect(self) -> None:
+        # pama sorts right after pam, pamrel after it, labelled or not
+        self.assertEqual(variant_redirects(PAMA, PAMREL), set())
+        self.assertEqual(variant_redirects(PAMA.replace("[coll.]", ""), PAMREL), set())
 
-    def test_labelled_redirect_of_a_head_variant_beside_its_headword_is_an_error(self) -> None:
-        messages = variant_redirect_errors(PAMA, r"\Redirect[coll.]{pama}[pam]", PAMREL)
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'pama'", messages[0])
-        self.assertIn("stands beside", messages[0])
-
-    def test_unlabelled_redirect_of_a_head_variant_beside_its_headword_is_an_error(self) -> None:
-        variant = r"""\Variant{pama}{\Pronunciation{"pa.ma}}"""
-        messages = variant_redirect_errors(variant, r"\Redirect{pama}[pam]", PAMREL)
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("stands beside", messages[0])
-
-    def test_head_variant_past_a_headword_needs_its_redirect(self) -> None:
+    def test_head_variant_past_a_headword_gets_its_redirect(self) -> None:
         # pamrel stands between pam and pamu
         variant = r"""\Variant[coll.]{pamu}{\Pronunciation{"pa.mu}}"""
-        messages = variant_redirect_errors(variant, PAMREL)
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("no headword of its spelling", messages[0])
-        self.assertEqual(variant_redirect_errors(variant, PAMREL, r"\Redirect[coll.]{pamu}[pam]"), [])
+        self.assertEqual(variant_redirects(variant, PAMREL), {("pamu", "pam", "coll.")})
 
-    def test_head_variant_past_another_redirect_needs_its_redirect(self) -> None:
+    def test_head_variant_past_another_redirect_gets_its_redirect(self) -> None:
         # pamo, a variant of tsyo, stands between pam and pamu
         tsyo = r"""\Headword{\B{tsyo}}{\Pronunciation{\t{ts}jo} \Variant{pamo}{\Pronunciation{"pa.mo}} \Grammar{n.} \Sense{thing.}}"""
         variant = r"""\Variant[coll.]{pamu}{\Pronunciation{"pa.mu}}"""
-        messages = variant_redirect_errors(variant, r"\Redirect{pamo}[tsyo]", tsyo)
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("no headword of its spelling", messages[0])
-        self.assertEqual(variant_redirect_errors(variant, r"\Redirect{pamo}[tsyo]", r"\Redirect[coll.]{pamu}[pam]", tsyo), [])
+        self.assertEqual(variant_redirects(variant, tsyo), {("pamo", "tsyo", ""), ("pamu", "pam", "coll.")})
 
     def test_redirect_of_another_variant_of_the_headword_does_not_stand_between(self) -> None:
-        # pama's redirect is pam's own, no line between: pamo needs none either
+        # pama's redirect is pam's own: pamo stands beside pam too
         variants = PAMA + r""" \Variant[short]{pamo}{\Pronunciation{"pa.mo}}"""
-        messages = variant_redirect_errors(variants, r"\Redirect[coll.]{pama}[pam]", PAMREL)
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'pama'", messages[0])
+        self.assertEqual(variant_redirects(variants, PAMREL), set())
 
-    def test_form_variant_beside_the_headword_needs_no_redirect(self) -> None:
-        self.assertEqual(form_redirect_errors(body=SHORT_FORM_BODY), [])
-        messages = form_redirect_errors(r"\Redirect[short]{pamtsìp}[pamtsyìp]", body=SHORT_FORM_BODY)
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'pamtsìp'", messages[0])
-        self.assertIn("stands beside", messages[0])
+    def test_variant_beside_its_headword_spelled_like_another_keeps_its_redirect(self) -> None:
+        variant = r"""\Variant[coll.]{pama}{\Pronunciation{"pa.ma}}"""
+        pama = r"""\Headword{\B{pama}}{\Pronunciation{"pa.ma} \Grammar{n.} \Sense{x.}}"""
+        self.assertEqual(variant_redirects(variant, pama), {("pama", "pam", "coll.")})
+
+    def test_form_variant_beside_the_headword_gets_no_redirect(self) -> None:
+        self.assertEqual(form_redirects(body=SHORT_FORM_BODY), set())
 
 
 NGA_FORMS = (
@@ -4070,7 +4002,6 @@ NGA = (
     + NGA_FORMS + "}\n"
     # ngay stands between nga and ngeyä, which keeps its redirect
     + r"""\Headword{\B{ngay}}{\Pronunciation{Naj} \Grammar{adj.} \Sense{true.}}""" + "\n"
-    + r"\Redirect[gen.]{\cp{nge}yä}[nga]" + "\n"
 )
 PO = (
     r"""\Headword{\B{po}}{\Pronunciation{po} \Grammar{pn.} \Sense{he, she.} """
@@ -4088,7 +4019,6 @@ THAT = (
     r"""\Headword{\B{tsat}}{\Pronunciation{\t{ts}at\textcorner} \Grammar{pn.} \Sense{that.}}""" + "\n"
     r"""\Headword{\B{tsaw}}{\Pronunciation{\t{ts}aw} \Variant[short, dat.]{tsar}{\Pronunciation{\t{ts}aR}} """
     r"""\Variant[short pl., dat.]{sar}{\Pronunciation{saR}} \Grammar{pn.} \Sense{that.}}""" + "\n"
-    + r"\Redirect[short, dat.]{tsar}[tsaw]" + "\n"
 )
 SAR = r"""\Headword{\B{sar}}{\Pronunciation{saR} \Grammar{vtr.} \Sense{use.}}""" + "\n"
 PERSON = (
@@ -4097,83 +4027,50 @@ PERSON = (
 )
 
 
-def number_form_errors(*lines: str) -> list[str]:
-    source = "".join(lines)
-    macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
-    return [message for _, message in check_variants(macros)]
-
-
 class RegularNumberFormTests(unittest.TestCase):
     """A number form the reader finds by taking its prefix off has no redirect."""
 
-    def test_number_form_with_its_prefix_on_the_headword_needs_no_redirect(self) -> None:
-        self.assertEqual(number_form_errors(NGA), [])
+    def test_number_form_with_its_prefix_on_the_headword_gets_no_redirect(self) -> None:
+        # nor its case variant, ay+ on ngeyä
+        self.assertEqual(redirects_of(NGA), {("ngeyä", "nga", "gen.")})
 
-    def test_redirect_of_a_regular_number_form_is_an_error(self) -> None:
-        messages = number_form_errors(NGA, r"\Redirect{ay\cp{nga}}")
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'aynga'", messages[0])
-        self.assertIn("regular number form", messages[0])
+    def test_lenited_number_form_gets_no_redirect(self) -> None:
+        self.assertEqual(redirects_of(PO), set())
 
-    def test_redirect_of_a_number_forms_case_variant_is_an_error(self) -> None:
-        # ayngeyä is ay+ on ngeyä, which has its own redirect
-        messages = number_form_errors(NGA, r"\Redirect[gen.]{ay\cp{nge}yä}[aynga]")
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'ayngeyä'", messages[0])
-        self.assertIn("regular number form", messages[0])
-
-    def test_lenited_number_form_needs_no_redirect(self) -> None:
-        self.assertEqual(number_form_errors(PO), [])
-
-    def test_contracted_number_form_needs_its_redirect(self) -> None:
+    def test_contracted_number_form_gets_its_redirect(self) -> None:
         # me+ and oe give moe, not meoe
-        messages = number_form_errors(OE)
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'moe'", messages[0])
-        self.assertEqual(number_form_errors(OE, r"\Redirect{\cp{mo}e}"), [])
+        self.assertEqual(redirects_of(OE), {("moe", "moe", "")})
 
-    def test_numeral_built_with_a_number_prefix_needs_its_redirect(self) -> None:
+    def test_numeral_built_with_a_number_prefix_gets_its_redirect(self) -> None:
         # mevol is sixteen, not the dual of vol
         vol = (
             r"""\Headword{\B{vol}}{\Pronunciation{vol} \Grammar{num., adj.} \Sense{eight.} """
             r"""\Form{\cp{me}vol}{me+}{\Pronunciation{"mE.vol} \Grammar{num., adj.} \Sense{sixteen.}}}""" + "\n"
         )
-        messages = number_form_errors(vol)
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'mevol'", messages[0])
-        self.assertEqual(number_form_errors(vol, r"\Redirect{\cp{me}vol}"), [])
+        self.assertEqual(redirects_of(vol), {("mevol", "mevol", "")})
 
-    def test_regular_plural_variant_needs_no_redirect(self) -> None:
-        self.assertEqual(number_form_errors(THING), [])
-        messages = number_form_errors(THING, r"\Redirect[pl.]{ay\cp{u}}['u]")
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'ayu'", messages[0])
-        self.assertIn("regular number form", messages[0])
+    def test_regular_plural_variant_gets_no_redirect(self) -> None:
+        self.assertEqual(redirects_of(THING), set())
 
-    def test_short_plural_of_a_variant_needs_no_redirect(self) -> None:
+    def test_short_plural_of_a_variant_gets_no_redirect(self) -> None:
         # sar is tsar lenited
-        self.assertEqual(number_form_errors(THAT), [])
+        self.assertEqual(redirects_of(THAT), {("tsar", "tsaw", "short, dat.")})
 
-    def test_regular_number_form_spelled_like_another_word_may_have_its_redirect(self) -> None:
-        self.assertEqual(number_form_errors(THAT, SAR, r"\Redirect[short pl., dat.]{sar}[tsaw]"), [])
+    def test_regular_number_form_spelled_like_another_word_gets_its_redirect(self) -> None:
+        self.assertEqual(
+            redirects_of(THAT, SAR), {("tsar", "tsaw", "short, dat."), ("sar", "tsaw", "short pl., dat.")}
+        )
 
-    def test_plural_on_another_stem_needs_its_redirect(self) -> None:
-        messages = number_form_errors(PERSON)
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'aystampe'", messages[0])
-        self.assertEqual(number_form_errors(PERSON, r"\Redirect[pl.]{ay\cp{stam}pe}[tutampe]"), [])
+    def test_plural_on_another_stem_gets_its_redirect(self) -> None:
+        self.assertEqual(redirects_of(PERSON), {("aystampe", "tutampe", "pl.")})
 
-    def test_dual_of_a_fraction_needs_no_redirect(self) -> None:
+    def test_dual_of_a_fraction_gets_no_redirect(self) -> None:
         # mefan is the plain dual of pan, two-thirds, lenited: no cardinal
         pan = (
             r"""\Headword{\B{pan}}{\Pronunciation{pan} \Grammar{num., n.} \Sense{third.} """
             r"""\Form{me\cp{fan}}{me+}{\Pronunciation{mE."fan} \Grammar{num., n.} \Sense{two-thirds.}}}""" + "\n"
         )
-        self.assertEqual(number_form_errors(pan), [])
-        messages = number_form_errors(pan, r"\Redirect{me\cp{fan}}")
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'mefan'", messages[0])
-        self.assertIn("regular number form", messages[0])
+        self.assertEqual(redirects_of(pan), set())
 
 
 # kinä takes its factor and rest forms as variants; kilvan stands between ki-
@@ -4183,8 +4080,8 @@ SEVEN = (
     r"""\Headword{\B{\cp{ki}nä}}{\Pronunciation{"ki.n\ae} \Variant[factor]{ki-}{\Pronunciation{ki.}} """
     r"""\Variant[rest]{-hin}{\Pronunciation{."hin}} \Grammar{num., adj.} \Sense{seven.}}""" + "\n"
 )
-SEVEN_REDIRECTS = r"\Redirect[factor]{ki-}[kinä]" "\n" r"\Redirect[rest]{-hin}[kinä]" "\n"
-# mrr's factor and rest forms sort right beside it: hyphens do not count
+# mrr's factor and rest forms are spelled like it and sort right beside it:
+# hyphens do not count
 FIVE = (
     r"""\Headword{\B{mrr}}{\Pronunciation{m\s{r}} \Variant[factor]{mrr-}{\Pronunciation{m\s{r}.}} """
     r"""\Variant[rest]{-mrr}{\Pronunciation{."m\s{r}}} \Grammar{num., adj.} \Sense{five.}}""" + "\n"
@@ -4192,23 +4089,30 @@ FIVE = (
 )
 
 
+def number_form_errors(*lines: str) -> list[str]:
+    source = "".join(lines)
+    macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+    return [message for _, message in check_variants(macros)]
+
+
 class NumberAffixVariantTests(unittest.TestCase):
     """A number's factor and rest forms are its variants, spelled as affixes."""
 
-    def test_factor_and_rest_variants_with_their_redirects_pass(self) -> None:
-        self.assertEqual(number_form_errors(SEVEN, SEVEN_REDIRECTS), [])
+    def test_factor_and_rest_variants_get_their_redirects(self) -> None:
+        self.assertEqual(number_form_errors(SEVEN), [])
+        self.assertEqual(redirects_of(SEVEN), {("ki-", "kinä", "factor"), ("-hin", "kinä", "rest")})
 
-    def test_factor_and_rest_variants_need_their_redirects(self) -> None:
-        messages = number_form_errors(SEVEN)
-        self.assertEqual(len(messages), 2, messages)
-        self.assertTrue(any("'ki'" in message for message in messages), messages)
-        self.assertTrue(any("'hin'" in message for message in messages), messages)
+    def test_factor_variant_spelled_like_the_affix_headword_is_redirected_unless_starred(self) -> None:
+        ki = r"""\Headword{\B{ki-}}{\Pronunciation{ki.} \Grammar{pref.} \Sense{x.}}""" + "\n"
+        self.assertEqual(number_form_errors(SEVEN, ki), [])
+        self.assertIn(("ki-", "kinä", "factor"), redirects_of(SEVEN, ki))
+        # me+ under mune: the prefix's own word, starred
+        starred = SEVEN.replace(r"\Variant[factor]", r"\Variant*[factor]")
+        self.assertEqual(number_form_errors(starred, ki), [])
+        self.assertNotIn(("ki-", "kinä", "factor"), redirects_of(starred, ki))
 
-    def test_factor_and_rest_variants_beside_their_number_have_no_redirect(self) -> None:
-        self.assertEqual(number_form_errors(FIVE), [])
-        messages = number_form_errors(FIVE, r"\Redirect[factor]{mrr-}[mrr]" "\n")
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("stands beside", messages[0])
+    def test_factor_and_rest_variants_beside_their_number_get_no_redirect(self) -> None:
+        self.assertEqual(redirects_of(FIVE), set())
 
     def test_affix_pronunciation_of_a_factor_or_rest_variant_is_no_fragment(self) -> None:
         self.assertEqual(ipa_errors(SEVEN, FIVE), [])
@@ -4347,15 +4251,20 @@ class HomographTests(unittest.TestCase):
             homograph_errors(
                 word(r"\B{\cp{tu}te}"),
                 word(r"\B{tu\cp{te}}", anchor="tute2"),
-                r"\Redirect{tute}[tute]",
+                # a redirect the build generates, numbered with them
+                r"\Headword{\B{x}}{\I{x} \Variant{tute}{} \Grammar{n.} x.}",
             ),
             [],
         )
 
+    def test_generated_redirect_spelled_like_a_headword_but_read_otherwise_is_an_error(self) -> None:
+        messages = homograph_errors(word(r"\B{fil}"), r"\Headword{\B{x}}{\I{x} \Variant{fil/pil}{} \Grammar{n.} x.}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("'fil/pil'", messages[0])
+
     def test_typed_number_is_an_error(self) -> None:
         for source in (
             word(r"\B{au}", 1, anchor="au3"),
-            r"\Redirect{au\textsuperscript{\on{2}}}[au]",
             r"\Ref{au}{au\textsuperscript{\on{1}}}",
             r"\Derivatives{\Derivative{au}[au\textsuperscript{\on{1}}]{x}}",
         ):
@@ -4371,7 +4280,8 @@ class HomographTests(unittest.TestCase):
         self.assertIn("'fil/pil'", messages[0])
 
     def test_words_sharing_several_spellings_are_reported_once(self) -> None:
-        messages = homograph_errors(word(r"\B{fil/pil}"), word(r"\B{pil/fil/x}"))
+        # s and f do not lenite: no short plural redirect joins them
+        messages = homograph_errors(word(r"\B{fil/sil}"), word(r"\B{sil/fil/x}"))
         self.assertEqual(len(messages), 1, messages)
 
     def test_affix_and_word_are_not_homographs(self) -> None:
@@ -4469,8 +4379,7 @@ class AnchorTests(unittest.TestCase):
 
     def test_link_to_a_redirect_is_an_error(self) -> None:
         messages = anchor_errors(
-            word(r"\B{fil}"),
-            r"\Redirect[short pl.]{pil}[fil]",
+            r"\Headword{\B{fil}}{\I{x} \Redirects[short pl.]{pil} \Grammar{n.} x.}",
             r"\Headword{\B{x}}{\Sense{\Ref{pil}.}}",
         )
         self.assertEqual(len(messages), 1, messages)
@@ -4496,12 +4405,8 @@ def headword_entry(display: str, ipa: str, body: str = "") -> str:
     return rf"\Headword{{\B{{{display}}}}}{{\Pronunciation{{{ipa}}} {body}\Grammar{{n.}} x.}}" + "\n"
 
 
-def redirect_entry(display: str, target: str = "") -> str:
-    return rf"\Redirect{{{display}}}" + (f"[{target}]" if target else "") + "\n"
-
-
-# kxu stands in another file and holds the variant and the form that the
-# redirects in the tests point to.
+# kxu stands in another file and holds the variants and the form whose
+# redirects the tests sort.
 KXU = headword_entry(
     "kxu", "k'u",
     r'\Variant{mawup}{\Pronunciation{"ma.wup}} \Variant{mawik}{} '
@@ -4509,84 +4414,60 @@ KXU = headword_entry(
 )
 
 
-def entry_order_macros(source: str) -> list:
-    return [
+def sorted_entries(*texts: str) -> list[tuple[str, str | None]]:
+    """The headwords and generated redirects of these files, each its own
+    file, as the build sorts them: each named by its spelling, with the IPA
+    its key was taken from."""
+    macros = [
         macro
-        for path, text in ((Path("k.tex"), KXU), (Path("m.tex"), source))
-        for macro in walk(text, path, 0, len(text))
+        for index, text in enumerate(texts)
+        for macro in walk(text, Path(f"{index}.tex"), 0, len(text))
         if macro.complete
     ]
-
-
-def entry_order_errors(source: str) -> list[str]:
-    return [message for _, message in check_entry_order(entry_order_macros(source))]
+    redirects = generated_redirects(macros)
+    keys = entry_keys(macros, redirects)
+    return [
+        (derived_anchor(entry.display) if entry in redirects else anchor_of(entry), keys[entry][1])
+        for entry in sorted(keys, key=lambda entry: keys[entry][0])
+    ]
 
 
 MAW = headword_entry("maw", "maw")
 MAWAT = headword_entry(r"\cp{ma}wat", '"ma.wat')
 
 
-class EntryOrderTests(unittest.TestCase):
-    def test_entries_in_grapheme_order_pass(self) -> None:
-        self.assertEqual(entry_order_errors(headword_entry("ma", "ma") + MAW), [])
+class EntryKeyTests(unittest.TestCase):
+    """The build sorts headwords and redirects itself, across the files."""
 
-    def test_entry_out_of_order_is_an_error_naming_both(self) -> None:
-        messages = entry_order_errors(MAW + headword_entry("ma", "ma"))
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("'ma'", messages[0])
-        self.assertIn("'maw'", messages[0])
+    def test_headwords_sort_in_grapheme_order_across_files(self) -> None:
+        self.assertEqual(
+            [name for name, _ in sorted_entries(MAW, headword_entry("ma", "ma"))], ["ma", "maw"]
+        )
 
     def test_split_vowel_pair_sorts_before_the_diphthong(self) -> None:
-        self.assertEqual(entry_order_errors(MAWAT + MAW), [])
-        self.assertEqual(len(entry_order_errors(MAW + MAWAT)), 1)
+        self.assertEqual([name for name, _ in sorted_entries(MAW + MAWAT)], ["mawat", "maw"])
 
-    def test_redirect_takes_the_ipa_of_the_variant_it_names(self) -> None:
-        source = redirect_entry(r"\cp{ma}wup", "kxu") + MAW
-        self.assertEqual(entry_order_errors(source), [])
-
-    def test_redirect_takes_the_ipa_of_the_form_it_points_at(self) -> None:
-        source = redirect_entry(r"ma\cp{wat}yu") + MAW
-        self.assertEqual(entry_order_errors(source), [])
-
-    def test_redirect_takes_the_ipa_of_the_reef_form_it_names(self) -> None:
-        # [ma.wap]: a and w in two syllables, so mawap sorts before maw
-        reef = headword_entry("kxu", "k'u", r'\Reef{mawap}{"ma.wap} ')
-        source = redirect_entry("mawap", "kxu") + MAW
-        macros = [
-            macro
-            for path, text in ((Path("k.tex"), reef), (Path("m.tex"), source))
-            for macro in walk(text, path, 0, len(text))
-            if macro.complete
-        ]
-        self.assertEqual([message for _, message in check_entry_order(macros)], [])
+    def test_redirect_takes_the_ipa_of_the_variant_or_form_it_stands_for(self) -> None:
+        # [ma.wup], [ma.wat.ju]: a and w in two syllables, before maw; mawik
+        # has no pronunciation: aw reads as a diphthong
         self.assertEqual(
-            [ipa for macro, (_, ipa) in entry_keys(macros).items() if macro.name == "Redirect"], ['"ma.wap']
+            sorted_entries(KXU, MAW),
+            [
+                ("kxu", "k'u"), ("mawatyu", '"ma.wat.ju'), ("mawup", '"ma.wup'), ("maw", "maw"),
+                ("mawik", None),
+            ],
         )
 
-    def test_redirect_with_the_spelling_of_its_target_takes_its_ipa(self) -> None:
-        source = redirect_entry(r"\cp{ma}wat", "mawat") + MAWAT + MAW
-        self.assertEqual(entry_order_errors(source), [])
+    def test_declared_redirect_takes_the_ipa_of_the_reef_form_it_names(self) -> None:
+        reef = headword_entry("kxu", "k'u", r'\Reef{mawap}{"ma.wap} \Redirects{mawap} ')
+        self.assertEqual(sorted_entries(reef, MAW), [("kxu", "k'u"), ("mawap", '"ma.wap'), ("maw", "maw")])
 
-    def test_redirect_without_ipa_sorts_by_spelling(self) -> None:
-        # mawik's variant has no pronunciation: aw reads as a diphthong
-        before = redirect_entry("mawik", "kxu")
-        self.assertEqual(entry_order_errors(MAW + before), [])
-        self.assertEqual(len(entry_order_errors(before + MAW)), 1)
-        keys = entry_keys(entry_order_macros(before))
-        self.assertEqual(
-            [name_of(macro) for macro, (_, ipa) in keys.items() if ipa is None], ["mawik"]
+    def test_affix_capital_and_headword_ties(self) -> None:
+        # a word before a prefix before a suffix; lowercase before capitalised
+        source = "".join(
+            headword_entry(display, "x") for display in ("-tsa", "Tsa", "tsa-", "tsa")
         )
-
-    def test_files_are_ordered_each_on_its_own(self) -> None:
-        # kxu, in k.tex, stands after maw by key but in another file
-        self.assertEqual(entry_order_errors(MAW), [])
-
-    def test_forms_are_not_entries_of_the_file(self) -> None:
-        source = headword_entry(
-            "pam", "pam",
-            r"\Form{pam\cp{tsyìp}}{\Ref{kxu}{kxu}}{\Pronunciation{pam} \Grammar{n.} x.} ",
-        ) + headword_entry("pe", "pE")
-        self.assertEqual(entry_order_errors(source), [])
+        self.assertEqual([name for name, _ in sorted_entries(source)], ["tsa", "Tsa", "tsa-", "-tsa"])
 
 
 class HyphenationRuleTests(unittest.TestCase):
@@ -4659,7 +4540,7 @@ class SoftHyphenTests(unittest.TestCase):
             r"\Ref{tute}{tu\-te}",
             r"\Derivatives{\Derivative{tute}[tu\-te]{person}}",
             r"\Variant[pl.]{ay\-'ll\-ngo}{}",
-            r"\Redirect{ay\-'ll\-ngo}['llngo]",
+            r"\Redirects[pl.]{ay\-'ll\-ngo}",
             r"\Form{pam\cp{tsyìp}\-}{\Ref{kxu}}{x}",
             r"""\Reef{\cp{'a}\-vùn}{"Pa.vUn}""",
             r"the name \N{Ney\-ti\-ri} in a gloss",
@@ -4770,7 +4651,7 @@ class SignatureTests(unittest.TestCase):
         self.assertEqual(
             display_errors(
                 r"\Headword{t\cp{ì}n}{x} \Headword{ay+}{x} \Headword{<eyk>}{x}"
-                r" \Headword{-tsyìp}{x} \Ref{-pe}{pe+} \Redirect{pe+}[-pe]"
+                r" \Headword{-tsyìp}{x} \Ref{-pe}{pe+} \Redirects{pe+}"
             ),
             [],
         )
@@ -4786,7 +4667,7 @@ class SignatureTests(unittest.TestCase):
         for source in (
             r"\Headword{ay\texttt{+}}{x}",
             r"\Headword{‹eyk›}{x}",
-            r"\Redirect{‹eiy›}[<ei>]",
+            r"\Redirects{‹eiy›}",
             r"\Ref{-pe}{pe\texttt{+}}",
             r"\Derivatives{\Derivative{fne-}[fne\texttt{-}]{x}}",
         ):
@@ -4816,7 +4697,7 @@ class SignatureTests(unittest.TestCase):
     def test_markup_an_entry_no_longer_takes_is_an_error(self) -> None:
         for markup, expected in (
             (r"s.o.\slash s.t.", "\\slash"),
-            (r"\Redirect{fìtrr}{\Ref{trr}\FormMark\Ref{fìtrr}}", "\\FormMark"),
+            (r"\Sense{\Ref{trr}\FormMark\Ref{fìtrr}}", "\\FormMark"),
             (r"with ‹\Ref{<äp>}{äp}›", "‹›"),
             (r"with \Ref{<äp>}›", "‹›"),
         ):
@@ -5192,9 +5073,6 @@ class HeadCommentTests(unittest.TestCase):
             "",
             "  % tute",
             r"  \Headword[tute2]{tute}{\Pronunciation{x} \Grammar{n.} \Sense{x.}}",
-            "",
-            "  % kame",
-            r"  \Redirect[pl.]{\cp{ka}me}[kam]",
         ), [])
 
     def test_a_missing_or_other_comment_is_an_error(self) -> None:
@@ -5211,7 +5089,7 @@ class HeadCommentTests(unittest.TestCase):
             r"  \Headword{srak}{\Pronunciation{x} \Grammar{part.} \Sense{x.}}",
             "",
             "  %",
-            r"  \Redirect{fil}",
+            r"  \Headword{fil}{\Pronunciation{x} \Grammar{n.} \Sense{x.}}",
             "",
             "  %'aku",
             r"  \Headword{'aku}{\Pronunciation{x} \Grammar{n.} \Sense{x.}}",
@@ -5253,8 +5131,8 @@ LAID_OUT = (
     r"    \SeeAlso{nume}",
     r"  }",
     "",
-    "  % kamie",
-    r"  \Redirect{\cp{ka}mie}[kame]",
+    "  % kan",
+    r"  \Headword{kan}{\Pronunciation{x} \Grammar{vtr.}}",
     "",
 )
 

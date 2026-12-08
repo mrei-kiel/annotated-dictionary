@@ -9,6 +9,22 @@
     \PackageError { dictionary } { The~dictionary~is~built~with~pdfLaTeX~only }
       { Build~it~with~pdflatex. }
   }
+% The package's errors and warnings. The letters are read before they are
+% set (\DictionaryLetters), so TeX places everything in an entry at the line
+% of 00_dict.tex that sets them: a message names the entry being read or set
+% and the line of its \Headword in its letter file.
+\tl_new:N \g__dictionary_where_tl
+\cs_new_protected:Npn \__dictionary_error:nn #1#2
+  {
+    \PackageError { dictionary }
+      { #1 \tl_if_empty:NF \g__dictionary_where_tl { ~ ( \g__dictionary_where_tl ) } }
+      {#2}
+  }
+\cs_new_protected:Npn \__dictionary_warning:n #1
+  {
+    \PackageWarning { dictionary }
+      { #1 \tl_if_empty:NF \g__dictionary_where_tl { ~ ( \g__dictionary_where_tl ) } }
+  }
 
 % Page layout and language support
 % Margins of 1in, the page number in them below the text and the guide words
@@ -46,7 +62,7 @@
 \regex_replace_once:nnN { \c{vfuzz} \c{z@} } { \c{vfuzz} \c{maxdimen} } \balance@columns
 \tl_if_eq:NNT \l_tmpa_tl \balance@columns
   {
-    \PackageError { dictionary }
+    \__dictionary_error:nn
       { multicol's~\token_to_str:N \balance@columns \c_space_tl has~changed }
       { The~patch~that~keeps~its~trial~column~quiet~no~longer~applies. }
   }
@@ -860,7 +876,7 @@
 % after it. \upper@accent is tipa's own; a tipa without it stops the build.
 \cs_if_exist:NF \upper@accent
   {
-    \PackageError { dictionary } { tipa's~\token_to_str:N \upper@accent \c_space_tl is~gone }
+    \__dictionary_error:nn { tipa's~\token_to_str:N \upper@accent \c_space_tl is~gone }
       { \token_to_str:N \t \c_space_tl in~IPA~sets~its~arch~with~it. }
   }
 \cs_new_protected:Npn \__dictionary_ipa_tie:n #1 { \__dictionary_ipa_tie:NN #1 }
@@ -1206,16 +1222,87 @@
 % read as a string, one character at a time: a command (a \ and its letters
 % with the space after them, or a \ and one other character) and every brace
 % are dropped, runs of spaces kept as one.
-\int_new:N \l__dictionary_key_state_int % 0 text, 1 after a \, 2 in a command name
-\int_new:N \l__dictionary_key_code_int
-\bool_new:N \l__dictionary_key_space_bool
+\str_const:Ne \c__dictionary_space_mark_str { \char_generate:nn { 0 } { 12 } }
+\cs_generate_variant:Nn \str_replace_all:Nnn { NnV }
 \cs_new_protected:Npn \__dictionary_spelling:n #1
   {
-    \str_clear:N \l__dictionary_key_str
-    \int_zero:N \l__dictionary_key_state_int
-    \bool_set_false:N \l__dictionary_key_space_bool
-    \str_map_inline:nn {#1} { \__dictionary_key_character:n {##1} }
-    \str_set:Nx \l__dictionary_key_str { \tl_trim_spaces:V \l__dictionary_key_str }
+    \str_set:Nn \l__dictionary_key_str {#1}
+    \str_replace_all:NnV \l__dictionary_key_str { ~ } \c__dictionary_space_mark_str
+    \str_set:Ne \l__dictionary_key_str
+      { \exp_after:wN \__dictionary_spelling:N \l__dictionary_key_str \q_nil }
+    \__dictionary_spelling_spaces:
+    \str_set:Ne \l__dictionary_key_str { \tl_trim_spaces:V \l__dictionary_key_str }
+  }
+% Runs of spaces as one.
+\str_const:Ne \c__dictionary_two_spaces_str { \c_space_tl \c_space_tl }
+\cs_new_protected:Npn \__dictionary_spelling_spaces:
+  {
+    \exp_args:NNV \str_if_in:NnT \l__dictionary_key_str \c__dictionary_two_spaces_str
+      {
+        \exp_args:NNV \str_replace_all:Nnn \l__dictionary_key_str
+          \c__dictionary_two_spaces_str { ~ }
+        \__dictionary_spelling_spaces:
+      }
+  }
+% The characters #1 .. up to \q_nil of a display read as a string, its
+% spaces marked: outside a command.
+\cs_new:Npn \__dictionary_spelling:N #1
+  {
+    \token_if_eq_meaning:NNF #1 \q_nil
+      {
+        \if_charcode:w #1 \c_backslash_str
+          \exp_after:wN \__dictionary_spelling_command:N
+        \else:
+          \if_charcode:w #1 \c_left_brace_str
+          \else:
+            \if_charcode:w #1 \c_right_brace_str
+            \else:
+              \if_charcode:w #1 \c__dictionary_space_mark_str
+                \c_space_tl
+              \else:
+                #1
+              \fi:
+            \fi:
+          \fi:
+          \exp_after:wN \__dictionary_spelling:N
+        \fi:
+      }
+  }
+% Right after a \: a letter starts a command name, any other character is
+% the command.
+\cs_new:Npn \__dictionary_spelling_command:N #1
+  {
+    \token_if_eq_meaning:NNF #1 \q_nil
+      {
+        \__dictionary_if_ascii_letter:NTF #1
+          { \__dictionary_spelling_name:N }
+          { \__dictionary_spelling:N }
+      }
+  }
+% In a command name: letters go on, a space ends it and is dropped, any
+% other character is text again.
+\cs_new:Npn \__dictionary_spelling_name:N #1
+  {
+    \token_if_eq_meaning:NNF #1 \q_nil
+      {
+        \__dictionary_if_ascii_letter:NTF #1
+          { \__dictionary_spelling_name:N }
+          {
+            \if_charcode:w #1 \c__dictionary_space_mark_str
+              \exp_after:wN \__dictionary_spelling:N
+            \else:
+              \exp_after:wN \__dictionary_spelling:N \exp_after:wN #1
+            \fi:
+          }
+      }
+  }
+\prg_new_conditional:Npnn \__dictionary_if_ascii_letter:N #1 { TF }
+  {
+    \if_int_compare:w `#1 < 65 ~ \prg_return_false: \else:
+    \if_int_compare:w `#1 < 91 ~ \prg_return_true: \else:
+    \if_int_compare:w `#1 < 97 ~ \prg_return_false: \else:
+    \if_int_compare:w `#1 < 123 ~ \prg_return_true: \else:
+    \prg_return_false: \fi: \fi: \fi: \fi:
   }
 % A head's anchor, into \l__dictionary_anchor_tl: #1, written in brackets,
 % or else derived from the display #2: its spelling, letters as written (ì,
@@ -1236,66 +1323,6 @@
   }
 % #1 called with the anchor just set as its first argument.
 \cs_new:Npn \__dictionary_with_anchor:N #1 { \exp_args:NV #1 \l__dictionary_anchor_tl }
-% One character #1 of the display: inside a command it is dropped (the space
-% that ends a command name with it); otherwise it goes to the text.
-\cs_new_protected:Npn \__dictionary_key_character:n #1
-  {
-    \tl_if_blank:nTF {#1}
-      { \int_set:Nn \l__dictionary_key_code_int { 32 } }
-      { \int_set:Nn \l__dictionary_key_code_int { `#1 } }
-    \int_compare:nNnTF { \l__dictionary_key_state_int } > { 0 }
-      {
-        \__dictionary_if_key_letter:TF
-          { \int_set:Nn \l__dictionary_key_state_int { 2 } }
-          {
-            \int_compare:nNnTF { \l__dictionary_key_state_int } = { 1 }
-              { \int_zero:N \l__dictionary_key_state_int }
-              {
-                \int_zero:N \l__dictionary_key_state_int
-                \int_compare:nNnF { \l__dictionary_key_code_int } = { 32 }
-                  { \__dictionary_key_text:n {#1} }
-              }
-          }
-      }
-      { \__dictionary_key_text:n {#1} }
-  }
-% Whether the character just read is an ASCII letter.
-\prg_new_conditional:Npnn \__dictionary_if_key_letter: { TF }
-  {
-    \bool_lazy_or:nnTF
-      {
-        \bool_lazy_and_p:nn
-          { \int_compare_p:nNn { \l__dictionary_key_code_int } > { 64 } }
-          { \int_compare_p:nNn { \l__dictionary_key_code_int } < { 91 } }
-      }
-      {
-        \bool_lazy_and_p:nn
-          { \int_compare_p:nNn { \l__dictionary_key_code_int } > { 96 } }
-          { \int_compare_p:nNn { \l__dictionary_key_code_int } < { 123 } }
-      }
-      { \prg_return_true: } { \prg_return_false: }
-  }
-% A character #1 outside a command: a \ starts one, a brace is dropped, a
-% space is kept unless one was just kept, anything else is kept.
-\cs_new_protected:Npn \__dictionary_key_text:n #1
-  {
-    \int_case:nnF { \l__dictionary_key_code_int }
-      {
-        { 92 } { \int_set:Nn \l__dictionary_key_state_int { 1 } }
-        { 123 } { }
-        { 125 } { }
-        { 32 }
-          {
-            \bool_if:NF \l__dictionary_key_space_bool
-              { \str_put_right:Nn \l__dictionary_key_str { ~ } }
-            \bool_set_true:N \l__dictionary_key_space_bool
-          }
-      }
-      {
-        \str_put_right:Nn \l__dictionary_key_str {#1}
-        \bool_set_false:N \l__dictionary_key_space_bool
-      }
-  }
 % A headword or redirect, anchor #1 (a redirect's name for the .aux, =1,
 % =2, ...), display #2: its number counted and written to the .aux with its
 % display, and \l__dictionary_homograph_tl set to the superscript it prints,
@@ -1437,7 +1464,7 @@
         \G@refundefinedtrue
         \bool_if:NT \g__dictionary_aux_read_bool
           {
-            \PackageWarning { dictionary }
+            \__dictionary_warning:n
               { Reference~to~unknown~anchor~`\tl_to_str:n {#1}' }
           }
       }
@@ -1697,9 +1724,11 @@
 % [wɛl]): printed the same, with no redirect; a wholly regular form is not given;
 % regular number forms (dual, trial, pl., short pl.) are not given at all,
 % and one that is given all the same (ayu, for its note) has no redirect.
-% A factor or rest variant that is a headword of its own (me+ under mune)
-% links to it, printed as any variant.
-% \Redirect[labels]{display}[targets] is a line of its own, no link target:
+% A variant that is another headword's own word (me+ under mune, the
+% headword me+) is a \Variant* too: printed as any variant, with no redirect
+% (\DictionaryLetters).
+% \Redirect[labels]{display}[targets], set by the build for each redirect it
+% generates (\DictionaryLetters), never written, is a line of its own, no link target:
 % the display in bold, the labels, " : ", the targets with commas between
 % them, and the period. The targets are anchors; one left out is the anchor
 % the display spells, a form's (fìtrr). A form prints after its headword:
@@ -1778,6 +1807,10 @@
         \__dictionary_variant_next:
       }
   }
+% \Redirects[labels]{display}: a redirect of that display to the entry or
+% form it stands in, generated as any other; it prints nothing, and the
+% spaces after it are skipped, so the head reads as without it.
+\NewDocumentCommand \Redirects { O{} m } { \ignorespaces }
 % A variant's word: its display bold, then its body (\Pronunciation, \Reef)
 % after a space.
 \cs_new_protected:Npn \__dictionary_variant_word:nn #1#2
@@ -1955,7 +1988,7 @@
   \clist_set:Nn \l__dictionary_positions_clist {#1}
   \int_compare:nNnF { \clist_count:N \l__dictionary_positions_clist } = { 2 }
     {
-      \PackageError { dictionary }
+      \__dictionary_error:nn
         { \iow_char:N \\InfixPositions~takes~two~positions,~not~`\tl_to_str:n {#1}' }
         { Write~the~two~positions~with~a~comma~between~them:~
           \iow_char:N \\InfixPositions \iow_char:N \{ 1,2 \iow_char:N \}. }
@@ -2124,7 +2157,7 @@
   }
 \cs_new_protected:Npn \__dictionary_part_error:nn #1#2
   {
-    \PackageError { dictionary }
+    \__dictionary_error:nn
       { \iow_char:N \\ #1 ~ #2 }
       {
         A~\iow_char:N \\Use~stands~in~a~\iow_char:N \\Sense,~a~
@@ -2292,7 +2325,8 @@
 % type: ▹ pamtsyìp [ˈpam.tsjɪp̚] (-tsyìp) n. small or light sound. A form
 % whose word type changes holds two or more \Sense{\Grammar{..} ..}s,
 % numbered i., ii. of its own, with \Use in them as in a headword.
-% Every form has a \Redirect of its own spelling: \Redirect{fì\cp{trr}}
+% Every form has a redirect of its own spelling, generated
+% (\DictionaryLetters): \Redirect{fì\cp{trr}}[fìtrr]
 % prints "fìtrr : trr ▹ fìtrr.", the headword written to the .aux by the
 % form (\Dictionary@formhead); none where it would stand right beside its
 % headword, nothing between them, and none for a regular number form, ay+,
@@ -2356,6 +2390,1439 @@
     ) \c_space_tl
   }
 
+% The letters, sorted, with their redirects generated.
+% \DictionaryLetters{06_apostroph, 07_a, ..} reads every letter file before
+% it sets one, each a \begin{Chapter}{bookmark}{heading} .. \end{Chapter}
+% round \Headwords in no order. Then, all in this one pass:
+% 1. a dry run: each entry set into a box that is thrown away, its macros
+%    redefined to record what follows, the rest skipped: the spelling and
+%    IPA of each head, form, variant and Reef form, a variant's labels, a
+%    form's affixes, the head's word types and categories;
+% 2. the redirects generated (below);
+% 3. headwords and redirects sorted (the key below);
+% 4. each letter set, its chapter the one whose letter file's first headword
+%    sorts under the same first grapheme, its headwords and redirects in
+%    order. A headword filed under another letter is reported, and set
+%    where it sorts.
+% The sort key: the display's spelling, its letters lowercased, affix marks
+% (- + <>, ‹›), the period and digits left out, read in graphemes as
+% scripts/navi_collation.py reads them: ' a aw ay ä e ew ey f h i ì k kx l
+% ll m n ng o p px r rr s t tx ts u v w y z, a space before them all and any
+% other character after. aw, ay, ew and ey are one grapheme where the IPA
+% has a diphthong and two where it splits them (maw, ma.wat); without IPA,
+% or IPA whose a/e before w/j differ from the spelling's, one. The IPA is a
+% head's first \Pronunciation; a redirect takes that of the first spelling
+% alike in its target's entry or form: the target, then its variants, Reef
+% forms and forms, as they stand. Keys alike are ordered: a word, a
+% prefix, an infix, a suffix; lowercase before capitalised; an anchor
+% without a number before a written [x2]; a headword before a redirect.
+% The redirects: one of each \Form's display to the form, and of each
+% \Variant's to the headword or form it stands in, with the labels it
+% prints (those of the labelled variant before it, if it has none); none
+% - for a \Variant*: a form spelled by the rule but pronounced otherwise
+%   (oel), or a variant that is another headword's own word (me+ under
+%   mune, the headword me+);
+% - for a variant spelled like the headword or form it stands in; one
+%   spelled like another headword redirects (fta under futa, beside the
+%   headword fta; zong in nìzawnong, beside its own headword zong);
+% - for a form spelled like a headword;
+% - for a regular number form: one a reader finds by taking ay+, me+ or
+%   pxe+ off, lenited or not (regular_number_forms in
+%   scripts/validate_dictionary.py);
+% - where it would stand right beside its headword, nothing but redirects
+%   to the headword and its forms between them, in the headword's letter and
+%   spelled like no other headword or form.
+% A count noun's short plural, its word lenited, gets a [short pl.]
+% redirect where another headword, form or variant is spelled so (fil to
+% pil); \Redirects[labels]{display} declares one more (pxen [trial] under
+% 'en). Two redirects alike in key and display, or one to no headword or
+% form, stop the build.
+\int_new:N \g__dictionary_files_int
+\int_new:N \g__dictionary_entries_int
+\int_new:N \g__dictionary_words_int
+\NewDocumentCommand \DictionaryLetters { m }
+  {
+    \group_begin:
+      \cs_set_eq:NN \Chapter \__dictionary_read_chapter:w
+      \cs_set_eq:NN \endChapter \prg_do_nothing:
+      \cs_set_eq:NN \Headword \__dictionary_read_line:
+      \cs_set_eq:NN \Redirect \__dictionary_read_redirect:w
+      \clist_map_function:nN {#1} \__dictionary_read_file:n
+    \group_end:
+    \__dictionary_dry_run:
+    \tl_gclear:N \g__dictionary_where_tl
+    \__dictionary_generate:
+    \__dictionary_sort:
+    \tl_gclear:N \g__dictionary_where_tl
+    \__dictionary_set_letters:
+    \tl_gclear:N \g__dictionary_where_tl
+    \iow_log:n { dictionary~sets~no~more~entries }
+  }
+\cs_new_protected:Npn \__dictionary_read_file:n #1
+  {
+    \int_gincr:N \g__dictionary_files_int
+    \tl_gset:cn { g__dictionary_file \int_use:N \g__dictionary_files_int _name_tl } { #1 .tex }
+    \file_input:n {#1}
+  }
+% A \Headword's line, taken before its arguments are read (after them TeX
+% is at the entry's last line).
+\tl_new:N \g__dictionary_read_line_tl
+\cs_new_protected:Npn \__dictionary_read_line:
+  {
+    \tl_gset:Ne \g__dictionary_read_line_tl { \int_use:N \tex_inputlineno:D }
+    \__dictionary_read_headword:w
+  }
+% Where entry #1 stands, in messages: its anchor, once the dry run has
+% taken it, and its letter file and line.
+\cs_new_protected:Npn \__dictionary_where:n #1
+  {
+    \tl_gset:Ne \g__dictionary_where_tl
+      {
+        \__dictionary_entry:nn {#1} { where }
+        \tl_if_exist:cT { g__dictionary_e #1 _anchor_tl }
+          { ,~entry~`\tl_to_str:v { g__dictionary_e #1 _anchor_tl }' }
+      }
+  }
+% Where a generated redirect #1 comes from: the entry of its headword.
+\cs_new_protected:Npn \__dictionary_where_redirect:n #1
+  {
+    \__dictionary_where:e
+      { \tl_use:c { g__dictionary_h_ \__dictionary_entry:nn {#1} { head } _tl } }
+    \tl_gput_right:Ne \g__dictionary_where_tl
+      { ,~redirect~`\tl_to_str:v { g__dictionary_e #1 _display_tl }' }
+  }
+\cs_generate_variant:Nn \__dictionary_where:n { e }
+\cs_generate_variant:Nn \__dictionary_where_redirect:n { V }
+% A letter's chapter, kept for its file; its entries are read with / active,
+% as they are set.
+\NewDocumentCommand \__dictionary_read_chapter:w { m m }
+  {
+    \tl_gset:cn { g__dictionary_file \int_use:N \g__dictionary_files_int _bookmark_tl } {#1}
+    \tl_gset:cn { g__dictionary_file \int_use:N \g__dictionary_files_int _heading_tl } {#2}
+    \char_set_catcode_active:N \/
+  }
+% An entry's field #1, of the entry just read, set to #2.
+\cs_new_protected:Npn \__dictionary_entry_gset:nn #1#2
+  { \tl_gset:cn { g__dictionary_e \int_use:N \g__dictionary_entries_int _#1_tl } {#2} }
+\cs_generate_variant:Nn \__dictionary_entry_gset:nn { ne }
+\NewDocumentCommand \__dictionary_read_headword:w { o m m }
+  {
+    \int_gincr:N \g__dictionary_entries_int
+    \__dictionary_entry_gset:nn { kind } { H }
+    \__dictionary_entry_gset:ne { file } { \int_use:N \g__dictionary_files_int }
+    \__dictionary_entry_gset:ne { where }
+      {
+        \tl_use:c { g__dictionary_file \int_use:N \g__dictionary_files_int _name_tl }
+        : \g__dictionary_read_line_tl
+      }
+    \IfNoValueF {#1} { \__dictionary_entry_gset:ne { written } { \tl_to_str:n {#1} } }
+    \__dictionary_entry_gset:nn { display } {#2}
+    \__dictionary_entry_gset:nn { body } {#3}
+  }
+% A \Redirect in a letter file stops the build: the build makes them.
+\NewDocumentCommand \__dictionary_read_redirect:w { O{} m o }
+  {
+    \__dictionary_error:nn
+      { \token_to_str:N \Redirect \tl_to_str:n { {#2} } ~ in~a~letter~file }
+      {
+        Redirects~are~generated~from~the~variants~and~forms;~
+        declare~another~with~\token_to_str:N \Redirects.
+      }
+  }
+
+% The dry run. Each spelling it records is a word, numbered: its kind (H a
+% headword, F a form, V a variant, R a Reef form, D a declared redirect),
+% display, spelling (as \__dictionary_word_form:n reads it), IPA, owner (the
+% headword or form it belongs to) and head (its headword); a variant's
+% labels and star or plus, a form's affixes. Each headword and form keeps
+% the words standing in it, itself first, in its list.
+\box_new:N \l__dictionary_dry_box
+\tl_new:N \g__dictionary_dry_head_tl % the headword being read
+\tl_new:N \g__dictionary_dry_form_tl % the form being read, or empty
+\seq_new:N \g__dictionary_dry_open_seq % words whose body is being read
+\seq_new:N \g__dictionary_dry_targets_seq % headword and form being read
+\tl_new:N \g__dictionary_dry_carried_tl % labels a following variant prints
+\tl_new:N \l__dictionary_dry_word_tl
+% A word's field #2, of word #1, set to #3; its value.
+\cs_new_protected:Npn \__dictionary_word_gset:nnn #1#2#3
+  { \tl_gset:cn { g__dictionary_w #1 _#2_tl } {#3} }
+\cs_generate_variant:Nn \__dictionary_word_gset:nnn { Vnn, Vne, nne, Vnv }
+\cs_new:Npn \__dictionary_word_get:nn #1#2 { \tl_use:c { g__dictionary_w #1 _#2_tl } }
+\cs_new:Npn \__dictionary_entry:nn #1#2 { \tl_use:c { g__dictionary_e #1 _#2_tl } }
+\cs_new_protected:Npn \__dictionary_dry_run:
+  {
+    \group_begin:
+      \__dictionary_dry_macros:
+      % the text read goes nowhere: in no font, unreported
+      \int_set:Nn \tex_tracinglostchars:D { 0 }
+      \int_step_function:nN { \g__dictionary_entries_int } \__dictionary_dry_entry:n
+    \group_end:
+  }
+\cs_new_protected:Npn \__dictionary_dry_entry:n #1
+  {
+    \str_if_eq:eeT { \__dictionary_entry:nn {#1} { kind } } { H }
+      {
+        \hbox_set:Nn \l__dictionary_dry_box
+          {
+            \tex_nullfont:D
+            \__dictionary_dry_headword:nvv {#1}
+              { g__dictionary_e #1 _display_tl } { g__dictionary_e #1 _body_tl }
+          }
+      }
+  }
+\cs_new_protected:Npn \__dictionary_dry_headword:nnn #1#2#3
+  {
+    \tl_if_exist:cTF { g__dictionary_e #1 _written_tl }
+      { \tl_set_eq:Nc \l__dictionary_anchor_tl { g__dictionary_e #1 _written_tl } }
+      { \exp_args:NV \__dictionary_anchor:nn \c_novalue_tl {#2} }
+    \tl_gset_eq:NN \g__dictionary_dry_head_tl \l__dictionary_anchor_tl
+    \tl_gset_eq:cN { g__dictionary_e #1 _anchor_tl } \l__dictionary_anchor_tl
+    \__dictionary_where:n {#1}
+    \iow_log:e { dictionary~reads:~ \g__dictionary_where_tl }
+    \tl_gclear:N \g__dictionary_dry_form_tl
+    \seq_gclear:N \g__dictionary_dry_open_seq
+    \seq_gclear:N \g__dictionary_dry_targets_seq
+    \__dictionary_dry_target:V \l__dictionary_anchor_tl
+    \__dictionary_dry_word:nn { H } {#2}
+    \__dictionary_word_gset:Vnn \l__dictionary_dry_word_tl { entry } {#1}
+    \tl_gset_eq:cN { g__dictionary_e #1 _word_tl } \l__dictionary_dry_word_tl
+    \tl_gset_eq:cN { g__dictionary_a_ \g__dictionary_dry_head_tl _tl } \l__dictionary_dry_word_tl
+    \tl_gset:cn { g__dictionary_h_ \g__dictionary_dry_head_tl _tl } {#1}
+    \__dictionary_dry_body:n {#3}
+  }
+\cs_generate_variant:Nn \__dictionary_dry_headword:nnn { nvv }
+% Marks the end of a body read in the dry run, so a variant at its end is
+% not taken for one beside the next.
+\cs_new_protected:Npn \__dictionary_dry_end: { }
+% A headword or form #1 starts its list and takes the words read in it.
+\cs_new_protected:Npn \__dictionary_dry_target:n #1
+  {
+    \clist_gclear_new:c { g__dictionary_list_ #1 _clist }
+    \seq_gpush:Nn \g__dictionary_dry_targets_seq {#1}
+  }
+\cs_generate_variant:Nn \__dictionary_dry_target:n { V }
+% A word of kind #1 and display #2, its number in \l__dictionary_dry_word_tl;
+% in the list of each headword and form it stands in, and the IPA of the
+% bodies it opens.
+\cs_new_protected:Npn \__dictionary_dry_word:nn #1#2
+  {
+    \int_gincr:N \g__dictionary_words_int
+    \tl_set:Ne \l__dictionary_dry_word_tl { \int_use:N \g__dictionary_words_int }
+    \__dictionary_word_gset:Vnn \l__dictionary_dry_word_tl { kind } {#1}
+    \__dictionary_word_gset:Vnn \l__dictionary_dry_word_tl { display } {#2}
+    \__dictionary_word_form:n {#2}
+    \__dictionary_word_gset:VnV \l__dictionary_dry_word_tl { raw } \l__dictionary_key_str
+    \__dictionary_word_gset:Vne \l__dictionary_dry_word_tl { spelling } { \l__dictionary_word_str }
+    \__dictionary_word_gset:Vne \l__dictionary_dry_word_tl { head } { \g__dictionary_dry_head_tl }
+    \__dictionary_word_gset:Vne \l__dictionary_dry_word_tl { owner }
+      {
+        \tl_if_empty:NTF \g__dictionary_dry_form_tl
+          { \g__dictionary_dry_head_tl } { \g__dictionary_dry_form_tl }
+      }
+    \seq_map_inline:Nn \g__dictionary_dry_targets_seq
+      { \clist_gput_right:cV { g__dictionary_list_ ##1 _clist } \l__dictionary_dry_word_tl }
+  }
+\cs_generate_variant:Nn \clist_gput_right:Nn { cV }
+% The IPA #1 is that of every open body without one yet: the first
+% \Pronunciation in a body.
+\cs_new_protected:Npn \__dictionary_dry_ipa:n #1
+  {
+    \seq_map_inline:Nn \g__dictionary_dry_open_seq
+      {
+        \tl_if_exist:cF { g__dictionary_w ##1 _ipa_tl }
+          { \tl_gset:cn { g__dictionary_w ##1 _ipa_tl } {#1} }
+      }
+  }
+% A body #1 of word \l__dictionary_dry_word_tl, read with it open.
+\cs_new_protected:Npn \__dictionary_dry_body:n #1
+  {
+    \seq_gpush:NV \g__dictionary_dry_open_seq \l__dictionary_dry_word_tl
+    #1 \__dictionary_dry_end:
+    \seq_gpop:NN \g__dictionary_dry_open_seq \l__dictionary_dry_word_tl
+  }
+\cs_generate_variant:Nn \tl_trim_spaces:n { e }
+\cs_new_protected:Npn \__dictionary_dry_form:nnnn #1#2#3#4
+  {
+    \__dictionary_anchor:nn {#1} {#2}
+    \__dictionary_dry_word:nn { F } {#2}
+    \__dictionary_word_gset:Vne \l__dictionary_dry_word_tl { affixes }
+      { \tl_trim_spaces:e { \tl_to_str:n {#3} } }
+    \__dictionary_word_gset:VnV \l__dictionary_dry_word_tl { anchor } \l__dictionary_anchor_tl
+    \tl_gset_eq:NN \g__dictionary_dry_form_tl \l__dictionary_anchor_tl
+    \tl_gset_eq:cN { g__dictionary_a_ \l__dictionary_anchor_tl _tl } \l__dictionary_dry_word_tl
+    \__dictionary_dry_target:V \l__dictionary_anchor_tl
+    \clist_gput_right:cV { g__dictionary_list_ \l__dictionary_anchor_tl _clist } \l__dictionary_dry_word_tl
+    \__dictionary_dry_body:n {#4}
+    \seq_gpop:NN \g__dictionary_dry_targets_seq \l_tmpa_tl
+    \tl_gclear:N \g__dictionary_dry_form_tl
+  }
+\cs_generate_variant:Nn \__dictionary_word_gset:nnn { VnV }
+% A variant: star #1 (a boolean), labels #2, display #3, body #4.
+% Unlabelled, it prints under the labels of the labelled variant before it,
+% nothing but variants and spaces between them; coll. passes none on.
+\str_new:N \l__dictionary_labels_str
+\clist_new:N \l__dictionary_labels_clist
+\cs_new_protected:Npn \__dictionary_dry_variant:nnnn #1#2#3#4
+  {
+    \__dictionary_dry_word:nn { V } {#3}
+    \IfBooleanTF {#1}
+      { \__dictionary_word_gset:Vnn \l__dictionary_dry_word_tl { star } { 1 } }
+      { \__dictionary_word_gset:Vnn \l__dictionary_dry_word_tl { star } { 0 } }
+    \__dictionary_labels_str:n {#2}
+    \bool_lazy_or:nnTF
+      { \str_if_empty_p:N \l__dictionary_labels_str }
+      { \str_if_eq_p:ee { \l__dictionary_labels_str } { coll. } }
+      {
+        \bool_lazy_and:nnTF
+          { \str_if_empty_p:N \l__dictionary_labels_str }
+          { ! \tl_if_empty_p:N \g__dictionary_dry_carried_tl }
+          { \__dictionary_word_gset:VnV \l__dictionary_dry_word_tl { labels } \g__dictionary_dry_carried_tl }
+          { \__dictionary_word_gset:Vnn \l__dictionary_dry_word_tl { labels } {#2} }
+      }
+      {
+        \tl_gset:Nn \g__dictionary_dry_carried_tl {#2}
+        \__dictionary_word_gset:Vnn \l__dictionary_dry_word_tl { labels } {#2}
+      }
+    \__dictionary_dry_body:n {#4}
+    \peek_remove_spaces:n
+      { \peek_meaning:NF \Variant { \tl_gclear:N \g__dictionary_dry_carried_tl } }
+  }
+% Labels #1 as a string, items trimmed and parted by ", ".
+\cs_new_protected:Npn \__dictionary_labels_str:n #1
+  {
+    \clist_set:Nn \l__dictionary_labels_clist {#1}
+    \str_set:Ne \l__dictionary_labels_str { \clist_use:Nn \l__dictionary_labels_clist { ,~ } }
+  }
+\cs_generate_variant:Nn \__dictionary_labels_str:n { v }
+\cs_new_protected:Npn \__dictionary_dry_reef:nn #1#2
+  {
+    \__dictionary_dry_word:nn { R } {#1}
+    \tl_if_blank:nF {#2}
+      { \__dictionary_word_gset:Vnn \l__dictionary_dry_word_tl { ipa } {#2} }
+  }
+\cs_new_protected:Npn \__dictionary_dry_redirects:nn #1#2
+  {
+    \__dictionary_dry_word:nn { D } {#2}
+    \__dictionary_word_gset:Vnn \l__dictionary_dry_word_tl { labels } {#1}
+  }
+% Word types and categories #2 of \Grammar or \Category (#1): the head's,
+% outside its forms; a form's \Grammar naming num. and adj. makes it a
+% cardinal.
+\cs_new_protected:Npn \__dictionary_dry_labels:nn #1#2
+  {
+    \clist_set:Nn \l__dictionary_labels_clist {#2}
+    \tl_if_empty:NTF \g__dictionary_dry_form_tl
+      {
+        \clist_map_inline:Nn \l__dictionary_labels_clist
+          { \tl_gset:cn { g__dictionary_l_ \g__dictionary_dry_head_tl _ ##1 _tl } { } }
+      }
+      {
+        \str_if_eq:nnT {#1} { Grammar }
+          {
+            \clist_if_in:NnT \l__dictionary_labels_clist { num. }
+              {
+                \clist_if_in:NnT \l__dictionary_labels_clist { adj. }
+                  {
+                    \tl_gset:cn
+                      { g__dictionary_w \tl_use:c { g__dictionary_a_ \g__dictionary_dry_form_tl _tl } _cardinal_tl }
+                      { }
+                  }
+              }
+          }
+      }
+  }
+% The macros of an entry in the dry run: those it records, those whose
+% bodies it reads, and the rest, which it skips. The frequent ones take
+% their star and optional arguments by peeking, many times faster than
+% xparse; no space stands before a [ in the letter files.
+% #1 after an optional argument, if one follows, is skipped.
+\cs_new_protected:Npn \__dictionary_dry_opt:n #1
+  { \peek_charcode:NTF [ { \__dictionary_dry_opt:nw {#1} } {#1} }
+\cs_new_protected:Npn \__dictionary_dry_opt:nw #1 [#2] {#1}
+% #1 after a star, if one follows, is skipped.
+\cs_new_protected:Npn \__dictionary_dry_star:n #1
+  { \peek_charcode_remove:NTF * {#1} {#1} }
+\cs_new_protected:Npn \__dictionary_dry_read:n #1 { #1 \__dictionary_dry_end: }
+\cs_new_protected:Npn \__dictionary_dry_example:nnn #1#2#3 {#1}
+\cs_new_protected:Npn \__dictionary_dry_cited:n #1
+  { \__dictionary_dry_opt:n { } }
+\cs_new_protected:Npn \__dictionary_dry_macros:
+  {
+    \cs_set_protected:Npn \Pronunciation { \__dictionary_dry_opt:n { \__dictionary_dry_ipa:n } }
+    \cs_set_protected:Npn \I { \__dictionary_dry_star:n { \__dictionary_dry_ipa:n } }
+    \cs_set_protected:Npn \Reef ##1##2 { \__dictionary_dry_reef:nn {##1} {##2} }
+    \DeclareDocumentCommand \Variant { s O{} m m }
+      { \__dictionary_dry_variant:nnnn {##1} {##2} {##3} {##4} }
+    \DeclareDocumentCommand \Form { o m m m } { \__dictionary_dry_form:nnnn {##1} {##2} {##3} {##4} }
+    \DeclareDocumentCommand \Redirects { O{} m } { \__dictionary_dry_redirects:nn {##1} {##2} }
+    \cs_set_protected:Npn \Grammar ##1 { \__dictionary_dry_labels:nn { Grammar } {##1} }
+    \cs_set_protected:Npn \Category ##1 { \__dictionary_dry_labels:nn { Category } {##1} }
+    \cs_set_eq:NN \Sense \__dictionary_dry_read:n
+    \cs_set_protected:Npn \Use { \__dictionary_dry_opt:n { \__dictionary_dry_read:n } }
+    \cs_set_eq:NN \SubUse \Use
+    \cs_set_protected:Npn \Example
+      {
+        \peek_charcode_remove:NTF *
+          { \__dictionary_dry_example:nnn { \__dictionary_dry_opt:n { } } }
+          { \__dictionary_dry_example:nnn { \__dictionary_dry_opt:n { \__dictionary_dry_cited:n } } }
+      }
+    \cs_set_protected:Npn \Source { \__dictionary_dry_opt:n { \use_none:n } }
+    \cs_set_eq:NN \Ref \Source
+    \cs_set_protected:Npn \Spoken
+      { \__dictionary_dry_star:n { \__dictionary_dry_opt:n { \use_none:nn } } }
+    \cs_set_protected:Npn \N { \__dictionary_dry_star:n { \use_none:n } }
+    \clist_map_inline:nn
+      {
+        \Note, \Etymology, \Synonym, \SeeAlso, \Opposite, \Derivatives, \Literally,
+        \Numeral, \Ordinal, \Scientific, \Control, \Placeholder, \InfixPositions,
+        \InfixSlot, \B, \on
+      }
+      { \cs_set_eq:NN ##1 \use_none:n }
+    \cs_set_eq:NN \Fraction \use_none:nn
+    \cs_set_eq:NN \Phrase \use_none:nn
+  }
+
+% The plain word a display #1 stands for, into \l__dictionary_word_str, as
+% word_forms in scripts/validate_dictionary.py reads it: its spelling,
+% lowercased, without ‹› or <>, and without spaces, commas and affix marks
+% at either end.
+\str_new:N \l__dictionary_word_str
+\cs_new_protected:Npn \__dictionary_word_form:n #1
+  {
+    \__dictionary_spelling:n {#1}
+    \__dictionary_lowercase:NV \l__dictionary_word_str \l__dictionary_key_str
+    \clist_map_inline:nn { ‹ , › , < , > }
+      { \str_remove_all:Nn \l__dictionary_word_str {##1} }
+    \bool_until_do:nn { \__dictionary_word_trimmed_p:e { \str_head:N \l__dictionary_word_str } }
+      { \str_set:Ne \l__dictionary_word_str { \str_tail:N \l__dictionary_word_str } }
+    \bool_until_do:nn
+      { \__dictionary_word_trimmed_p:e { \str_item:Nn \l__dictionary_word_str { -1 } } }
+      { \str_set:Ne \l__dictionary_word_str { \str_range:Nnn \l__dictionary_word_str { 1 } { -2 } } }
+  }
+\prg_new_conditional:Npnn \__dictionary_word_trimmed:n #1 { p }
+  {
+    \str_case:nnTF {#1} { { ~ } { } { , } { } { + } { } { - } { } }
+      { \prg_return_false: } { \prg_return_true: }
+  }
+\prg_generate_conditional_variant:Nnn \__dictionary_word_trimmed:n { e } { p }
+% #2 lowercased into the string #1, Ä Ì É Ù too. A to Z by \lowercase,
+% which leaves the bytes of other letters alone with their \lccode 0 (T1
+% gives them others); \str_lowercase:n is many times slower.
+\cs_new:Npn \__dictionary_lccode_zero:n #1 { \tex_lccode:D #1 = 0 ~ }
+\tl_const:Ne \c__dictionary_lccodes_tl
+  { \int_step_function:nnN { 128 } { 255 } \__dictionary_lccode_zero:n }
+\cs_new_protected:Npn \__dictionary_lowercase:Nn #1#2
+  {
+    \group_begin:
+      \c__dictionary_lccodes_tl
+      \use:e
+        {
+          \tex_lowercase:D
+            { \group_end: \str_set:Nn \exp_not:N #1 { \tl_to_str:n {#2} } }
+        }
+    \str_replace_all:Nnn #1 { Ä } { ä }
+    \str_replace_all:Nnn #1 { Ì } { ì }
+    \str_replace_all:Nnn #1 { É } { é }
+    \str_replace_all:Nnn #1 { Ù } { ù }
+  }
+\cs_generate_variant:Nn \__dictionary_lowercase:Nn { NV }
+
+% The sort key of spelling #1 (as \__dictionary_spelling:n reads a
+% display) with IPA #2 (empty for none), into
+% \l__dictionary_collation_str: a character for each grapheme, in their
+% order, A for ', B for a, .. g for z, ! for a space, ~ before any other.
+\str_new:N \l__dictionary_collation_str
+\str_new:N \l__dictionary_graphemes_str
+\str_new:N \l__dictionary_ipa_str
+\str_new:N \l__dictionary_pairs_str
+\str_new:N \l__dictionary_flags_str
+\int_new:N \l__dictionary_grapheme_int
+\prop_const_from_keyval:Nn \c__dictionary_grapheme_codes_prop
+  {
+    ' = A, a = B, aw = C, ay = D, 1 = E, e = F, ew = G, ey = H, f = I, h = J,
+    i = K, 2 = L, k = M, kx = N, l = O, ll = P, m = Q, n = R, ng = S, o = T,
+    p = U, px = V, r = W, rr = X, s = Y, t = Z, tx = a, ts = b, u = c, v = d,
+    w = e, y = f, z = g, ! = !
+  }
+\prop_map_inline:Nn \c__dictionary_grapheme_codes_prop
+  { \str_const:cn { c__dictionary_code_ #1 _str } {#2} }
+\str_const:Ne \c__dictionary_ae_str { \c_backslash_str ae }
+\cs_new_protected:Npn \__dictionary_collation:nn #1#2
+  {
+    \__dictionary_lowercase:Nn \l__dictionary_graphemes_str {#1}
+    \str_remove_all:Nn \l__dictionary_graphemes_str { ‹ }
+    \str_remove_all:Nn \l__dictionary_graphemes_str { › }
+    \str_replace_all:Nnn \l__dictionary_graphemes_str { ~ } { ! }
+    \str_set:Ne \l__dictionary_graphemes_str
+      { \exp_after:wN \__dictionary_graphemes:N \l__dictionary_graphemes_str \q_nil }
+    \str_replace_all:Nnn \l__dictionary_graphemes_str { ä } { 1 }
+    \str_replace_all:Nnn \l__dictionary_graphemes_str { ì } { 2 }
+    \__dictionary_diphthongs:n {#2}
+    \use:e
+      {
+        \str_set:Ne \exp_not:N \l__dictionary_collation_str
+          {
+            \exp_not:N \__dictionary_codes:nNN { \l__dictionary_flags_str }
+              \l__dictionary_graphemes_str \exp_not:N \q_nil \exp_not:N \q_nil
+          }
+      }
+  }
+\cs_generate_variant:Nn \__dictionary_collation:nn { vv, ve, nv }
+% The characters #1 .. up to \q_nil without < > - + . and digits.
+\cs_new:Npn \__dictionary_graphemes:N #1
+  {
+    \token_if_eq_meaning:NNF #1 \q_nil
+      {
+        \str_case:nnF {#1} { {<} { } {>} { } {-} { } {+} { } {.} { } }
+          {
+            \if_int_compare:w `#1 < 48 ~ #1 \else:
+              \if_int_compare:w `#1 > 57 ~ #1 \fi:
+            \fi:
+          }
+        \__dictionary_graphemes:N
+      }
+  }
+% The codes of the characters #2 #3 .. up to \q_nil, with the diphthong
+% flags #1: a diphthong if its flag says so, a pair of letters spelling one
+% consonant or ll, rr, or a single character.
+\cs_new:Npn \__dictionary_codes:nNN #1#2#3
+  {
+    \quark_if_nil:NF #2
+      {
+        \str_case:nnF {#2#3}
+          {
+            {aw} { \__dictionary_codes_pair:nNN {#1} #2#3 }
+            {ay} { \__dictionary_codes_pair:nNN {#1} #2#3 }
+            {ew} { \__dictionary_codes_pair:nNN {#1} #2#3 }
+            {ey} { \__dictionary_codes_pair:nNN {#1} #2#3 }
+            {kx} { \__dictionary_grapheme_code:n {#2#3} \__dictionary_codes:nNN {#1} }
+            {px} { \__dictionary_grapheme_code:n {#2#3} \__dictionary_codes:nNN {#1} }
+            {tx} { \__dictionary_grapheme_code:n {#2#3} \__dictionary_codes:nNN {#1} }
+            {ts} { \__dictionary_grapheme_code:n {#2#3} \__dictionary_codes:nNN {#1} }
+            {ng} { \__dictionary_grapheme_code:n {#2#3} \__dictionary_codes:nNN {#1} }
+            {ll} { \__dictionary_grapheme_code:n {#2#3} \__dictionary_codes:nNN {#1} }
+            {rr} { \__dictionary_grapheme_code:n {#2#3} \__dictionary_codes:nNN {#1} }
+          }
+          { \__dictionary_grapheme_code:n {#2} \__dictionary_codes:nNN {#1} #3 }
+      }
+  }
+\cs_new:Npn \__dictionary_codes_pair:nNN #1#2#3
+  {
+    \str_if_eq:eeTF { \tl_head:n {#1} } { 1 }
+      { \__dictionary_grapheme_code:n {#2#3} \exp_args:Ne \__dictionary_codes:nNN { \tl_tail:n {#1} } }
+      { \__dictionary_grapheme_code:n {#2} \exp_args:Ne \__dictionary_codes:nNN { \tl_tail:n {#1} } #3 }
+  }
+\cs_new:Npn \__dictionary_grapheme_code:n #1
+  { \cs_if_exist_use:cF { c__dictionary_code_ #1 _str } { \c_tilde_str #1 } }
+% For each aw, ay, ew, ey of the spelling, whether it is one grapheme
+% (1) or two (0), into \l__dictionary_flags_str: as the IPA #1 has
+% each a or e before w or j, a syllable dot between or none, where it has
+% them as the spelling does; else 1 for each.
+\seq_new:N \l__dictionary_ipa_pairs_seq
+\int_new:N \l__dictionary_ipa_state_int
+\cs_new_protected:Npn \__dictionary_diphthongs:n #1
+  {
+    \str_set:Ne \l__dictionary_pairs_str
+      { \exp_after:wN \__dictionary_pairs:NN \l__dictionary_graphemes_str \q_nil \q_nil }
+    \str_clear:N \l__dictionary_flags_str
+    \str_if_empty:NF \l__dictionary_pairs_str
+      {
+        \tl_if_blank:nF {#1}
+          {
+            \__dictionary_ipa_pairs:n {#1}
+            \str_clear:N \l_tmpa_str
+            \seq_map_inline:Nn \l__dictionary_ipa_pairs_seq
+              {
+                \str_put_right:Ne \l_tmpa_str { , \use_i:nn ##1 }
+                \str_put_right:Ne \l__dictionary_flags_str { \use_ii:nn ##1 }
+              }
+            \str_if_eq:NNF \l_tmpa_str \l__dictionary_pairs_str
+              { \str_clear:N \l__dictionary_flags_str }
+          }
+        \str_if_empty:NT \l__dictionary_flags_str
+          {
+            \str_set:Ne \l__dictionary_flags_str
+              {
+                \prg_replicate:nn
+                  { \int_div_truncate:nn { \str_count:N \l__dictionary_pairs_str } { 3 } } { 1 }
+              }
+          }
+      }
+  }
+% The aw, ay, ew, ey of the characters #1 #2 .. up to \q_nil, each after a
+% comma, read from the left.
+\cs_new:Npn \__dictionary_pairs:NN #1#2
+  {
+    \quark_if_nil:NF #1
+      {
+        \str_case:nnF {#1#2}
+          {
+            {aw} { , aw \__dictionary_pairs:NN }
+            {ay} { , ay \__dictionary_pairs:NN }
+            {ew} { , ew \__dictionary_pairs:NN }
+            {ey} { , ey \__dictionary_pairs:NN }
+          }
+          { \__dictionary_pairs:NN #2 }
+      }
+  }
+% The IPA #1 as normalized_ipa in scripts/navi_collation.py reads it:
+% lowercased, \ae as a, commands dropped, then only letters and dots; its
+% a or e before w or j into \l__dictionary_ipa_pairs_seq, each {aw}{1}, or
+% {aw}{0} where a dot stands between them.
+\cs_new_protected:Npn \__dictionary_ipa_pairs:n #1
+  {
+    \__dictionary_lowercase:Nn \l_tmpa_str {#1}
+    \str_replace_all:NVn \l_tmpa_str \c__dictionary_ae_str { a }
+    \str_clear:N \l__dictionary_ipa_str
+    \int_zero:N \l__dictionary_ipa_state_int
+    \str_map_inline:Nn \l_tmpa_str
+      {
+        \int_compare:nNnT { \l__dictionary_ipa_state_int } = { 1 }
+          {
+            \bool_lazy_and:nnF
+              { \int_compare_p:nNn { `##1 } > { 96 } }
+              { \int_compare_p:nNn { `##1 } < { 123 } }
+              { \int_zero:N \l__dictionary_ipa_state_int }
+          }
+        \int_compare:nNnT { \l__dictionary_ipa_state_int } = { 0 }
+          {
+            \str_if_eq:eeTF {##1} { \c_backslash_str }
+              { \int_set:Nn \l__dictionary_ipa_state_int { 1 } }
+              {
+                \bool_lazy_or:nnT
+                  {
+                    \bool_lazy_and_p:nn
+                      { \int_compare_p:nNn { `##1 } > { 96 } }
+                      { \int_compare_p:nNn { `##1 } < { 123 } }
+                  }
+                  { \str_if_eq_p:nn {##1} { . } }
+                  { \str_put_right:Nn \l__dictionary_ipa_str {##1} }
+              }
+          }
+      }
+    \seq_clear:N \l__dictionary_ipa_pairs_seq
+    \int_set:Nn \l__dictionary_grapheme_int { 1 }
+    \int_while_do:nNnn
+      { \l__dictionary_grapheme_int } < { \str_count:N \l__dictionary_ipa_str }
+      { \__dictionary_ipa_pair: }
+  }
+\cs_generate_variant:Nn \str_replace_all:Nnn { NV }
+\cs_new_protected:Npn \__dictionary_ipa_pair:
+  {
+    \str_case:enTF { \str_item:Nn \l__dictionary_ipa_str { \l__dictionary_grapheme_int } }
+      { {a} { } {e} { } }
+      {
+        \tl_set:Ne \l_tmpa_tl
+          {
+            \str_item:Nn \l__dictionary_ipa_str { \l__dictionary_grapheme_int }
+            \str_item:Nn \l__dictionary_ipa_str { \l__dictionary_grapheme_int + 1 }
+            \str_item:Nn \l__dictionary_ipa_str { \l__dictionary_grapheme_int + 2 }
+          }
+        \exp_after:wN \__dictionary_ipa_pair:NNNw \l_tmpa_tl \q_nil \q_nil \q_nil \q_stop
+      }
+      { \int_incr:N \l__dictionary_grapheme_int }
+  }
+% The vowel #1 and the characters #2 #3 after it.
+\cs_new_protected:Npn \__dictionary_ipa_pair:NNNw #1#2#3#4 \q_stop
+  {
+    \__dictionary_if_glide:NTF #2
+      {
+        \seq_put_right:Ne \l__dictionary_ipa_pairs_seq { { #1 \__dictionary_glide:N #2 } { 1 } }
+        \int_add:Nn \l__dictionary_grapheme_int { 2 }
+      }
+      {
+        \bool_lazy_and:nnTF
+          { \str_if_eq_p:nn {#2} { . } }
+          { \__dictionary_if_glide_p:N #3 }
+          {
+            \seq_put_right:Ne \l__dictionary_ipa_pairs_seq { { #1 \__dictionary_glide:N #3 } { 0 } }
+            \int_add:Nn \l__dictionary_grapheme_int { 3 }
+          }
+          { \int_incr:N \l__dictionary_grapheme_int }
+      }
+  }
+\prg_new_conditional:Npnn \__dictionary_if_glide:N #1 { p, TF }
+  { \str_case:nnTF {#1} { {w} { } {j} { } } { \prg_return_true: } { \prg_return_false: } }
+\cs_new:Npn \__dictionary_glide:N #1 { \str_if_eq:nnTF {#1} { j } { y } { w } }
+
+% Each entry's sort key, \g__dictionary_e<n>_key_tl: its graphemes, a
+% space, the four ties (affix: 0 word, 1 prefix, 2 infix, 3 suffix;
+% capitalised; numbered anchor; a redirect), and the entry's number.
+\cs_new_protected:Npn \__dictionary_entry_key:nnnn #1#2#3#4
+  {
+    % #1 entry, #2 spelling, #3 IPA, #4 the anchor's number tie (0 or 1)
+    \__dictionary_collation:nn {#2} {#3}
+    \str_set:Nn \l_tmpa_str {#2}
+    \__dictionary_lowercase:NV \l_tmpb_str \l_tmpa_str
+    \tl_set:Nn \l_tmpa_tl { 0 }
+    \str_if_in:NnT \l_tmpa_str { ‹ } { \tl_set:Nn \l_tmpa_tl { 2 } }
+    \str_if_in:NnT \l_tmpa_str { < } { \tl_set:Nn \l_tmpa_tl { 2 } }
+    \str_if_eq:eeT { \l_tmpa_tl } { 0 }
+      {
+        \str_if_eq:eeTF { \str_head:N \l_tmpa_str } { - }
+          { \tl_set:Nn \l_tmpa_tl { 3 } }
+          {
+            \str_case:enTF { \str_item:Nn \l_tmpa_str { -1 } } { {-} { } {+} { } }
+              { \tl_set:Nn \l_tmpa_tl { 1 } } { \tl_set:Nn \l_tmpa_tl { 0 } }
+          }
+      }
+    \__dictionary_entry_set:nne {#1} { key }
+      {
+        \l__dictionary_collation_str \c_space_tl
+        \l_tmpa_tl
+        \str_if_eq:eeTF { \l_tmpa_str } { \l_tmpb_str } { 0 } { 1 }
+        #4
+        \str_if_eq:eeTF { \__dictionary_entry:nn {#1} { kind } } { H } { 0 } { 1 }
+        \int_eval:n { 100000 + #1 }
+      }
+  }
+\cs_new_protected:Npn \__dictionary_entry_set:nnn #1#2#3
+  { \tl_gset:cn { g__dictionary_e #1 _#2_tl } {#3} }
+\cs_generate_variant:Nn \__dictionary_entry_set:nnn { nne, nnV, nnv }
+\cs_generate_variant:Nn \__dictionary_entry_key:nnnn { nvVn, nVVn }
+\cs_generate_variant:Nn \__dictionary_spelling:n { v }
+% The IPA of spelling #1 in the list of headword or form #2: of the first
+% word spelled so with IPA, into \l__dictionary_ipa_tl (empty for none).
+\tl_new:N \l__dictionary_found_ipa_tl
+\cs_new_protected:Npn \__dictionary_ipa_for:nn #1#2
+  {
+    \tl_clear:N \l__dictionary_found_ipa_tl
+    \clist_if_exist:cTF { g__dictionary_list_ #2 _clist }
+      {
+        \clist_map_inline:cn { g__dictionary_list_ #2 _clist }
+          {
+            \bool_lazy_and:nnT
+              { \tl_if_exist_p:c { g__dictionary_w ##1 _ipa_tl } }
+              { \str_if_eq_p:ee { \__dictionary_word_get:nn {##1} { spelling } } {#1} }
+              {
+                \tl_set_eq:Nc \l__dictionary_found_ipa_tl { g__dictionary_w ##1 _ipa_tl }
+                \clist_map_break:
+              }
+          }
+      }
+      {
+        \__dictionary_error:nn
+          { Redirect~of~`#1'~to~`#2',~which~is~no~headword~or~form }
+          { }
+      }
+  }
+\cs_generate_variant:Nn \__dictionary_ipa_for:nn { ee }
+
+% The redirects generated: entries of kind G after the headwords, each with
+% its display, labels, target, spelling, head and whether the rule of
+% standing beside the headword applies (beside: 1).
+% Spellings of headwords and forms (s), of headwords (hs), of variants
+% (vs): \g__dictionary_<..>_<spelling>_clist, the anchors spelled so.
+\cs_new_protected:Npn \__dictionary_spelled:nnn #1#2#3
+  {
+    \clist_if_exist:cF { g__dictionary_ #1 _ #2 _clist }
+      { \clist_new:c { g__dictionary_ #1 _ #2 _clist } }
+    \clist_gput_right:cn { g__dictionary_ #1 _ #2 _clist } {#3}
+  }
+\cs_generate_variant:Nn \__dictionary_spelled:nnn { nee }
+% Whether a list #1 of spelling #2 names an anchor other than #3.
+\prg_new_conditional:Npnn \__dictionary_if_other:nnn #1#2#3 { p, T, F, TF }
+  {
+    \clist_if_exist:cTF { g__dictionary_ #1 _ #2 _clist }
+      {
+        \exp_args:Nc \clist_map_tokens:Nn { g__dictionary_ #1 _ #2 _clist }
+          { \__dictionary_if_other_aux:nn {#3} }
+        \prg_return_false:
+      }
+      { \prg_return_false: }
+  }
+\cs_new:Npn \__dictionary_if_other_aux:nn #1#2
+  { \str_if_eq:nnF {#1} {#2} { \clist_map_break:n { \use_i:nn \prg_return_true: } } }
+\prg_generate_conditional_variant:Nnn \__dictionary_if_other:nnn { nee, VVV } { p, T, F, TF }
+\cs_generate_variant:Nn \str_case:nnT { e, V }
+\cs_generate_variant:Nn \str_case:nnF { e, V }
+\cs_generate_variant:Nn \str_case:nnTF { e, V }
+\cs_generate_variant:Nn \str_case:nn { e, V }
+\clist_const:Nn \c__dictionary_number_labels_clist { dual, trial, pl., short~pl. }
+\prop_const_from_keyval:Nn \c__dictionary_number_prefixes_prop
+  { dual = me, trial = pxe, pl. = ay, short~pl. = }
+\cs_new_protected:Npn \__dictionary_generate:
+  {
+    \int_step_inline:nn { \g__dictionary_words_int }
+      {
+        \tl_set:Ne \l_tmpa_tl { \__dictionary_word_get:nn {##1} { kind } }
+        \str_case:Vn \l_tmpa_tl
+          {
+            { H }
+              {
+                \__dictionary_spelled:nee { s } { \__dictionary_word_get:nn {##1} { spelling } }
+                  { \__dictionary_word_get:nn {##1} { head } }
+                \__dictionary_spelled:nee { hs } { \__dictionary_word_get:nn {##1} { spelling } }
+                  { \__dictionary_word_get:nn {##1} { head } }
+              }
+            { F }
+              {
+                \__dictionary_spelled:nee { s } { \__dictionary_word_get:nn {##1} { spelling } }
+                  { \__dictionary_word_get:nn {##1} { anchor } }
+              }
+            { V }
+              {
+                \__dictionary_spelled:nee { vs } { \__dictionary_word_get:nn {##1} { spelling } }
+                  { \__dictionary_word_get:nn {##1} { owner } }
+              }
+          }
+      }
+    \__dictionary_regular_forms:
+    \int_step_function:nN { \g__dictionary_words_int } \__dictionary_candidate:n
+    \int_step_function:nN { \g__dictionary_words_int } \__dictionary_short_plural:n
+    \int_step_function:nN { \g__dictionary_words_int } \__dictionary_declared:n
+  }
+% A new entry of kind G for word #1: display #2, labels #3, target #4,
+% spelling #5, beside rule #6.
+\cs_new_protected:Npn \__dictionary_new_redirect:nnnnnn #1#2#3#4#5#6
+  {
+    \int_gincr:N \g__dictionary_entries_int
+    \__dictionary_entry_gset:nn { kind } { G }
+    \__dictionary_entry_gset:nn { display } {#2}
+    \__dictionary_entry_gset:nn { labels } {#3}
+    \__dictionary_entry_gset:ne { target } {#4}
+    \__dictionary_entry_gset:ne { spelling } {#5}
+    \__dictionary_entry_gset:ne { head } { \__dictionary_word_get:nn {#1} { head } }
+    \__dictionary_entry_gset:nn { beside } {#6}
+    \__dictionary_entry_gset:nn { standing } { 1 }
+    \__dictionary_labels_str:n {#3}
+    \tl_gset:ce { g__dictionary_have_ #5 | #4 | \l__dictionary_labels_str _tl } { }
+  }
+\cs_generate_variant:Nn \__dictionary_new_redirect:nnnnnn { nvveen, nvneen, nVneen }
+% Word #1's redirect, if it is a form or a variant that gets one.
+\cs_new_protected:Npn \__dictionary_candidate:n #1
+  {
+    \tl_set:Ne \l_tmpa_tl { \__dictionary_word_get:nn {#1} { kind } }
+    \tl_set:Ne \l_tmpb_tl { \__dictionary_word_get:nn {#1} { spelling } }
+    \str_case:Vn \l_tmpa_tl
+      {
+        { F }
+          {
+            \__dictionary_if_redirect:nnT {#1} { \__dictionary_word_get:nn {#1} { anchor } }
+              {
+                \__dictionary_new_redirect:nvneen {#1} { g__dictionary_w #1 _display_tl } { }
+                  { \__dictionary_word_get:nn {#1} { anchor } } { \l_tmpb_tl } { 1 }
+              }
+          }
+        { V }
+          {
+            \str_if_eq:eeT { \__dictionary_word_get:nn {#1} { star } } { 0 }
+              {
+                \__dictionary_if_variant_redirect:nT {#1}
+                  {
+                    \__dictionary_new_redirect:nvveen {#1} { g__dictionary_w #1 _display_tl }
+                      { g__dictionary_w #1 _labels_tl } { \__dictionary_word_get:nn {#1} { owner } }
+                      { \l_tmpb_tl } { 1 }
+                  }
+              }
+          }
+      }
+  }
+% Whether word #1, to anchor #2, is spelled like no headword and is no
+% regular number form.
+\prg_new_protected_conditional:Npnn \__dictionary_if_redirect:nn #1#2 { T }
+  {
+    \bool_lazy_or:nnTF
+      { \clist_if_exist_p:c { g__dictionary_hs_ \__dictionary_word_get:nn {#1} { spelling } _clist } }
+      { \tl_if_exist_p:c { g__dictionary_regular_ \__dictionary_word_get:nn {#1} { spelling } | #2 _tl } }
+      { \prg_return_false: } { \prg_return_true: }
+  }
+% Whether variant #1 gets a redirect to the headword or form it stands in:
+% not where it is spelled like that headword or form, nor where it is a
+% regular number form. One spelled like another headword redirects all the
+% same (fta under futa); where it is that headword's own word (me+ under
+% mune), it is written \Variant* and has none.
+\tl_new:N \l__dictionary_variant_spelling_tl
+\tl_new:N \l__dictionary_variant_owner_tl
+\prg_new_protected_conditional:Npnn \__dictionary_if_variant_redirect:n #1 { T }
+  {
+    \tl_set:Ne \l__dictionary_variant_spelling_tl { \__dictionary_word_get:nn {#1} { spelling } }
+    \tl_set:Ne \l__dictionary_variant_owner_tl { \__dictionary_word_get:nn {#1} { owner } }
+    \bool_lazy_or:nnTF
+      {
+        \str_if_eq_p:ee { \l__dictionary_variant_spelling_tl }
+          { \__dictionary_head_spelling:e { \l__dictionary_variant_owner_tl } }
+      }
+      {
+        \tl_if_exist_p:c
+          { g__dictionary_regular_ \l__dictionary_variant_spelling_tl | \l__dictionary_variant_owner_tl _tl }
+      }
+      { \prg_return_false: }
+      { \prg_return_true: }
+  }
+% The spelling of headword or form #1.
+\cs_new:Npn \__dictionary_head_spelling:n #1
+  { \__dictionary_word_get:nn { \tl_use:c { g__dictionary_a_ #1 _tl } } { spelling } }
+\cs_generate_variant:Nn \__dictionary_head_spelling:n { e }
+% Headword word #1's short plural, if a count noun's and spelled like
+% another word.
+\clist_const:Nn \c__dictionary_count_nouns_clist { n., countable~n., rarely~countable~n. }
+\clist_const:Nn \c__dictionary_names_clist { name, male~name, female~name, family~name, clan~name }
+\tl_new:N \l__dictionary_short_tl
+\tl_new:N \l__dictionary_short_head_tl
+\cs_new_protected:Npn \__dictionary_short_plural:n #1
+  {
+    \bool_lazy_and:nnT
+      { \str_if_eq_p:ee { \__dictionary_word_get:nn {#1} { kind } } { H } }
+      { \__dictionary_if_labelled_p:nN {#1} \c__dictionary_count_nouns_clist }
+      {
+        \bool_if:nF { \__dictionary_if_labelled_p:nN {#1} \c__dictionary_names_clist }
+          {
+            \tl_set:Ne \l__dictionary_short_tl { \__dictionary_word_get:nn {#1} { spelling } }
+            \tl_set:Ne \l__dictionary_short_head_tl { \__dictionary_word_get:nn {#1} { head } }
+            \str_if_in:NnF \l__dictionary_short_tl { ~ }
+              {
+                \__dictionary_lenite:NV \l__dictionary_lenited_str \l__dictionary_short_tl
+                \str_if_empty:NF \l__dictionary_lenited_str
+                  {
+                    \bool_lazy_and:nnT
+                      {
+                        \bool_lazy_or_p:nn
+                          { \__dictionary_if_other_p:VVV \c__dictionary_s_tl \l__dictionary_lenited_str \l__dictionary_short_head_tl }
+                          { \__dictionary_if_other_p:VVV \c__dictionary_vs_tl \l__dictionary_lenited_str \l__dictionary_short_head_tl }
+                      }
+                      {
+                        ! \tl_if_exist_p:c
+                          { g__dictionary_have_ \l__dictionary_lenited_str | \l__dictionary_short_head_tl | short~pl. _tl }
+                      }
+                      {
+                        \__dictionary_lenite_display:v { g__dictionary_w #1 _display_tl }
+                        \__dictionary_new_redirect:nVneen {#1} \l__dictionary_display_tl { short~pl. }
+                          { \l__dictionary_short_head_tl } { \l__dictionary_lenited_str } { 0 }
+                      }
+                  }
+              }
+          }
+      }
+  }
+\tl_const:Nn \c__dictionary_s_tl { s }
+\tl_const:Nn \c__dictionary_vs_tl { vs }
+% Whether headword word #1 has a word type or category of the list #2.
+\prg_new_conditional:Npnn \__dictionary_if_labelled:nN #1#2 { p }
+  {
+    \clist_map_tokens:Nn #2 { \__dictionary_if_labelled_aux:nn {#1} }
+    \prg_return_false:
+  }
+\cs_new:Npn \__dictionary_if_labelled_aux:nn #1#2
+  {
+    \tl_if_exist:cT { g__dictionary_l_ \__dictionary_word_get:nn {#1} { head } _ #2 _tl }
+      { \clist_map_break:n { \use_i:nn \prg_return_true: } }
+  }
+% A declared redirect, \Redirects, of word #1.
+\cs_new_protected:Npn \__dictionary_declared:n #1
+  {
+    \str_if_eq:eeT { \__dictionary_word_get:nn {#1} { kind } } { D }
+      {
+        \__dictionary_new_redirect:nvveen {#1} { g__dictionary_w #1 _display_tl }
+          { g__dictionary_w #1 _labels_tl } { \__dictionary_word_get:nn {#1} { owner } }
+          { \__dictionary_word_get:nn {#1} { spelling } } { 0 }
+      }
+  }
+% A spelling #2 lenited, the short plural of a count noun, into the string
+% #1: kx px tx ts k p t ' at its start as k p t s h f s and nothing; empty
+% where nothing lenites ('ll and 'rr keep their ').
+\str_new:N \l__dictionary_lenited_str
+\cs_new_protected:Npn \__dictionary_lenite:Nn #1#2
+  {
+    \str_clear:N #1
+    \str_set:Ne \l_tmpa_str { \str_range:nnn {#2} { 1 } { 3 } }
+    \bool_lazy_or:nnF { \str_if_eq_p:ee { \l_tmpa_str } { 'll } } { \str_if_eq_p:ee { \l_tmpa_str } { 'rr } }
+      {
+        \str_set:Ne \l_tmpa_str { \str_range:nnn {#2} { 1 } { 2 } }
+        \str_case:VnTF \l_tmpa_str
+          {
+            { kx } { \str_set:Ne #1 { k \str_range:nnn {#2} { 3 } { -1 } } }
+            { px } { \str_set:Ne #1 { p \str_range:nnn {#2} { 3 } { -1 } } }
+            { tx } { \str_set:Ne #1 { t \str_range:nnn {#2} { 3 } { -1 } } }
+            { ts } { \str_set:Ne #1 { s \str_range:nnn {#2} { 3 } { -1 } } }
+          }
+          { }
+          {
+            \str_case:enT { \str_head:n {#2} }
+              {
+                { k } { \str_set:Ne #1 { h \str_range:nnn {#2} { 2 } { -1 } } }
+                { p } { \str_set:Ne #1 { f \str_range:nnn {#2} { 2 } { -1 } } }
+                { t } { \str_set:Ne #1 { s \str_range:nnn {#2} { 2 } { -1 } } }
+                { ' } { \str_set:Ne #1 { \str_range:nnn {#2} { 2 } { -1 } } }
+              }
+              { }
+          }
+      }
+  }
+\cs_generate_variant:Nn \__dictionary_lenite:Nn { NV, Ne }
+% The display #1 lenited, inside a \cp at its start if it has one, into
+% \l__dictionary_display_tl: the short plural's display, coloured as the
+% head's (\cp{hu}ru beside \cp{ku}ru).
+\cs_new_protected:Npn \__dictionary_lenite_display:n #1
+  {
+    \tl_if_head_eq_meaning:nNTF {#1} \cp
+      { \__dictionary_lenite_cp:w #1 \q_stop }
+      { \__dictionary_lenite_tokens:Nn \l__dictionary_display_tl {#1} }
+  }
+\cs_generate_variant:Nn \__dictionary_lenite_display:n { v }
+\cs_new_protected:Npn \__dictionary_lenite_cp:w \cp #1 #2 \q_stop
+  {
+    \__dictionary_lenite_tokens:Nn \l_tmpa_tl {#1}
+    \tl_set:Ne \l__dictionary_display_tl { \exp_not:N \cp { \exp_not:V \l_tmpa_tl } \exp_not:n {#2} }
+  }
+% Tokens #2, plain letters at their start, lenited into #1.
+\cs_new_protected:Npn \__dictionary_lenite_tokens:Nn #1#2
+  {
+    \str_set:Ne \l_tmpa_str { \tl_to_str:n {#2} }
+    \str_case:enF { \str_range:Nnn \l_tmpa_str { 1 } { 2 } }
+      {
+        { kx } { \tl_set:Ne #1 { k \exp_not:o { \use_none:nn #2 } } }
+        { px } { \tl_set:Ne #1 { p \exp_not:o { \use_none:nn #2 } } }
+        { tx } { \tl_set:Ne #1 { t \exp_not:o { \use_none:nn #2 } } }
+        { ts } { \tl_set:Ne #1 { s \exp_not:o { \use_none:nn #2 } } }
+      }
+      {
+        \str_case:enF { \str_head:N \l_tmpa_str }
+          {
+            { k } { \tl_set:Ne #1 { h \exp_not:o { \use_none:n #2 } } }
+            { p } { \tl_set:Ne #1 { f \exp_not:o { \use_none:n #2 } } }
+            { t } { \tl_set:Ne #1 { s \exp_not:o { \use_none:n #2 } } }
+            { ' } { \tl_set:Ne #1 { \exp_not:o { \use_none:n #2 } } }
+          }
+          { \tl_set:Nn #1 {#2} }
+      }
+  }
+
+% Regular number forms (regular_number_forms in
+% scripts/validate_dictionary.py), each \g__dictionary_regular_<spelling>|<anchor>_tl:
+% a form built with ay+, me+ or pxe+ whose spelling is that prefix on its
+% headword, lenited or not (not a cardinal); a variant in such a form that
+% is the prefix on the headword or one of its variants; a variant labelled
+% pl., dual or trial that is the prefix on its headword or form or another
+% of their variants, one labelled short pl. such a word lenited. Not one
+% spelled like another headword or form.
+\cs_new_protected:Npn \__dictionary_regular_forms:
+  {
+    % each headword's and form's words: its spelling and its variants' not
+    % labelled a number
+    \int_step_inline:nn { \g__dictionary_words_int }
+      {
+        \str_case:en { \__dictionary_word_get:nn {##1} { kind } }
+          {
+            { H } { \__dictionary_add_word:ee { \__dictionary_word_get:nn {##1} { head } } { \__dictionary_word_get:nn {##1} { spelling } } }
+            { F } { \__dictionary_add_word:ee { \__dictionary_word_get:nn {##1} { anchor } } { \__dictionary_word_get:nn {##1} { spelling } } }
+            { V }
+              {
+                \__dictionary_labels_str:v { g__dictionary_w ##1 _labels_tl }
+                \__dictionary_if_number:F
+                  { \__dictionary_add_word:ee { \__dictionary_word_get:nn {##1} { owner } } { \__dictionary_word_get:nn {##1} { spelling } } }
+              }
+          }
+      }
+    \int_step_function:nN { \g__dictionary_words_int } \__dictionary_regular_form:n
+  }
+% Whether the labels in \l__dictionary_labels_clist name a number.
+\prg_new_protected_conditional:Npnn \__dictionary_if_number: { F }
+  {
+    \bool_set_false:N \l_tmpb_bool
+    \clist_map_inline:Nn \l__dictionary_labels_clist
+      {
+        \clist_if_in:NnT \c__dictionary_number_labels_clist {##1}
+          { \bool_set_true:N \l_tmpb_bool }
+      }
+    \bool_if:NTF \l_tmpb_bool { \prg_return_true: } { \prg_return_false: }
+  }
+\cs_new_protected:Npn \__dictionary_add_word:nn #1#2
+  {
+    \clist_if_exist:cF { g__dictionary_words_ #1 _clist } { \clist_new:c { g__dictionary_words_ #1 _clist } }
+    \clist_gput_right:cn { g__dictionary_words_ #1 _clist } {#2}
+  }
+\cs_generate_variant:Nn \__dictionary_add_word:nn { ee }
+\tl_new:N \l__dictionary_prefix_tl
+\cs_new_protected:Npn \__dictionary_regular_form:n #1
+  {
+    \tl_set:Ne \l_tmpb_tl { \__dictionary_word_get:nn {#1} { spelling } }
+    \str_case:en { \__dictionary_word_get:nn {#1} { kind } }
+      {
+        { F }
+          {
+            \__dictionary_number_prefix:nNT {#1} \l__dictionary_prefix_tl
+              {
+                \tl_gset:ce { g__dictionary_numform_ \__dictionary_word_get:nn {#1} { anchor } _tl }
+                  { \l__dictionary_prefix_tl }
+                \__dictionary_if_prefixed:VeVT \l__dictionary_prefix_tl
+                  { \__dictionary_head_spelling:e { \__dictionary_word_get:nn {#1} { head } } }
+                  \l_tmpb_tl
+                  { \__dictionary_regular:ee { \l_tmpb_tl } { \__dictionary_word_get:nn {#1} { anchor } } }
+              }
+          }
+        { V }
+          {
+            \bool_set_false:N \l_tmpa_bool
+            \tl_if_exist:cT { g__dictionary_numform_ \__dictionary_word_get:nn {#1} { owner } _tl }
+              {
+                \__dictionary_if_prefixed:veVT
+                  { g__dictionary_numform_ \__dictionary_word_get:nn {#1} { owner } _tl }
+                  { \tl_use:c { g__dictionary_words_ \__dictionary_word_get:nn {#1} { head } _clist } }
+                  \l_tmpb_tl
+                  { \bool_set_true:N \l_tmpa_bool }
+              }
+            \__dictionary_labels_str:v { g__dictionary_w #1 _labels_tl }
+            \clist_map_inline:Nn \l__dictionary_labels_clist
+              {
+                \prop_get:NnNT \c__dictionary_number_prefixes_prop {##1} \l__dictionary_prefix_tl
+                  {
+                    \__dictionary_if_prefixed:VeVT \l__dictionary_prefix_tl
+                      { \tl_use:c { g__dictionary_words_ \__dictionary_word_get:nn {#1} { owner } _clist } }
+                      \l_tmpb_tl
+                      { \bool_set_true:N \l_tmpa_bool }
+                  }
+              }
+            \bool_if:NT \l_tmpa_bool
+              { \__dictionary_regular:ee { \l_tmpb_tl } { \__dictionary_word_get:nn {#1} { owner } } }
+          }
+      }
+  }
+% Spelling #1 of anchor #2 a regular number form, unless another headword
+% or form is spelled so.
+\cs_new_protected:Npn \__dictionary_regular:nn #1#2
+  {
+    \__dictionary_if_other:nnnF { s } {#1} {#2}
+      { \tl_gset:cn { g__dictionary_regular_ #1 | #2 _tl } { } }
+  }
+\cs_generate_variant:Nn \__dictionary_regular:nn { ee }
+% Form word #1's number prefix (ay, me, pxe), into #2: its affixes one of
+% ay+, me+, pxe+, and no cardinal.
+\prg_new_protected_conditional:Npnn \__dictionary_number_prefix:nN #1#2 { T }
+  {
+    \tl_set:Ne #2 { \__dictionary_word_get:nn {#1} { affixes } }
+    \tl_if_exist:cTF { g__dictionary_w #1 _cardinal_tl }
+      { \prg_return_false: }
+      {
+        \str_case:enTF { #2 } { { ay+ } { } { me+ } { } { pxe+ } { } }
+          {
+            \tl_set:Ne #2 { \str_range:Nnn #2 { 1 } { -2 } }
+            \prg_return_true:
+          }
+          { \prg_return_false: }
+      }
+  }
+% Whether spelling #3 is prefix #1 on one of the spellings #2 (a comma
+% list), on it lenited as well; with no prefix, it lenited.
+\prg_new_protected_conditional:Npnn \__dictionary_if_prefixed:nnn #1#2#3 { T }
+  {
+    \bool_set_false:N \l_tmpb_bool
+    \clist_map_inline:nn {#2}
+      {
+        \tl_if_empty:nF {#1}
+          { \str_if_eq:nnT { #1 ##1 } {#3} { \bool_set_true:N \l_tmpb_bool } }
+        \__dictionary_lenite:Nn \l__dictionary_lenited_str {##1}
+        \str_if_empty:NF \l__dictionary_lenited_str
+          {
+            \str_if_eq:eeT { #1 \l__dictionary_lenited_str } {#3}
+              { \bool_set_true:N \l_tmpb_bool }
+          }
+      }
+    \bool_if:NTF \l_tmpb_bool { \prg_return_true: } { \prg_return_false: }
+  }
+\cs_generate_variant:Nn \__dictionary_if_prefixed:nnnT { VeV, veV }
+
+% Sorting: each entry's key; the headwords and redirects sorted in
+% \g__dictionary_sorted_seq; their places, \g__dictionary_at<place>_tl the
+% entry and \g__dictionary_e<n>_place_tl the place; then the generated
+% redirects that stand beside their headword dropped, until none does.
+\seq_new:N \g__dictionary_sorted_seq
+\cs_new:Npn \__dictionary_comma:n #1 { #1 , }
+\int_new:N \g__dictionary_places_int
+\cs_new_protected:Npn \__dictionary_sort:
+  {
+    \int_step_inline:nn { \g__dictionary_entries_int }
+      {
+        \str_case:enF { \__dictionary_entry:nn {##1} { kind } }
+          {
+            { H }
+              {
+                \tl_clear:N \l__dictionary_found_ipa_tl
+                \tl_if_exist:cT { g__dictionary_w \__dictionary_entry:nn {##1} { word } _ipa_tl }
+                  {
+                    \tl_set_eq:Nc \l__dictionary_found_ipa_tl
+                      { g__dictionary_w \__dictionary_entry:nn {##1} { word } _ipa_tl }
+                  }
+                \__dictionary_entry_key:nvVn {##1}
+                  { g__dictionary_w \__dictionary_entry:nn {##1} { word } _raw_tl }
+                  \l__dictionary_found_ipa_tl
+                  {
+                    \__dictionary_if_digit:eTF { \str_item:en { \__dictionary_entry:nn {##1} { anchor } } { -1 } }
+                      { 1 } { 0 }
+                  }
+              }
+          }
+          {
+            \__dictionary_where_redirect:n {##1}
+            \__dictionary_ipa_for:ee { \__dictionary_entry:nn {##1} { spelling } } { \__dictionary_entry:nn {##1} { target } }
+            \__dictionary_spelling:v { g__dictionary_e ##1 _display_tl }
+            \__dictionary_entry_key:nVVn {##1} \l__dictionary_key_str \l__dictionary_found_ipa_tl { 0 }
+          }
+      }
+    \use:e
+      {
+        \seq_gset_from_clist:Nn \exp_not:N \g__dictionary_sorted_seq
+          { \int_step_function:nN { \g__dictionary_entries_int } \__dictionary_comma:n }
+      }
+    \seq_gsort:Nn \g__dictionary_sorted_seq
+      {
+        \int_compare:nNnTF
+          { \tex_strcmp:D { \__dictionary_entry:nn {##1} { key } } { \__dictionary_entry:nn {##2} { key } } }
+          > { 0 } { \sort_return_swapped: } { \sort_return_same: }
+      }
+    \int_gzero:N \g__dictionary_places_int
+    \seq_map_inline:Nn \g__dictionary_sorted_seq
+      {
+        \int_gincr:N \g__dictionary_places_int
+        \tl_gset:ce { g__dictionary_at \int_use:N \g__dictionary_places_int _tl } {##1}
+        \__dictionary_entry_set:nne {##1} { place } { \int_use:N \g__dictionary_places_int }
+      }
+    \bool_do_while:Nn \l__dictionary_dropped_bool { \__dictionary_beside: }
+  }
+\cs_generate_variant:Nn \__dictionary_word_form:n { v }
+\cs_generate_variant:Nn \str_item:nn { en }
+\prg_new_conditional:Npnn \__dictionary_if_digit:n #1 { TF }
+  {
+    \str_case:nnTF {#1} { {0}{} {1}{} {2}{} {3}{} {4}{} {5}{} {6}{} {7}{} {8}{} {9}{} }
+      { \prg_return_true: } { \prg_return_false: }
+  }
+\prg_generate_conditional_variant:Nnn \__dictionary_if_digit:n { e } { TF }
+% One round: each generated redirect still standing, of the beside rule,
+% that stands right beside its headword, dropped.
+\bool_new:N \l__dictionary_dropped_bool
+\int_new:N \l__dictionary_from_int
+\int_new:N \l__dictionary_to_int
+\cs_new_protected:Npn \__dictionary_beside:
+  {
+    \bool_set_false:N \l__dictionary_dropped_bool
+    \int_step_inline:nn { \g__dictionary_entries_int }
+      {
+        \bool_lazy_and:nnT
+          { \str_if_eq_p:ee { \__dictionary_entry:nn {##1} { kind } } { G } }
+          {
+            \bool_lazy_and_p:nn
+              { \str_if_eq_p:ee { \__dictionary_entry:nn {##1} { standing } } { 1 } }
+              { \str_if_eq_p:ee { \__dictionary_entry:nn {##1} { beside } } { 1 } }
+          }
+          { \__dictionary_if_beside:nT {##1} { \__dictionary_drop:n {##1} } }
+      }
+  }
+\cs_new_protected:Npn \__dictionary_drop:n #1
+  {
+    \__dictionary_entry_set:nnn {#1} { standing } { 0 }
+    \bool_set_true:N \l__dictionary_dropped_bool
+  }
+% Whether redirect #1 stands right beside its headword: under the same
+% first grapheme, spelled like no other headword or form, nothing between
+% them but redirects to the headword or its forms (and those dropped).
+\prg_new_protected_conditional:Npnn \__dictionary_if_beside:n #1 { T }
+  {
+    \tl_set:Ne \l_tmpa_tl
+      { \tl_use:c { g__dictionary_h_ \__dictionary_entry:nn {#1} { head } _tl } }
+    \bool_lazy_and:nnTF
+      {
+        \str_if_eq_p:ee
+          { \str_head:e { \__dictionary_entry:nn {#1} { key } } }
+          { \str_head:e { \__dictionary_entry:nn { \l_tmpa_tl } { key } } }
+      }
+      {
+        ! \__dictionary_if_other_p:nee { s } { \__dictionary_entry:nn {#1} { spelling } }
+          { \__dictionary_entry:nn {#1} { target } }
+      }
+      {
+        \int_set:Nn \l__dictionary_from_int
+          {
+            \int_min:nn { \__dictionary_entry:nn {#1} { place } }
+              { \__dictionary_entry:nn { \l_tmpa_tl } { place } } + 1
+          }
+        \int_set:Nn \l__dictionary_to_int
+          {
+            \int_max:nn { \__dictionary_entry:nn {#1} { place } }
+              { \__dictionary_entry:nn { \l_tmpa_tl } { place } } - 1
+          }
+        \bool_set_true:N \l_tmpa_bool
+        \bool_while_do:nn
+          {
+            \l_tmpa_bool
+            && \int_compare_p:nNn { \l__dictionary_from_int } < { \l__dictionary_to_int + 1 }
+          }
+          {
+            \__dictionary_if_between:enF
+              { \tl_use:c { g__dictionary_at \int_use:N \l__dictionary_from_int _tl } }
+              { \__dictionary_entry:nn {#1} { head } }
+              { \bool_set_false:N \l_tmpa_bool }
+            \int_incr:N \l__dictionary_from_int
+          }
+        \bool_if:NTF \l_tmpa_bool { \prg_return_true: } { \prg_return_false: }
+      }
+      { \prg_return_false: }
+  }
+\cs_generate_variant:Nn \str_head:n { e }
+% Whether entry #1 may stand between headword #2 and its redirect: a
+% redirect dropped or one to the headword or its forms.
+\prg_new_conditional:Npnn \__dictionary_if_between:nn #1#2 { F }
+  {
+    \str_case:enF { \__dictionary_entry:nn {#1} { kind } }
+      {
+        { G }
+          {
+            \bool_lazy_or:nnTF
+              { \str_if_eq_p:ee { \__dictionary_entry:nn {#1} { standing } } { 0 } }
+              {
+                \str_if_eq_p:ee
+                  {
+                    \__dictionary_word_get:nn
+                      { \tl_use:c { g__dictionary_a_ \__dictionary_entry:nn {#1} { target } _tl } }
+                      { head }
+                  }
+                  {#2}
+              }
+              { \prg_return_true: } { \prg_return_false: }
+          }
+      }
+      { \prg_return_false: }
+  }
+\prg_generate_conditional_variant:Nnn \__dictionary_if_between:nn { en } { F }
+
+% Setting the letters: the entries in their places, a letter's chapter
+% opened where the first grapheme changes.
+\tl_new:N \g__dictionary_letter_tl
+\cs_new_protected:Npn \__dictionary_set_letters:
+  {
+    % each file's letter, its first headword's first grapheme
+    \int_step_inline:nn { \g__dictionary_entries_int }
+      {
+        \str_if_eq:eeT { \__dictionary_entry:nn {##1} { kind } } { H }
+          {
+            \tl_if_exist:cF { g__dictionary_file \__dictionary_entry:nn {##1} { file } _letter_tl }
+              {
+                \tl_gset:ce { g__dictionary_file \__dictionary_entry:nn {##1} { file } _letter_tl }
+                  { \str_head:e { \__dictionary_entry:nn {##1} { key } } }
+                \tl_gset:ce { g__dictionary_letter_ \str_head:e { \__dictionary_entry:nn {##1} { key } } _tl }
+                  { \__dictionary_entry:nn {##1} { file } }
+              }
+          }
+      }
+    \__dictionary_check_redirects:
+    \tl_gclear:N \g__dictionary_letter_tl
+    \int_step_function:nN { \g__dictionary_places_int } \__dictionary_set_place:n
+    \tl_if_empty:NF \g__dictionary_letter_tl { \end { Chapter } \c_space_tl }
+  }
+\cs_new_protected:Npn \__dictionary_set_place:n #1
+  {
+    \tl_set:Ne \l_tmpa_tl { \tl_use:c { g__dictionary_at #1 _tl } }
+    \str_case:en { \__dictionary_entry:nn { \l_tmpa_tl } { kind } }
+      {
+        { H } { \__dictionary_set_entry:V \l_tmpa_tl }
+        { G }
+          {
+            \str_if_eq:eeT { \__dictionary_entry:nn { \l_tmpa_tl } { standing } } { 1 }
+              { \__dictionary_set_entry:V \l_tmpa_tl }
+          }
+      }
+  }
+% Entry #1 set, in its letter's chapter: a headword, or a redirect. The log
+% says where each comes from, a line before anything TeX reports of it at
+% 00_dict.tex: "dictionary sets: 18_k.tex:345, entry `kaltxì'".
+\cs_new_protected:Npn \__dictionary_set_entry:n #1
+  {
+    \str_if_eq:eeTF { \__dictionary_entry:nn {#1} { kind } } { H }
+      { \__dictionary_where:n {#1} }
+      { \__dictionary_where_redirect:n {#1} }
+    \iow_log:e { dictionary~sets:~ \g__dictionary_where_tl }
+    \tl_gset:Ne \g__dictionary_new_letter_tl { \str_head:e { \__dictionary_entry:nn {#1} { key } } }
+    \tl_if_eq:NNF \g__dictionary_new_letter_tl \g__dictionary_letter_tl
+      {
+        \tl_if_empty:NF \g__dictionary_letter_tl { \end { Chapter } \c_space_tl }
+        \tl_gset_eq:NN \g__dictionary_letter_tl \g__dictionary_new_letter_tl
+        \tl_if_exist:cF { g__dictionary_letter_ \g__dictionary_new_letter_tl _tl }
+          {
+            \__dictionary_error:nn
+              { No~letter~file~for~`\__dictionary_entry:nn {#1} { display }' }
+              { Its~first~grapheme~starts~no~letter~file's~entries. }
+          }
+        \use:e
+          {
+            \exp_not:N \begin { Chapter }
+              { \exp_not:v { g__dictionary_file \tl_use:c { g__dictionary_letter_ \g__dictionary_new_letter_tl _tl } _bookmark_tl } }
+              { \exp_not:v { g__dictionary_file \tl_use:c { g__dictionary_letter_ \g__dictionary_new_letter_tl _tl } _heading_tl } }
+          }
+        \c_space_tl \par
+      }
+    \str_if_eq:eeTF { \__dictionary_entry:nn {#1} { kind } } { H }
+      {
+        \str_if_eq:eeF
+          { \tl_use:c { g__dictionary_file \__dictionary_entry:nn {#1} { file } _letter_tl } }
+          { \g__dictionary_new_letter_tl }
+          {
+            \__dictionary_warning:n
+              {
+                Headword~`\__dictionary_entry:nn {#1} { anchor }'~stands~in~another~letter's~file;~
+                it~is~set~where~it~sorts
+              }
+          }
+        \use:e
+          {
+            \exp_not:N \Headword
+            \tl_if_exist:cT { g__dictionary_e #1 _written_tl }
+              { [ \exp_not:v { g__dictionary_e #1 _written_tl } ] }
+            { \exp_not:v { g__dictionary_e #1 _display_tl } }
+            { \exp_not:v { g__dictionary_e #1 _body_tl } }
+          }
+        \tl_gclear:c { g__dictionary_e #1 _body_tl }
+      }
+      {
+        \use:e
+          {
+            \exp_not:N \Redirect
+              [ \exp_not:v { g__dictionary_e #1 _labels_tl } ]
+              { \exp_not:v { g__dictionary_e #1 _display_tl } }
+              [ \__dictionary_entry:nn {#1} { target } ]
+          }
+      }
+    \c_space_tl \par
+  }
+\cs_generate_variant:Nn \__dictionary_set_entry:n { V }
+% Two generated redirects alike in key and display stop the build.
+\cs_new_protected:Npn \__dictionary_check_redirects:
+  {
+    \tl_clear:N \l_tmpb_tl
+    \int_step_inline:nn { \g__dictionary_places_int }
+      {
+        \tl_set:Ne \l_tmpa_tl { \tl_use:c { g__dictionary_at ##1 _tl } }
+        \str_case:en { \__dictionary_entry:nn { \l_tmpa_tl } { kind } }
+          {
+            { G }
+              {
+                \str_if_eq:eeT { \__dictionary_entry:nn { \l_tmpa_tl } { standing } } { 1 }
+                  {
+                    \tl_set:Ne \l_tmpa_tl
+                      {
+                        \str_range:enn { \__dictionary_entry:nn { \l_tmpa_tl } { key } } { 1 } { -7 }
+                        | \tl_to_str:v { g__dictionary_e \l_tmpa_tl _display_tl }
+                      }
+                    \tl_if_eq:NNT \l_tmpa_tl \l_tmpb_tl
+                      {
+                        \group_begin:
+                        \tl_set:Ne \l_tmpa_tl { \tl_use:c { g__dictionary_at ##1 _tl } }
+                        \__dictionary_where_redirect:V \l_tmpa_tl
+                        \__dictionary_error:nn
+                          {
+                            Two~redirects~`\tl_to_str:v { g__dictionary_e \l_tmpa_tl _display_tl }'~
+                            to~`\__dictionary_entry:nn { \l_tmpa_tl } { target }'
+                          }
+                          { Two~variants,~forms~or~\iow_char:N \\Redirects~make~the~same~redirect. }
+                        \group_end:
+                      }
+                    \tl_set_eq:NN \l_tmpb_tl \l_tmpa_tl
+                  }
+              }
+          }
+      }
+  }
+\cs_generate_variant:Nn \str_range:nnn { en }
+\cs_generate_variant:Nn \tl_to_str:n { e }
+
 % Codes, sources and examples. \DefineSite{b}{b}{description} and
 % \DefineOrigin{a3}{a\on{3}}{description} define a code: where a URL points,
 % or the work a line first appeared in. Each adds a row to \Codes, which the
@@ -2370,7 +3837,7 @@
 \cs_new_protected:Npn \__dictionary_define_code:nnnn #1#2#3#4
   {
     \cs_if_exist:cTF { c__dictionary_code_#2_tl }
-      { \PackageError { dictionary } { Code~#2~is~defined~twice } { } }
+      { \__dictionary_error:nn { Code~#2~is~defined~twice } { } }
       {
         \tl_const:cn { c__dictionary_code_#2_tl } {#3}
         \tl_const:cn { c__dictionary_kind_#2_tl } {#1}
@@ -2414,7 +3881,7 @@
       { \IfBooleanTF {#1} {#2} { \__dictionary_label_print:n {#2} } }
     \dim_compare:nNnT { \box_wd:N \l__dictionary_abbreviation_box } > { \l__dictionary_abbreviation_width_dim }
       {
-        \PackageWarning { dictionary }
+        \__dictionary_warning:n
           { Abbreviation~`\tl_to_str:n {#2}'~is~wider~than~its~table's~column }
       }
     \hangindent \dim_eval:n { \l__dictionary_abbreviation_width_dim + \l__dictionary_abbreviation_equals_dim }
@@ -2432,15 +3899,15 @@
         \cs_if_exist:cTF { c__dictionary_kind_#2_tl }
           {
             \str_if_eq:eeF { \tl_use:c { c__dictionary_kind_#2_tl } } {#1}
-              { \PackageError { dictionary } { #2~is~not~a~#1~code } { } }
+              { \__dictionary_error:nn { #2~is~not~a~#1~code } { } }
           }
-          { \PackageError { dictionary } { Unknown~code~#2 } { } }
+          { \__dictionary_error:nn { Unknown~code~#2 } { } }
       }
   }
 \NewDocumentCommand { \DefineSource } { O{} m m v }
   {
     \cs_if_exist:cTF { c__dictionary_url_#2_tl }
-      { \PackageError { dictionary } { Source~#2~is~defined~twice } { } }
+      { \__dictionary_error:nn { Source~#2~is~defined~twice } { } }
       {
         \__dictionary_check_code:nn { origin } {#1}
         \__dictionary_check_code:nn { site } {#3}
@@ -2479,7 +3946,7 @@
           { { \color { \c__dictionary_link_colour_tl } { \textsc { \l__dictionary_mark_tl } } } }
           { \exp_args:Nv \LINK { c__dictionary_url_#2_tl } { \l__dictionary_mark_tl } }
       }
-      { \PackageError { dictionary } { Unknown~source~#2 } { } }
+      { \__dictionary_error:nn { Unknown~source~#2 } { } }
   }
 % \Example{na'vi}{english}{key}: renderings of the Na'vi separated by | are
 % set in bold with "or" between them; a | inside braces is left alone; a
@@ -2588,7 +4055,7 @@
             \peek_catcode_ignore_spaces:NTF \c_group_begin_token
               { \__dictionary_example_cited:nnnn {#2} {#3} { } }
               {
-                \PackageError { dictionary }
+                \__dictionary_error:nn
                   { \iow_char:N \\Example~without~a~source~key }
                   {
                     Give~the~key~as~the~third~argument,~or~write~
@@ -2639,9 +4106,12 @@
 
 % Entry authoring reference:
 % \begin{Chapter}{K}{K \I{k} (\emph{KeK})} .. \end{Chapter} round a letter's entries,
-%   the bookmark and the heading; one blank line before each entry and before
+%   the bookmark and the heading, the file named in \DictionaryLetters
+%   (00_dict.tex); the entries in any order, the build sorts them, and each
+%   whose first grapheme is another letter's is set there with a warning; one
+%   blank line before each entry and before
 %   \end{Chapter}, none inside an entry, never two; on the line straight
-%   above every \Headword and \Redirect, % and its spelling as displayed (% Kiri,
+%   above every \Headword, % and its spelling as displayed (% Kiri,
 %   % ‹eyk›, % tì- + ‹us›, % tute for tute²: no homograph number, no variants)
 % An entry holds the package's macros and of other commands only \emph, \textsc,
 %   \$ and \- (English); a plain - between English words (well-being,
@@ -2863,12 +4333,14 @@
 %   (\Sense{\Grammar{intj.} \Variant[abbr.]{HRH}{..} ..}), or where ruled (sivako
 %   under sa, -tseng under tsenge); body only \Pronunciation and
 %   \Reef, empty when pronounced like the head's first \Pronunciation (tuté under
-%   tute); \Variant{\cp{tse}nge}{\Pronunciation{..}} prints or; a \Redirect of
-%   its spelling, none where that would stand right beside its headword, nothing
-%   between them (oengeyä under oeng, labelled or not; a variant in a form
-%   measured against the headword's line, as the form is);
+%   tute); \Variant{\cp{tse}nge}{\Pronunciation{..}} prints or; the build makes
+%   a redirect of its spelling (see Redirects below), none where that would
+%   stand right beside its headword, nothing but redirects to the headword and
+%   its forms between them (oengeyä under oeng, labelled or not); one spelled
+%   like another word's headword redirects too (fta under futa);
 %   \Variant*[dat.]{oer}{..} for a form spelled by the rule but pronounced otherwise,
-%   which gets no redirect (one wholly regular is not given); a variant
+%   and \Variant*[factor]{me+}{..} for one that is another headword's own word
+%   (me+ under mune), which get no redirect (one wholly regular is not given); a variant
 %   right after one of the same labels prints or, never \emph{or} by hand; a regular
 %   number form is not given; a plural and its short plural are two variants,
 %   \Variant[pl.]{ay\cp{sa}'u}{..} \Variant[short pl.]{\cp{sa}'u}{..}, never (ay);
@@ -2888,25 +4360,30 @@
 %   none to a word their \Etymology or \Derivatives already name; each number from \Numeral{9} to \Numeral{63} a headword
 %   (volaw, mevol, mevolaw .. kivohin), \Source the counting table
 %   (b-4-tables), its ordinal a \Form with -ve; the factor and rest forms each with its
-%   redirect, \Redirect[factor]{ki-}[kinä],
-%   for being an affix too, none beside its number (mrr-, -mrr); a factor with
+%   redirect, ki- too, spelled like the headword ki, another word;
+%   none beside its number (mrr-, -mrr); a factor with
 %   a meaning of its own (me+, dual; pxe+, trial) and an affix used with every
-%   number (-pxì, -ve) are headwords
-% \Redirect[pl.]{ay\cp{stam}pe}[tutampe] for every irregular variant not spelled like a
-%   headword; none where it would stand right beside its headword (as \Variant
-%   says); none for a number variant that is given but regular, ay+, me+ or
-%   pxe+ on its headword, its form or another of their variants, or, short pl.,
-%   such a word lenited (ay'llngo, ayu, aysa'u, sal beside tsal): the reader takes
-%   the prefix off; and for homographs (also a regular number form spelled like another
-%   word: \Redirect[short pl.]{fil}[pil], the lenited count noun spelled like another
-%   word, headword, form or affix: \Redirect[short pl.]{eng}['eng] beside ‹eng›), a line of its own in its place in grapheme order; one
-%   target, an anchor; \Redirect{fì\cp{trr}} for a form, its target
-%   the anchor the display spells, printed after its headword (trr ▹ fìtrr); no anchor
-%   and no link to it, no IPA, no final period; labels coll., short, abbr., dual,
-%   trial, pl., short pl., agent., gen., dat., pat., top., perf, imperf, pej,
-%   laud, formal, evid, factor,
-%   rest, the same on the variant and its redirect; its display the
-%   variant's or form's, colour included
+%   number (-pxì, -ve) are headwords, the factor's described there in a
+%   \Use[factor, to form higher numbers]{..}: the variant under its number
+%   is then a \Variant*[factor] (me+ under mune), with no redirect
+% Redirects are made by the build, never written (a \Redirect in a letter file
+%   stops it): a line of its own in its place in grapheme order for each \Form
+%   and each \Variant, its display the form's or variant's, colour included,
+%   with the labels the variant prints, to the headword or form it stands in, a
+%   form's printed after its headword (trr ▹ fìtrr); none for a \Variant* (oel;
+%   me+ under mune, the headword me+'s own word), a variant spelled like the
+%   headword or form it stands in, a form spelled like a headword, a number
+%   variant or form that is
+%   regular, ay+, me+ or pxe+ on its headword, its form or another of their
+%   variants, or, short pl., such a word lenited (ay'llngo, ayu, aysa'u, sal
+%   beside tsal: the reader takes the prefix off), or one that would stand right
+%   beside its headword (as \Variant says); a count noun's short plural spelled
+%   like another headword or form gets a [short pl.] redirect (fil to pil, eng
+%   to 'eng beside ‹eng›); \Redirects[trial]{pxen} in a head, after its
+%   pronunciations and Reef forms, declares one more and prints nothing (pxen
+%   under 'en); variant labels coll., short, abbr., dual, trial, pl., short
+%   pl., agent., gen., dat., pat., top., perf, imperf, pej, laud, formal,
+%   evid, factor, rest
 % \Form{\cp{pam}tsyìp}{-tsyìp}{\Pronunciation{..} \Grammar{n.} \Sense{gloss.}}
 %   for a word built from the headword with affixes (or with another headword:
 %   ma + 'itan), its formation and its meaning predictable, else a headword; a
@@ -2921,7 +4398,7 @@
 %   colloquial form) is a \Variant of it, never a headword or a \Use; in its entry
 %   after the uses and before the lists, in grapheme order; its affixes a comma
 %   list of anchors, \Ref only for an affix shown otherwise than its head (kea:
-%   \Ref{a-}{-a}); its own link target, with a \Redirect of its spelling, none
+%   \Ref{a-}{-a}); its own link target, the build making a redirect of its spelling, none
 %   where that would stand right beside its headword, and none for a regular
 %   number form (ay+, me+ or pxe+ on the headword, lenited or not: ayoe, ayfo;
 %   moe, where the prefix and the word run together, and a cardinal built with
@@ -3018,7 +4495,7 @@
 %   \Use, \SubUse or \Derivatives spanning lines closed by its brace alone (an
 %   argument of text closes where it ends), two spaces per brace level (a form's
 %   head and sense may share a line);
-%   every part (\Headword, \Redirect, \Sense, \Use, \SubUse, \Example, \Form,
+%   every part (\Headword, \Sense, \Use, \SubUse, \Example, \Form,
 %   \Etymology, \SeeAlso, \Opposite, \Synonym, \Derivatives, \Derivative) starts
 %   its line; no tab, no trailing space, no two spaces in a line (comments too), no
 %   space just inside a brace, \Sense{see.} not \Sense{ see. } (a control space

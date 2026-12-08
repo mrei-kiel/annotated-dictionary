@@ -36,8 +36,8 @@ MESSY = (
     r"      \Derivative{tìkameie}{understanding}",
     r"    } \SeeAlso{nume}",
     r"  }",
-    "  % kamie",
-    r"  \Redirect{\cp{ka}mie}[kame]",
+    "  % kan",
+    r"  \Headword{kan}{\Pronunciation{x} \Grammar{vtr.}}",
     "",
     "",
 )

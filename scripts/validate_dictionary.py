@@ -57,10 +57,11 @@ SIGNATURES = {
     "SectionRef": (TEXT,),
     "Ref": (TARGET, TEXT),
     "Headword": (ANCHOR, TEXT, TEXT),
-    # \Redirect[labels]{display}[targets]: see redirect_targets
-    "Redirect": (TEXT, ANCHORS),
+    # \Variant[labels]{display}{body}: its redirect, see generated_redirects
     "Variant": (TEXT, TEXT),
     "Variant*": (TEXT, TEXT),
+    # \Redirects[labels]{display} in a head: one more redirect to the entry
+    "Redirects": (TEXT,),
     "Form": (ANCHOR, TEXT, ANCHORS, TEXT),
     "Derivatives": (TEXT,),
     # \Derivative[form]{anchor}[display]{gloss}: the display in brackets,
@@ -99,7 +100,7 @@ OPTIONAL_DISPLAY = ("Ref",)
 # The heads, whose display the macro sets in bold with its affix marks, and
 # the macros whose display argument (by index) is set the same way.
 DISPLAYS = {
-    "Headword": 1, "Form": 1, "Variant": 0, "Variant*": 0, "Redirect": 0, "Reef": 0,
+    "Headword": 1, "Form": 1, "Variant": 0, "Variant*": 0, "Redirects": 0, "Reef": 0,
     "Ref": 1, "Derivative": 1,
 }
 # Affix marks are typed as the anchor spells them (ay+, <eyk>, fì-); the
@@ -108,7 +109,7 @@ HAND_MARK_PATTERN = re.compile(r"\\texttt\s*\{\s*[+-]\s*\}|[‹›]")
 # Heads whose anchor is derived from their display, the spelling (see
 # derived_anchor), and written in brackets only where another head has taken
 # it: \Headword[kelutral2]{kelutral}{..}. Either way it stands as the
-# head's first argument. A \Redirect has no anchor.
+# head's first argument.
 DERIVED_ANCHOR = ("Headword", "Form")
 
 # The relation lists, in the fixed order they share a bracket in. Each owner,
@@ -192,9 +193,9 @@ FORM_MACRO = "Form"
 # Macros that belong to the headword and never to one of its parts.
 WHOLE_WORD = ("Derivatives", "Etymology")
 # Macros of an entry's head, before its first \Sense: pronunciations, variants,
-# Reef forms and labels.
+# Reef forms, declared redirects and labels.
 HEAD_MACROS = (
-    "Pronunciation", "Variant", "Variant*", "Reef",
+    "Pronunciation", "Variant", "Variant*", "Reef", "Redirects",
     "Grammar", "Category", "InfixPositions", "InfixSlot",
 )
 # What follows an entry's senses: its forms, lists and derivatives.
@@ -219,7 +220,7 @@ OPTIONS = {
     "Source": None,  # the origin of the line cited, checked by check_sources
     "Headword": None,  # a written anchor, checked by check_anchors
     "Form": None,  # a written anchor, checked by check_anchors
-    "Redirect": None,  # variant labels, checked by check_variants
+    "Redirects": None,  # variant labels, checked by check_declared_redirects
     "Variant": None,
     "Variant*": None,
     "Spoken": (REEF_SPOKEN,),
@@ -317,7 +318,8 @@ CATEGORIES = (
 # \Variant* (a regular form) prints under none of them.
 NUMBER_LABELS = ("dual", "trial", "pl.", "short pl.")
 # The labels of a number's factor and rest forms (ki- and -hin of kinä): its
-# variants spelled as affixes, which keep their redirect for it.
+# variants spelled as affixes, redirected to it (where spelled like the
+# affix's headword too; \Variant* where it is that headword's own word, me+).
 AFFIX_VARIANT_LABELS = ("factor", "rest")
 # The labels of an irregular verb form built with an infix of the second
 # position (zenängke under zenke), beside perf and imperf for the first.
@@ -325,7 +327,7 @@ INFIX_FORM_LABELS = ("pej", "laud", "formal", "evid")
 # The labels of a verb's variant that already holds an infix, so marks no
 # infix place.
 INFIXED_FORM_LABELS = {"perf", "imperf", *INFIX_FORM_LABELS}
-# The labels of a \Variant and its \Redirect, in the order they are written,
+# The labels of a \Variant and a \Redirects, in the order they are written,
 # the cases in case order.
 VARIANT_LABELS = (
     "coll.", "short", "abbr.", *NUMBER_LABELS,
@@ -335,8 +337,6 @@ VARIANT_LABELS = (
 # The words of a \Use or \SubUse label that are no word type or category but
 # have a row in the Abbreviations chapter: \Use[proverb], \Use[idiom, poetic].
 USE_LABELS = ("proverb", "poetic")
-# A period written after a \Redirect, on its line.
-HAND_PERIOD_PATTERN = re.compile(r"[ \t]*\.")
 # What a variant's body may hold besides spaces.
 VARIANT_BODY = ("Pronunciation", "Reef")
 # How a label prints where it is no italic word: the same markup typed by
@@ -523,6 +523,8 @@ class Macro:
     container: Argument | None
     option: str | None = None
     label: Argument | None = None
+    # a + after a variant's star place, \Variant+: no longer written
+    plus: bool = False
 
     @property
     def complete(self) -> bool:
@@ -581,6 +583,9 @@ def walk(
         if name in STARRED and source.startswith("*", position, end):
             name += "*"
             position += 1
+        plus = name in VARIANTS and source.startswith("+", position, end)
+        if plus:
+            position += 1
         roles = SIGNATURES.get(name)
         if roles is None:
             continue
@@ -609,24 +614,17 @@ def walk(
                 and not source.startswith("{", position, end)
             ):
                 break  # no display: the build prints the target's
-            if name in ("Derivative", "Redirect") and index == 1 and arguments:
-                # [display] or [targets], straight after the argument before
+            if name == "Derivative" and index == 1 and arguments:
+                # [display], straight after the argument before
                 parsed_bracket = bracketed_label(source, position, end, spaces=False)
                 if parsed_bracket is not None:
                     text_start, text_end, position = parsed_bracket
                     text = source[text_start:text_end]
-                    if name == "Derivative" and text.startswith("{") and text.endswith("}"):
+                    if text.startswith("{") and text.endswith("}"):
                         text_start, text_end, text = text_start + 1, text_end - 1, text[1:-1]
                     arguments.append(Argument(role, text, text_start, text_end))
-                elif name == "Derivative":
-                    arguments.append(Argument(role, "", position, position))
                 else:
-                    # no target written: the anchor the display spells
-                    arguments.append(
-                        Argument(role, derived_anchor(arguments[0].text), position, position)
-                    )
-                if name == "Redirect":
-                    break
+                    arguments.append(Argument(role, "", position, position))
                 continue
             if name == "Example" and role == KEY:
                 # \Example{..}{..}[origin]{key}: the line's origin before its key
@@ -666,6 +664,7 @@ def walk(
             container=container,
             option=option,
             label=label,
+            plus=plus,
         )
         yield macro
         if label is not None:
@@ -715,19 +714,9 @@ def list_items(text: str) -> list[tuple[int, int]]:
 
 def anchor_items(macro: Macro, argument: Argument) -> Iterator[Macro]:
     """Each item of a comma list of anchors as a \\Ref: one written as \\Ref
-    as it is walked, a bare anchor as a \\Ref of its own. A redirect's target
-    the build derives from its display has no place in the source."""
+    as it is walked, a bare anchor as a \\Ref of its own."""
     if not argument.text.strip():
         return  # reported as an empty list
-    if argument.start == argument.end:
-        if argument.text:
-            yield Macro(
-                name="Ref",
-                arguments=(Argument(TARGET, argument.text, argument.start, argument.end),),
-                source=macro.source, start=argument.start, end=argument.end,
-                path=macro.path, line=macro.line, parent=macro, container=argument,
-            )
-        return
     for item_start, item_end in list_items(argument.text):
         start, end = argument.start + item_start, argument.start + item_end
         if macro.source.startswith("\\", start):
@@ -2293,9 +2282,10 @@ def check_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
 
 
 HOMOGRAPH_NUMBER_PATTERN = re.compile(r"\\textsuperscript\s*\{\s*\\on\s*\{\d+\}\s*\}")
-# Macros whose display the build gives a homograph number: the heads, and the
-# references, which print their target's.
-NUMBERED_DISPLAYS = ("Headword", "Redirect", "Ref", "Derivative")
+# Macros whose display the build gives a homograph number: the headwords, and
+# the references, which print their target's. The redirects it generates it
+# numbers too (check_homographs).
+NUMBERED_DISPLAYS = ("Headword", "Ref", "Derivative")
 
 
 def affix_shape(name: str, display: str) -> tuple[bool, bool, bool]:
@@ -2338,14 +2328,13 @@ def derived_anchor(display: str) -> str:
 
 
 def display_of(macro: Macro) -> str:
-    """The display of a head or redirect: a redirect has no anchor before it."""
-    return macro.arguments[0 if macro.name == "Redirect" else 1].text
+    """The display of a head, after its anchor."""
+    return macro.arguments[1].text
 
 
 def name_of(macro: Macro) -> str:
-    """How a head or redirect is named in a message: its anchor, a redirect's
-    spelling."""
-    return derived_anchor(display_of(macro)) if macro.name == "Redirect" else anchor_of(macro)
+    """How a head is named in a message: its anchor."""
+    return anchor_of(macro)
 
 
 def check_anchors(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
@@ -2355,7 +2344,8 @@ def check_anchors(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     is written only where the derived one is taken: the build never renames
     an anchor, so a reference stays right when a homograph comes in. A head
     of two parts (tì- + <us>) may write its anchor, its spelling being no
-    name. A redirect is no target: a link goes to what it names."""
+    name. A redirect the build generates is no target: a link goes to what it
+    names."""
     targets: dict[str, list[Macro]] = defaultdict(list)
     for macro in macros:
         if macro.name in DERIVED_ANCHOR:
@@ -2386,7 +2376,7 @@ def check_anchors(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             f"derived from its spelling, {derived!r}, is taken; drop [{macro.option}]"
         )
 
-    redirects = {derived_anchor(display_of(macro)) for macro in macros if macro.name == "Redirect"}
+    redirects = {derived_anchor(redirect.display) for redirect in generated_redirects(macros)}
     for macro in macros:
         if macro.name not in ("Ref", "Derivative", "HL"):
             continue
@@ -2405,10 +2395,12 @@ def check_anchors(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
 
 
 def check_homographs(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """Headwords and redirects spelled alike are homographs; the build numbers
-    them 1, 2, … in order, so no number is typed, in a head or in a reference.
-    The build groups them by homograph_key, so words spelled alike have to read
-    alike there too."""
+    """Headwords and the redirects the build generates spelled alike are
+    homographs; the build numbers them 1, 2, … in order, so no number is
+    typed, in a head or in a reference. The build groups them by
+    homograph_key, so words spelled alike have to read alike there too. A
+    generated redirect is reported at the variant, form, headword or
+    \\Redirects it is made of, named by its spelling."""
     for macro in macros:
         if macro.name in NUMBERED_DISPLAYS and len(macro.arguments) > 1:
             if HOMOGRAPH_NUMBER_PATTERN.search(display_of(macro)):
@@ -2417,35 +2409,40 @@ def check_homographs(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     "homograph numbers are generated; drop the \\textsuperscript"
                 )
 
-    words = [macro for macro in macros if macro.name in ("Headword", "Redirect")]
-    groups: dict[tuple[str, tuple[bool, bool, bool]], list[Macro]] = defaultdict(list)
-    keys: dict[str, list[Macro]] = defaultdict(list)
-    for macro in words:
-        display = display_of(macro)
+    # (the macro reported at, display, name) of each headword and generated redirect
+    words: list[tuple[Macro, str, str]] = [
+        (macro, display_of(macro), name_of(macro)) for macro in macros if macro.name == "Headword"
+    ] + [
+        (redirect.made_of, redirect.display, derived_anchor(redirect.display))
+        for redirect in generated_redirects(macros)
+    ]
+    groups: dict[tuple[str, tuple[bool, bool, bool]], list[int]] = defaultdict(list)
+    keys: dict[str, list[int]] = defaultdict(list)
+    for index, (_, display, name) in enumerate(words):
         for form in word_forms(display):
-            groups[form, affix_shape(name_of(macro), display)].append(macro)
-        keys[homograph_key(display)].append(macro)
+            groups[form, affix_shape(name, display)].append(index)
+        keys[homograph_key(display)].append(index)
 
-    homographs: set[Macro] = set()
-    reported: set[tuple[Macro, Macro]] = set()  # words sharing several spellings
+    homographs: set[int] = set()
+    reported: set[tuple[int, int]] = set()  # words sharing several spellings
     for (form, _), group in groups.items():
         if len(group) < 2:
             continue
         homographs.update(group)
         first = group[0]
-        for macro in group[1:]:
-            if (first, macro) in reported:
+        for index in group[1:]:
+            if (first, index) in reported:
                 continue
-            if homograph_key(display_of(macro)) != homograph_key(display_of(first)):
-                reported.add((first, macro))
-                yield macro, (
-                    f"{name_of(macro)!r} is spelled like {name_of(first)!r} ({form!r}), but "
+            if homograph_key(words[index][1]) != homograph_key(words[first][1]):
+                reported.add((first, index))
+                yield words[index][0], (
+                    f"{words[index][2]!r} is spelled like {words[first][2]!r} ({form!r}), but "
                     "the build numbers only displays that read alike; write the two alike"
                 )
     for key, group in keys.items():
         if len(group) > 1 and not homographs.issuperset(group):
-            yield group[1], (
-                f"{name_of(group[1])!r} reads like {name_of(group[0])!r} ({key!r}), and the "
+            yield words[group[1]][0], (
+                f"{words[group[1]][2]!r} reads like {words[group[0]][2]!r} ({key!r}), and the "
                 "build would number them, but they are not spelled alike"
             )
 
@@ -3119,7 +3116,7 @@ GLUED_HEAD_PATTERN = re.compile(
 
 def check_head_layout(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """A headword's or form's head macros stand a space apart, its Reef form
-    before its word type."""
+    and \\Redirects before its word type."""
     typed: set[int] = set()  # heads whose \Grammar has been passed, by id
     for macro in macros:
         if macro.name not in HEAD_MACROS or macro.parent is None:
@@ -3135,6 +3132,10 @@ def check_head_layout(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             typed.add(id(macro.parent))
         elif macro.name == "Reef" and id(macro.parent) in typed:
             yield macro, "\\Reef after the head's \\Grammar: a Reef form follows the pronunciation"
+        elif macro.name == "Redirects" and id(macro.parent) in typed:
+            yield macro, (
+                "\\Redirects after the head's \\Grammar: it follows the pronunciations and Reef forms"
+            )
 
 
 NAVI_VOWELS = "aäeiìouù"
@@ -4240,7 +4241,7 @@ def wording_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
 
 
 def variant_labels(macro: Macro) -> str:
-    """A variant's or redirect's labels, normalised for comparison."""
+    """A variant's or \\Redirects' labels, normalised for comparison."""
     return ", ".join(label.strip() for label in (macro.option or "").split(",") if label.strip())
 
 
@@ -4289,88 +4290,6 @@ def remainder(
 
 def anchor_of(macro: Macro) -> str:
     return macro.arguments[0].text.strip()
-
-
-def redirect_targets(
-    redirect: Macro, items: list[Macro], headwords: dict[str, Macro], forms: dict[str, Macro],
-) -> Iterator[tuple[Macro, str | None, bool]]:
-    """Each target of a \\Redirect with a message or None, and whether it
-    names a headword or a form (the build prints a form after its headword).
-    A target left out is the anchor the display spells, which must be a
-    form's: \\Redirect{fì\\cp{trr}} for the form fìtrr; one written that the
-    display spells is left out."""
-    derived = derived_anchor(display_of(redirect))
-    written = redirect.arguments[1].start != redirect.arguments[1].end
-    for item in items:
-        target = anchor_of(item)
-        valid = target in headwords or target in forms
-        if not written:
-            if target in headwords:
-                yield item, (
-                    f"\\Redirect {derived!r} is spelled like the headword {target!r}; "
-                    "write the target it names: \\Redirect{..}[anchor]"
-                ), False
-            elif target not in forms:
-                yield item, (
-                    f"\\Redirect {derived!r} names no target, and no form is spelled "
-                    "like it; write the target: \\Redirect{..}[anchor]"
-                ), False
-            else:
-                yield item, None, True
-        elif target == derived and target in forms and len(items) == 1:
-            yield item, (
-                f"\\Redirect {derived!r}: its display spells the form it names; "
-                f"drop the [{target}]"
-            ), True
-        elif not valid:
-            yield item, f"\\Redirect target {target!r} is not a headword or a form", False
-        else:
-            yield item, None, True
-
-
-def check_redirect_displays(
-    macros: list[Macro],
-    children: dict[Macro, list[Macro]],
-    headwords: dict[str, Macro],
-    forms: dict[str, Macro],
-) -> Iterator[tuple[Macro, str]]:
-    """A redirect prints the display of the variant or form it stands for,
-    colour included: \\Redirect{\\cp{fke}yä}[fko] for fko's variant
-    \\cp{fke}yä. A redirect matching no variant or form by spelling is left
-    to check_variants; one of a display with alternatives or optional
-    letters, (ay)\\cp{stam}pe, writes one of its spellings."""
-    def shown(display: str) -> str:
-        """A display as printed, but for a typed number and runs of spaces."""
-        return " ".join(SUPERSCRIPT_PATTERN.sub("", display).split())
-
-    # target anchor -> displays of the variants and the form it holds; a
-    # form's variant is the form's
-    displays: dict[str, list[str]] = defaultdict(list)
-    for macro in macros:
-        owner = enclosing_form(macro) or enclosing_headword(macro) if macro.name in VARIANTS else None
-        if owner is not None:
-            displays[anchor_of(owner)].append(macro.arguments[0].text)
-    for anchor, form in forms.items():
-        displays[anchor].append(form.arguments[1].text)
-
-    for macro in macros:
-        if macro.name != "Redirect":
-            continue
-        display = macro.arguments[0].text
-        spelled = word_forms(display)
-        items = [child for child in children[macro] if child.container is macro.arguments[1] and child.name == "Ref"]
-        candidates = {
-            shown(candidate)
-            for reference, _, valid in redirect_targets(macro, items, headwords, forms)
-            if valid
-            for candidate in displays.get(anchor_of(reference), ())
-            if word_forms(candidate) & spelled and not ALTERNATIVES_PATTERN.search(candidate)
-        }
-        if candidates and shown(display) not in candidates:
-            yield macro, (
-                f"\\Redirect {display.strip()!r} prints otherwise than the variant or form it "
-                f"stands for, {' or '.join(map(repr, sorted(candidates)))}: write it alike, colour included"
-            )
 
 
 def check_variant_case_order(
@@ -4550,13 +4469,13 @@ def check_regular_case_variants(
 
 
 def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """Variants in the entries and forms, and the redirects that send their
-    spelling to the headword or the form. Every form has a redirect of its
-    own spelling, unless it is a regular number form: that one, and a regular
-    number variant, has none. A variant pronounced like its head's first pronunciation
-    has an empty body; sibling variants name their cases in case order; a
-    plural and its short plural are two variants, never (ay); a count noun's
-    short plural spelled like another word has its redirect."""
+    """Variants in the entries and forms; the build makes their redirects
+    (generated_redirects). A variant pronounced like its head's first
+    pronunciation has an empty body; sibling variants name their cases in case
+    order; a plural and its short plural are two variants, never (ay); a
+    \\Variant* is no number form; no \\Variant+ is written (the build decides a
+    variant's redirect: generated_redirects); two headwords do not give each
+    other as a variant. The \\Redirects: check_declared_redirects."""
     children = children_of(macros)
 
     headwords = {
@@ -4564,53 +4483,7 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         for macro in macros
         if macro.name == "Headword"
     }
-    forms = {
-        macro.arguments[0].text.strip(): macro
-        for macro in macros
-        if macro.name == FORM_MACRO
-    }
-    spelled_headwords: set[str] = set()
-    for macro in headwords.values():
-        spelled_headwords |= word_forms(macro.arguments[1].text)
-    # (spelling, headword or form anchor) -> labels of each redirect sending it there
-    redirected: dict[tuple[str, str], list[str]] = defaultdict(list)
     inherited = inherited_labels(macros)
-    regular = regular_number_forms(macros, headwords, forms, inherited)
-
-    for macro in macros:
-        if macro.name != "Redirect":
-            continue
-        display, targets = macro.arguments
-        if macro.option is not None:
-            yield from check_label_list(macro, VARIANT_LABELS, macro.option)
-        if not display.text.strip():
-            yield macro, "\\Redirect has an empty display"
-        items = [
-            child for child in children[macro]
-            if child.container is targets and child.name == "Ref"
-        ]
-        if HAND_PERIOD_PATTERN.match(macro.source, macro.end):
-            yield macro, "\\Redirect must not end in a hand-written period; the macro sets it"
-        if not items or any(len(item.arguments) > 1 for item in items):
-            yield macro, "\\Redirect targets are anchors, separated by commas"
-        elif len(items) > 1:
-            yield macro, (
-                "\\Redirect has one target: the spelling is a variant of one word, "
-                "the other words its headword or variant"
-            )
-        for reference, message, valid in redirect_targets(macro, items, headwords, forms):
-            if message is not None:
-                yield reference, message
-            if not valid:
-                continue
-            for form in word_forms(display.text):
-                target = reference.arguments[0].text.strip()
-                redirected[(form, target)].append(variant_labels(macro))
-                if (form, target) in regular:
-                    yield macro, (
-                        f"\\Redirect of {form!r}, a regular number form of {target!r}: "
-                        "the reader takes the prefix off, drop it"
-                    )
 
     # two headwords each giving the other as a variant: one word, one headword
     variant_of: dict[str, set[str]] = defaultdict(set)
@@ -4630,35 +4503,9 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             if anchor < other and spelling_of[anchor] & variant_of[other]:
                 yield macro, (
                     f"headwords {anchor!r} and {other!r} give each other as a variant: "
-                    "one is the headword, the other its variant with a \\Redirect"
+                    "one is the headword, the other only its variant"
                 )
 
-    beside = spellings_beside_their_headword(macros, headwords, forms)
-    for macro in macros:
-        if macro.name != "Redirect" or macro.parent is not None:
-            continue
-        anchor = macro.arguments[1].text.strip()
-        spellings = word_forms(macro.arguments[0].text)
-        if spellings and all((spelling, anchor) in beside for spelling in spellings):
-            of = (
-                f"the form {anchor!r}"
-                if anchor in forms and spellings <= word_forms(forms[anchor].arguments[1].text)
-                else f"{', '.join(map(repr, sorted(spellings)))}, a variant of {anchor!r},"
-            )
-            yield macro, f"\\Redirect of {of} stands beside its headword, nothing between them: drop it"
-
-    for anchor, form in forms.items():
-        for spelling in sorted(word_forms(form.arguments[1].text) - spelled_headwords):
-            if (spelling, anchor) in beside or (spelling, anchor) in regular:
-                continue
-            if (spelling, anchor) not in redirected:
-                yield form, (
-                    f"form {anchor!r} has no \\Redirect of its spelling {spelling!r}: "
-                    f"\\Redirect{{..}}, or \\Redirect{{..}}[{anchor}] where it is spelled otherwise"
-                )
-
-    yield from check_short_plural_redirects(macros, headwords, forms, redirected)
-    yield from check_redirect_displays(macros, children, headwords, forms)
     yield from check_variant_case_order(macros, inherited)
     yield from check_regular_case_variants(macros, inherited)
     yield from check_variant_bodies(macros, children)
@@ -4686,103 +4533,53 @@ def check_variants(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             )
         if remainder(macro, macro.arguments[1], children[macro], VARIANT_BODY).strip():
             yield macro, "\\Variant body may hold only \\Pronunciation and \\Reef"
-        if entry is None or not word.strip():
-            continue
-        anchor = entry.arguments[0].text.strip()
-        own = word_forms(entry.arguments[1].text)
-        form = enclosing_form(macro)
-        if form is not None:
-            # a variant in a form redirects to the form, and needs no
-            # redirect where it is spelled like the form
-            anchor = form.arguments[0].text.strip()
-            own |= word_forms(form.arguments[1].text)
-        for spelling in sorted(word_forms(word) - own):
-            labels = redirected.get((spelling, anchor))
-            if macro.name == "Variant*":
-                if labels is not None:
-                    yield macro, (
-                        f"\\Variant* {spelling!r} is marked regular but has a "
-                        f"\\Redirect to {anchor!r}; drop the * or the redirect"
-                    )
-                continue
-            if spelling in spelled_headwords or (spelling, anchor) in regular | beside:
-                continue
-            if labels is None:
-                yield macro, (
-                    f"\\Variant {spelling!r} has no headword of its spelling and no "
-                    f"\\Redirect of its spelling to {anchor!r}"
-                )
-            elif inherited.get(macro, variant_labels(macro)) not in labels:
-                yield macro, (
-                    f"\\Variant {spelling!r} has the label "
-                    f"{inherited.get(macro, variant_labels(macro)) or 'none'!r}"
-                    f"{' (from the variant before it)' if macro in inherited else ''}, its \\Redirect "
-                    f"{' or '.join(repr(label or 'none') for label in labels)}"
-                )
+        if macro.plus:
+            yield macro, (
+                f"\\{macro.name}+ {word.strip()!r}: drop the +; a variant spelled like another "
+                "headword is redirected, write \\Variant* where it is that headword's own word"
+            )
+    yield from check_declared_redirects(macros)
 
 
-def spellings_beside_their_headword(
-    macros: list[Macro], headwords: dict[str, Macro], forms: dict[str, Macro],
-) -> set[tuple[str, str]]:
-    """The spellings of forms and variants that sort right beside their
-    headword, each with the anchor its redirect would name: the form's, or
-    that of the headword or form a variant stands in. No headword or other
-    redirect stands between (the redirects of the headword's own forms and
-    variants not counted), and the spelling is in the headword's letter and
-    no other headword's or form's. A variant in a form is measured against the
-    headword's line, as the form is. A redirect there would send the reader to
-    the next line, so they have none."""
-    keys = entry_keys(macros)
-    by_path: dict[Path, list[tuple[Macro, CollationKey]]] = defaultdict(list)
-    for macro, (key, _) in keys.items():
-        by_path[macro.path].append((macro, key))
-    spelled: dict[str, set[str]] = defaultdict(set)
-    for anchor, macro in chain(headwords.items(), forms.items()):
-        for word in word_forms(macro.arguments[1].text):
-            spelled[word].add(anchor)
-    # (display, IPA, the anchor its redirect names, the headword it stands beside)
-    measured: list[tuple[str, str | None, str, Macro | None]] = [
-        (form.arguments[1].text, main_ipa(form.arguments[-1].text), anchor, enclosing_headword(form))
-        for anchor, form in forms.items()
-    ]
+def check_declared_redirects(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """A \\Redirects[labels]{display} in a head declares one more redirect to
+    its headword or form, under labels a variant takes: one the build makes of
+    nothing else. Not of the entry's own spelling, and not one it generates
+    anyway: of a variant or form of the entry, or of the noun's short plural
+    under the same labels."""
+    generated = [redirect for redirect in generated_redirects(macros) if redirect.kind != DECLARED]
     for macro in macros:
-        if macro.name != "Variant":
+        if macro.name != "Redirects":
             continue
-        owner = enclosing_form(macro) or enclosing_headword(macro)
-        if owner is not None:
-            measured.append((
-                macro.arguments[0].text, main_ipa(macro.arguments[1].text),
-                anchor_of(owner), enclosing_headword(macro),
-            ))
-    beside: set[tuple[str, str]] = set()
-    for display, ipa, anchor, head in measured:
-        if head is None or head not in keys:
+        display = macro.arguments[0].text
+        if macro.option is not None:
+            yield from check_label_list(macro, VARIANT_LABELS, macro.option)
+        head = enclosing_headword(macro)
+        if head is None:
+            yield macro, "\\Redirects must be inside an entry's head"
             continue
-        own = {anchor_of(head)} | {
-            other for other, macro in forms.items() if enclosing_headword(macro) is head
-        }
-        line = [
-            (macro, key) for macro, key in by_path[head.path]
-            if macro is head or macro.name != "Redirect"
-            or not {t.strip() for t in macro.arguments[1].text.split(",")} <= own
-        ]
-        index = next(i for i, (macro, _) in enumerate(line) if macro is head)
-        head_key = line[index][1]
-        key = collation_key(headword_word(display), ipa)
-        if not key or not head_key or key[0] != head_key[0]:
+        spellings = word_forms(display)
+        if not spellings:
+            yield macro, "\\Redirects has an empty display"
             continue
-        if key >= head_key:
-            following = line[index + 1][1] if index + 1 < len(line) else None
-            stands_beside = following is None or following > key
-        else:
-            preceding = line[index - 1][1] if index > 0 else None
-            stands_beside = preceding is None or preceding < key
-        if stands_beside:
-            beside |= {
-                (spelling, anchor) for spelling in word_forms(display)
-                if not spelled[spelling] - {anchor}
-            }
-    return beside
+        owner = enclosing_form(macro) or head
+        if spellings & (word_forms(head.arguments[1].text) | word_forms(owner.arguments[1].text)):
+            yield macro, (
+                f"\\Redirects {display.strip()!r} spells its own headword: it would send the "
+                "reader where they stand; drop it"
+            )
+            continue
+        labels = variant_labels(macro)
+        for redirect in generated:
+            if redirect.head is not head or not word_forms(redirect.display) & spellings:
+                continue
+            if redirect.kind == SHORT_PLURAL and redirect.labels != labels:
+                continue
+            yield macro, (
+                f"\\Redirects {display.strip()!r}: the build makes this redirect itself, of the "
+                f"{redirect.kind} {redirect.display.strip()!r}; drop it"
+            )
+            break
 
 
 COUNT_NOUN_TYPES = {"n.", "countable n.", "rarely countable n."}
@@ -4811,21 +4608,88 @@ def entry_labels(macros: list[Macro], names: tuple[str, ...]) -> dict[Macro, lis
     return labels
 
 
-def check_short_plural_redirects(
-    macros: list[Macro],
-    headwords: dict[str, Macro],
-    forms: dict[str, Macro],
-    redirected: dict[tuple[str, str], list[str]],
-) -> Iterator[tuple[Macro, str]]:
-    """A count noun's regular short plural spelled like another headword or
-    form has its \\Redirect[short pl.] to the noun (huru, the short plural of
-    kuru), as the authoring reference asks of a regular number form spelled
-    like another word, an affix too (eng, the short plural of 'eng, like ‹eng›;
-    ti of txi like -ti). A name takes no plural."""
+# The kinds of redirect the build generates.
+FORM_REDIRECT = "form"
+VARIANT_REDIRECT = "variant"
+SHORT_PLURAL = "short plural"
+DECLARED = "declared redirect"
+
+
+@dataclass(frozen=True, eq=False)
+class GeneratedRedirect:
+    """A redirect the build generates: its kind, the macro it is made of (the
+    form, the variant, the noun's \\Headword for a short plural, the
+    \\Redirects), its display and labels, the anchor of the headword or form
+    it names, its headword, and whether it is dropped where it would stand
+    right beside its headword."""
+    kind: str
+    made_of: Macro
+    display: str
+    labels: str
+    target: str
+    head: Macro
+    beside: bool
+
+
+def generated_redirects(macros: list[Macro]) -> list[GeneratedRedirect]:
+    """The redirects the build generates and keeps, as dictionary.sty's
+    \\DictionaryLetters makes them; a letter file holds none.
+
+    One of each \\Form's display to the form, and of each \\Variant's to the
+    headword or form it stands in, with the labels it prints (inherited
+    labels too); none for a \\Variant*, a variant spelled like the headword or
+    form it stands in, a form spelled like a headword, or a regular number
+    form (regular_number_forms). A variant spelled like another headword is
+    redirected all the same (fta under futa); one that is that headword's own
+    word is a \\Variant* (me+ under mune). Then a count noun's (not a
+    name's) short plural, its word lenited, where another headword, form or
+    variant is spelled so and no redirect of it under short pl. is made yet,
+    its display the spelling; then one of each \\Redirects. Of the forms' and
+    variants' redirects, those that would stand right beside their headword
+    are dropped (beside_their_headword)."""
+    headwords = {anchor_of(macro): macro for macro in macros if macro.name == "Headword"}
+    forms = {anchor_of(macro): macro for macro in macros if macro.name == FORM_MACRO}
+    inherited = inherited_labels(macros)
+    regular = regular_number_forms(macros, headwords, forms, inherited)
+    spelled_headwords: set[str] = set()
+    for macro in headwords.values():
+        spelled_headwords |= word_forms(macro.arguments[1].text)
+    # spelling -> the anchors of the headwords and forms spelled so, and of
+    # the headwords and forms holding a variant spelled so
     spelled: dict[str, set[str]] = defaultdict(set)
     for anchor, macro in chain(headwords.items(), forms.items()):
         for word in word_forms(macro.arguments[1].text):
             spelled[word].add(anchor)
+    variant_spelled: dict[str, set[str]] = defaultdict(set)
+
+    redirects: list[GeneratedRedirect] = []
+    for macro in macros:
+        head = enclosing_headword(macro)
+        if head is None:
+            continue
+        if macro.name == FORM_MACRO:
+            target = anchor_of(macro)
+            display = macro.arguments[1].text
+            if any(
+                word not in spelled_headwords and (word, target) not in regular
+                for word in word_forms(display)
+            ):
+                redirects.append(GeneratedRedirect(FORM_REDIRECT, macro, display, "", target, head, True))
+        elif macro.name in VARIANTS:
+            owner = enclosing_form(macro) or head
+            target = anchor_of(owner)
+            display = macro.arguments[0].text
+            words = word_forms(display)
+            for word in words:
+                variant_spelled[word].add(target)
+            if macro.name != "Variant":
+                continue
+            labels = inherited.get(macro, variant_labels(macro))
+            own = word_forms(owner.arguments[1].text)
+            if any(word not in own and (word, target) not in regular for word in words):
+                redirects.append(GeneratedRedirect(VARIANT_REDIRECT, macro, display, labels, target, head, True))
+
+    made = {(word, redirect.target, redirect.labels) for redirect in redirects for word in word_forms(redirect.display)}
     found = entry_labels(macros, ("Grammar", "Category"))
     for anchor, macro in headwords.items():
         labels = {
@@ -4836,14 +4700,59 @@ def check_short_plural_redirects(
             continue
         for word in sorted(word_forms(macro.arguments[1].text)):
             short = short_plural(word) if " " not in word else None
-            if short is None or not spelled[short] - {anchor}:
+            if short is None or not (spelled[short] | variant_spelled[short]) - {anchor}:
                 continue
-            if "short pl." not in redirected.get((short, anchor), []):
-                yield macro, (
-                    f"the short plural {short!r} of {anchor!r} is spelled like "
-                    f"{', '.join(repr(other) for other in sorted(spelled[short] - {anchor}))}: "
-                    f"\\Redirect[short pl.]{{..}}[{anchor}]"
-                )
+            if (short, anchor, "short pl.") in made:
+                continue
+            made.add((short, anchor, "short pl."))
+            redirects.append(GeneratedRedirect(SHORT_PLURAL, macro, short, "short pl.", anchor, macro, False))
+
+    for macro in macros:
+        head = enclosing_headword(macro)
+        if macro.name == "Redirects" and head is not None:
+            owner = enclosing_form(macro) or head
+            redirects.append(GeneratedRedirect(
+                DECLARED, macro, macro.arguments[0].text, variant_labels(macro), anchor_of(owner), head, False,
+            ))
+
+    dropped = beside_their_headword(macros, redirects, spelled)
+    return [redirect for redirect in redirects if redirect not in dropped]
+
+
+def beside_their_headword(
+    macros: list[Macro], redirects: list[GeneratedRedirect], spelled: dict[str, set[str]],
+) -> set[GeneratedRedirect]:
+    """The redirects the build drops for standing right beside their
+    headword, where one would send the reader to the next line: of those
+    dropped so (GeneratedRedirect.beside), each under its headword's first
+    grapheme, spelled like no headword or form but the one it names, with
+    nothing between it and its headword but redirects to the headword or its
+    forms, or redirects dropped; round after round, until none is dropped.
+    Headwords and redirects sort together across all files (entry_keys);
+    spelled is each spelling's headword and form anchors."""
+    keys = entry_keys(macros, redirects)
+    order = sorted(keys, key=lambda entry: keys[entry][0])
+    place = {entry: index for index, entry in enumerate(order)}
+    dropped: set[GeneratedRedirect] = set()
+    changed = True
+    while changed:
+        changed = False
+        for redirect in redirects:
+            if not redirect.beside or redirect in dropped or redirect.head not in keys:
+                continue
+            key, head_key = keys[redirect][0][0], keys[redirect.head][0][0]
+            if not key or not head_key or key[0] != head_key[0]:
+                continue
+            if any(spelled[word] - {redirect.target} for word in word_forms(redirect.display)):
+                continue
+            low, high = sorted((place[redirect], place[redirect.head]))
+            if all(
+                isinstance(entry, GeneratedRedirect) and (entry in dropped or entry.head is redirect.head)
+                for entry in order[low + 1 : high]
+            ):
+                dropped.add(redirect)
+                changed = True
+    return dropped
 
 
 def spellings_with_ipa(macro: Macro, children: dict[Macro, list[Macro]]) -> Iterator[tuple[str, str | None]]:
@@ -4859,54 +4768,60 @@ def spellings_with_ipa(macro: Macro, children: dict[Macro, list[Macro]]) -> Iter
         yield from spellings_with_ipa(child, children)
 
 
-def entry_keys(macros: list[Macro]) -> dict[Macro, tuple[CollationKey, str | None]]:
-    """Each headword and redirect standing at the top of a file, with its
-    collation key and the IPA the key was taken from. A redirect has no IPA of
-    its own: it takes that of the spelling it shares with the form or headword
-    it points at, or with a variant or dialect form in it, the form first; with
+# How the build orders headwords and redirects of one collation key: a word,
+# a prefix, an infix, a suffix; lowercase before capitalised; an anchor
+# without a number before a written one; a headword before a redirect; then
+# as they are read.
+SortKey = tuple[CollationKey, int, int, int, int, int]
+
+
+def entry_keys(
+    macros: list[Macro], redirects: list[GeneratedRedirect],
+) -> dict[Macro | GeneratedRedirect, tuple[SortKey, str | None]]:
+    """Each headword and generated redirect with the key the build sorts it
+    by, and the IPA the key was taken from. A redirect has no IPA of its own:
+    it takes that of the spelling it shares with the form or headword it
+    names, or with a variant or dialect form in it, the form first; with
     none, its key is the spelling alone and its IPA None."""
     children = children_of(macros)
     anchored = {
         anchor_of(macro): macro for macro in macros if macro.name in ("Headword", FORM_MACRO)
     }
 
-    keys: dict[Macro, tuple[CollationKey, str | None]] = {}
-    for macro in macros:
-        if macro.parent is not None or macro.name not in ("Headword", "Redirect"):
-            continue
-        word = headword_word(display_of(macro))
-        if macro.name == "Headword":
-            ipa = main_ipa(macro.arguments[2].text)
+    def ties(display: str) -> tuple[int, int]:
+        written = spelling(display)
+        if "<" in written or "‹" in written:
+            affix = 2
+        elif written.startswith("-"):
+            affix = 3
+        elif written.endswith(("-", "+")):
+            affix = 1
         else:
-            spelled = word_forms(display_of(macro))
-            targets = [
-                anchored[anchor_of(child)]
-                for child in reversed(children[macro])
-                if child.name == "Ref" and anchor_of(child) in anchored
-            ]
-            ipa = next(
-                (
-                    candidate_ipa
-                    for target in targets
-                    for display, candidate_ipa in spellings_with_ipa(target, children)
-                    if candidate_ipa is not None and word_forms(display) & spelled
-                ),
-                None,
-            )
-        keys[macro] = (collation_key(word, ipa), ipa)
+            affix = 0
+        return affix, int(written != written.lower())
+
+    keys: dict[Macro | GeneratedRedirect, tuple[SortKey, str | None]] = {}
+    headwords = [macro for macro in macros if macro.name == "Headword" and macro.parent is None]
+    for index, macro in enumerate(headwords):
+        display = display_of(macro)
+        ipa = main_ipa(macro.arguments[2].text)
+        numbered = int(anchor_of(macro)[-1:].isdigit())
+        keys[macro] = (collation_key(headword_word(display), ipa), *ties(display), numbered, 0, index), ipa
+    for index, redirect in enumerate(redirects, len(headwords)):
+        spelled = word_forms(redirect.display)
+        target = anchored.get(redirect.target)
+        ipa = next(
+            (
+                candidate_ipa
+                for display, candidate_ipa in (spellings_with_ipa(target, children) if target else ())
+                if candidate_ipa is not None and word_forms(display) & spelled
+            ),
+            None,
+        )
+        keys[redirect] = (
+            (collation_key(headword_word(redirect.display), ipa), *ties(redirect.display), 0, 1, index), ipa
+        )
     return keys
-
-
-def check_entry_order(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """The headwords and redirects of each file in grapheme order."""
-    previous: tuple[Path, CollationKey, Macro] | None = None
-    for macro, (key, _) in entry_keys(macros).items():
-        if previous is not None and previous[0] == macro.path and key < previous[1]:
-            yield macro, (
-                f"\\{macro.name} {name_of(macro)!r} is out of order; it belongs "
-                f"before \\{previous[2].name} {name_of(previous[2])!r}"
-            )
-        previous = (macro.path, key, macro)
 
 
 FORUM_HOST = "forum.learnnavi.org"
@@ -5301,7 +5216,7 @@ def check_placement(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             head = macro if macro.name == "Headword" else enclosing_headword(macro)
             if head is not None:
                 spellings[id(head)].append(spelling(macro.arguments[1].text))
-        elif macro.name in ("Variant", "Variant*", "Reef"):
+        elif macro.name in ("Variant", "Variant*", "Reef", "Redirects"):
             head = enclosing_headword(macro)
             if head is not None:
                 spellings[id(head)].append(spelling(macro.arguments[0].text))
@@ -5641,7 +5556,7 @@ NAVI_ARGUMENTS = {
     "Derivative": 1,
     "Variant": 0,
     "Variant*": 0,
-    "Redirect": 0,
+    "Redirects": 0,
     "Headword": 1,
     FORM_MACRO: 1,
     "Reef": 0,
@@ -5703,6 +5618,13 @@ LAYOUT_MARKUP = (
     ),
     (re.compile(r"\\t\s*\{\s*\["), "a bracket inside \\t{..}: the tie is set over it; write [\\t{ts}..]"),
 )
+# A redirect written by hand in a letter file, which stops the build: it
+# generates them (generated_redirects).
+HAND_REDIRECT_PATTERN = re.compile(r"\\Redirect(?![A-Za-z])")
+HAND_REDIRECT_MESSAGE = (
+    "\\Redirect in a letter: redirects are generated from the variants and forms; "
+    "declare one more with \\Redirects[labels]{..} in the head"
+)
 # A file read, or the document's end, in a comment: left from building a part
 # of the book.
 LEFTOVER_PATTERN = re.compile(r"\\(?:input|include)\s*\{|\\end\s*\{document\}")
@@ -5760,7 +5682,7 @@ CHAPTER_MARKUP = (
     (re.compile(r"\\slash(?![A-Za-z])"), "\\slash in an entry: write /, which is set as \\slash"),
     (
         re.compile(r"\\FormMark(?![A-Za-z])"),
-        "\\FormMark: a \\Redirect names the form alone; the build adds its headword",
+        "\\FormMark: the build generates a form's redirect, its headword added",
     ),
     (re.compile(r"\\DialectForm(?![A-Za-z])"), "\\DialectForm{rn}{word}{IPA}: write \\Reef{word}{IPA}"),
     (
@@ -5824,7 +5746,7 @@ ENTRY_COMMANDS = frozenset(
 IPA_COMMANDS = frozenset({"textcorner", "t", "ae", "aeE", "optP", "s", "~", "uU"})
 OWN_MESSAGE_COMMANDS = frozenset(
     {
-        "em", "cb", "See", "ding", "slash", "FormMark", "DialectForm", "\\", "textup", "textsuperscript", "frac",
+        "em", "cb", "See", "ding", "slash", "FormMark", "Redirect", "DialectForm", "\\", "textup", "textsuperscript", "frac",
         "HL", "subitem", "hyp",
     }
 )
@@ -6237,7 +6159,7 @@ def punctuation_errors(source: str, macros: list[Macro], start: int, end: int) -
 # notes, literal readings, citations and pronunciations.
 UNREAD_AT_END = frozenset(
     {"Note", "Literally", "Source", "Grammar", "Category", "InfixSlot", "Control", "Pronunciation",
-     "Reef", "Variant", "Variant*", "Spoken", "Spoken*", "InfixPositions", "Derivatives"} | set(LISTS)
+     "Reef", "Variant", "Variant*", "Redirects", "Spoken", "Spoken*", "InfixPositions", "Derivatives"} | set(LISTS)
 )
 # A text ends in one of these; an ellipsis, whose spacing and marks no rule
 # settles yet, and a colon before the examples it introduces are let be.
@@ -6432,7 +6354,8 @@ def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]
     (FRONT_MATTER_MARKUP) and no hyphenated example the build breaks
     otherwise; no \\I{..} holding a symbol that would not copy out of the PDF
     as IPA (COPYABLE_IPA) anywhere; no \\slash, \\FormMark, \\DialectForm,
-    other markup a macro sets, or usage note by hand in a letter's entries."""
+    other markup a macro sets, or usage note by hand in a letter's entries,
+    and no \\Redirect anywhere in a letter file: the build generates them."""
     macros = list(walk(source, path, 0, len(source)))
     found = []
 
@@ -6447,6 +6370,8 @@ def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]
             found.append((match.start(), message))
     chapters = list(CHAPTER_PATTERN.finditer(source))
     letters = [chapter.span() for chapter in chapters]
+    if chapters:
+        found.extend((match.start(), HAND_REDIRECT_MESSAGE) for match in HAND_REDIRECT_PATTERN.finditer(source))
     for pattern, message in FRONT_MATTER_MARKUP:
         found.extend((match.start(), message) for match in pattern.finditer(source) if not within(letters, match))
     for match in IPA_PATTERN.finditer(source):
@@ -6492,20 +6417,20 @@ def check_leftovers(path: Path, source: str) -> Iterator[tuple[Location, str]]:
 
 
 def head_comment(macro: Macro) -> str:
-    """The comment line a head or redirect stands under: % and its spelling
+    """The comment line a head stands under: % and its spelling
     as displayed, ‹› round an infix (no homograph number, no variants)."""
     return "% " + spelling(display_of(macro)).replace("<", "‹").replace(">", "›")
 
 
 def check_head_comments(path: Path, source: str) -> Iterator[tuple[Location, str]]:
-    """In a letter, the line straight above each \\Headword and \\Redirect
-    is % and the head's spelling as displayed. source is the file as written."""
+    """In a letter, the line straight above each \\Headword is % and the
+    head's spelling as displayed. source is the file as written."""
     if not CHAPTER_PATTERN.search(source):
         return
     lines = source.splitlines()
     clean = strip_comments(source)
     for macro in walk(clean, path, 0, len(clean)):
-        if macro.name not in ("Headword", "Redirect") or not macro.complete:
+        if macro.name != "Headword" or not macro.complete:
             continue
         want = head_comment(macro)
         above = lines[macro.line - 2].strip() if macro.line > 1 else ""
@@ -6520,7 +6445,7 @@ def check_head_comments(path: Path, source: str) -> Iterator[tuple[Location, str
 # The parts of an entry, each starting a line of its own; a form's \Sense may
 # share its head's line.
 BLOCK_MACRO_PATTERN = re.compile(
-    r"\\(Headword|Redirect|Sense|Use|SubUse|Example\*?|Form|Etymology|SeeAlso|Opposite|Synonym|"
+    r"\\(Headword|Sense|Use|SubUse|Example\*?|Form|Etymology|SeeAlso|Opposite|Synonym|"
     r"Derivatives|Derivative)(?![A-Za-z*])"
 )
 
@@ -6684,10 +6609,10 @@ def check_abbreviations(labels: Collection[str], written: Collection[str]) -> li
 
 def label_items(macro: Macro) -> list[str]:
     """The labels a macro gives: a word type's or category's, a variant's,
-    redirect's or use's."""
+    \\Redirects' or use's."""
     if macro.name in ("Grammar", "Category"):
         text = macro.arguments[0].text
-    elif macro.name in VARIANTS + ("Redirect",) + LABELLED:
+    elif macro.name in VARIANTS + ("Redirects",) + LABELLED:
         text = macro.option or ""
     else:
         return []
@@ -6879,10 +6804,6 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         errors += 1
 
     for macro, message in check_final_marks([macro for macro in macros if macro.path in letter_paths]):
-        report_error(macro, message)
-        errors += 1
-
-    for macro, message in check_entry_order(macros):
         report_error(macro, message)
         errors += 1
 
