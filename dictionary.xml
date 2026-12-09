@@ -12023,8 +12023,8 @@
     <Headword>may'</Headword>
     <Pronunciation>m*ajP</Pronunciation>
     <Sense><Grammar>vtr.</Grammar> <Control>+</Control> taste.
-      <Synonym>tìng ftxì</Synonym>
       <Example source="b-renu-ayinanfyaya-senses-paradigm"><Navi>Ke new oe mivay' tsnganti a 'olem Rinil.</Navi><English>I don't want to taste the meat that <N>Rini</N> cooked.</English></Example>
+      <Synonym>tìng ftxì</Synonym>
     </Sense>
     <Sense><Grammar>vtr.</Grammar> try, try on, sample.
       <Example source="b-meetings-waterfalls"><Navi>Ngal molay' pxawpxunit Loakä a krr pekxinum?</Navi><English>When you tried on <N>Loak</N>'s armband, how tight was it?</English></Example>
@@ -20347,15 +20347,20 @@
   <Entry>
     <Headword>si</Headword>
     <Pronunciation>s*i</Pronunciation> <Grammar>v.</Grammar> <Category>unprod.</Category>
-    <Sense><emph>auxiliary, to turn a n. or adj. into a v., in established combinations only:</emph> <Ref to="tìkangkem si"/>, work. <Ref to="win si"/>, rush s.t. <emph>Grammatically vin., the logical direct object takes the dative case:</emph>
-      <Example source="b-aawa-lifyavi-amip-few-new"><Navi>Nì'i'a po tsatìkangkemvir hasey soli.</Navi><English>She finally completed the project.</English></Example>
-      <emph>Follows the non-verbal element; with</emph> <Ref to="irayo si"/> <emph>word order can be broken:</emph>
-      <Example source="ln-response-paul-frommer"><Navi>Oel ayngati kameie, ma oeyä eylan, ulte ayngaru seiyi irayo.</Navi><English>I <sc>see</sc> you, my friends, and I thank you.</English></Example>
-      <emph>Can stand alone when the non-verbal element has already been mentioned and is understood from context:</emph>
-      <Example source="ln-auxilary-verb-si-possessive-dative"><Navi>Nga tsap'alute soli srak? -- Soli.</Navi><English>Did you apologize? -- [Yes,] I did.</English></Example>
-      <emph>Negation precedes the auxiliary v.:</emph>
-      <Example source="b-new-year-new-vocabulary"><Navi>Swey lu fwa nga fìkem ke sivi nìsngum.</Navi><English>It's best that you not do this fretfully.</English></Example>
-      <Example origin="a" source="ln-collection"><Navi>Txopu rä'ä si, lu ketuwongo nì'aw.</Navi><English>Don't be afraid, it's just an alien.</English></Example>
+    <Sense><emph>auxiliary, to turn a n. or adj. into a v., in established combinations only:</emph> <Ref to="tìkangkem si"/>, work. <Ref to="win si"/>, rush s.t.
+      <Use><Label>grammatically vin., the logical direct object in the dative case</Label>
+        <Example source="b-aawa-lifyavi-amip-few-new"><Navi>Nì'i'a po tsatìkangkemvir hasey soli.</Navi><English>She finally completed the project.</English></Example>
+      </Use>
+      <Use><Label>after the non-verbal element; with <Ref to="irayo si"/> word order can be broken</Label>
+        <Example source="ln-response-paul-frommer"><Navi>Oel ayngati kameie, ma oeyä eylan, ulte ayngaru seiyi irayo.</Navi><English>I <sc>see</sc> you, my friends, and I thank you.</English></Example>
+      </Use>
+      <Use><Label>alone, the non-verbal element mentioned before and understood from context</Label>
+        <Example source="ln-auxilary-verb-si-possessive-dative"><Navi>Nga tsap'alute soli srak? -- Soli.</Navi><English>Did you apologize? -- [Yes,] I did.</English></Example>
+      </Use>
+      <Use><Label>negated, the negation before the auxiliary v.</Label>
+        <Example source="b-new-year-new-vocabulary"><Navi>Swey lu fwa nga fìkem ke sivi nìsngum.</Navi><English>It's best that you not do this fretfully.</English></Example>
+        <Example origin="a" source="ln-collection"><Navi>Txopu rä'ä si, lu ketuwongo nì'aw.</Navi><English>Don't be afraid, it's just an alien.</English></Example>
+      </Use>
       <Use><Label>special forms in <Ref to="‹äp›"/> and <Ref to="‹eyk›"/></Label>e.g. <Ref to="ioi säpi"/>, adorn oneself. <Ref to="win säpi"/>, hurry oneself. <Ref to="tìsraw seyki"/>, hurt s.o. <B>säpi</B> <emph>and its derivatives are often shortened to</emph> <I>spi</I>.</Use>
     </Sense>
   </Entry>
