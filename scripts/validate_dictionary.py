@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Validate the structure and internal links of the LaTeX dictionary sources."""
+"""Validate the structure and internal links of the dictionary: the data file
+(dictionary.xml), read as the TeX of its macros line for line, and the
+LaTeX sources."""
 
 from __future__ import annotations
 
@@ -25,6 +27,7 @@ from navi_collation import (
     headword_word,
     main_ipa,
 )
+from dictionary_xml import DATA_FILE, DataError, to_tex
 from navi_hyphenation import hyphenate, syllables
 from navi_forms import LENITION, shows as navi_shows, tokens as navi_tokens, unquoted
 
@@ -758,8 +761,9 @@ def bracketed_label(
     return None
 
 
-def find_macros(path: Path, repository: Path) -> list[Macro]:
-    source = strip_comments(path.read_text(encoding="utf-8"))
+def find_macros(path: Path, repository: Path, text: str | None = None) -> list[Macro]:
+    """The macros of a file, or of text, the file's TeX, if given."""
+    source = strip_comments(path.read_text(encoding="utf-8") if text is None else text)
     return list(walk(source, path.relative_to(repository), 0, len(source)))
 
 
@@ -4633,7 +4637,7 @@ class GeneratedRedirect:
 
 def generated_redirects(macros: list[Macro]) -> list[GeneratedRedirect]:
     """The redirects the build generates and keeps, as dictionary.sty's
-    \\DictionaryLetters makes them; a letter file holds none.
+    \\DictionaryLetters makes them; the data file holds none.
 
     One of each \\Form's display to the form, and of each \\Variant's to the
     headword or form it stands in, with the labels it prints (inherited
@@ -5618,7 +5622,7 @@ LAYOUT_MARKUP = (
     ),
     (re.compile(r"\\t\s*\{\s*\["), "a bracket inside \\t{..}: the tie is set over it; write [\\t{ts}..]"),
 )
-# A redirect written by hand in a letter file, which stops the build: it
+# A redirect written by hand among the entries, which stops the build: it
 # generates them (generated_redirects).
 HAND_REDIRECT_PATTERN = re.compile(r"\\Redirect(?![A-Za-z])")
 HAND_REDIRECT_MESSAGE = (
@@ -5806,7 +5810,7 @@ def unlisted_commands(
                 )
             continue
         yield match.start(), (
-            f"\\{name} in an entry: not a command an entry may hold (the authoring reference lists them)"
+            f"\\{name} in an entry: not a command an entry may hold (AUTHORING.md lists the elements)"
         )
 
 
@@ -6355,7 +6359,7 @@ def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]
     otherwise; no \\I{..} holding a symbol that would not copy out of the PDF
     as IPA (COPYABLE_IPA) anywhere; no \\slash, \\FormMark, \\DialectForm,
     other markup a macro sets, or usage note by hand in a letter's entries,
-    and no \\Redirect anywhere in a letter file: the build generates them."""
+    and no \\Redirect anywhere among them: the build generates them."""
     macros = list(walk(source, path, 0, len(source)))
     found = []
 
@@ -6658,10 +6662,21 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
     if repository is None:
         repository = Path(__file__).resolve().parents[1]
     source_files = sorted(repository.glob("*.tex"))
+    # each file's TeX: the data file's that of its elements, line for line
+    texts = {path: path.read_text(encoding="utf-8") for path in source_files}
+    data = repository / DATA_FILE
+    if data.exists():
+        try:
+            texts[data] = to_tex(data.read_text(encoding="utf-8"))
+        except DataError as error:
+            print(f"{error}")
+            print("Dictionary validation failed: the data file cannot be read.")
+            return 1
+        source_files.append(data)
     found = [
         macro
         for path in source_files
-        for macro in find_macros(path, repository)
+        for macro in find_macros(path, repository, texts[path])
     ]
     macros = [macro for macro in found if macro.complete]
 
@@ -6720,7 +6735,7 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         if macro.name in DERIVED_ANCHOR:
             head_spellings[spelling(macro.arguments[1].text)].append(anchor_of(macro))
     spellings = {text: anchors[0] for text, anchors in head_spellings.items() if len(anchors) == 1}
-    letters = [path for path in source_files if CHAPTER_PATTERN.search(path.read_text(encoding="utf-8"))]
+    letters = [path for path in source_files if CHAPTER_PATTERN.search(texts[path])]
     letter_paths = {path.relative_to(repository) for path in letters}
     abbreviations = Path(ABBREVIATIONS_FILE)
     table = strip_comments((repository / abbreviations).read_text(encoding="utf-8"))
@@ -6739,14 +6754,14 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
             (location, kind, message)
             for path in letters
             for location, kind, message in bold_notices(
-                path.relative_to(repository), strip_comments(path.read_text(encoding="utf-8")), spellings
+                path.relative_to(repository), strip_comments(texts[path]), spellings
             )
         ),
         (
             (location, kind, message)
             for path in letters
             for location, kind, message in italic_notices(
-                path.relative_to(repository), strip_comments(path.read_text(encoding="utf-8")), set(head_spellings)
+                path.relative_to(repository), strip_comments(texts[path]), set(head_spellings)
             )
         ),
     )
@@ -6828,13 +6843,14 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         errors += 1
 
     for path in source_files:
-        text = path.read_text(encoding="utf-8")
+        text = texts[path]
         source = strip_comments(text)
         relative = path.relative_to(repository)
         for location, message in chain(
             check_hand_markup(relative, source),
             check_leftovers(relative, text),
-            check_head_comments(relative, text),
+            # the data file's entries stand under no comment line
+            check_head_comments(relative, text) if path != data else (),
             check_source_layout(relative, text),
         ):
             report_error(location, message)

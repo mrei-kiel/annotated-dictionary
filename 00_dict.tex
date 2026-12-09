@@ -1,6 +1,7 @@
 \documentclass[11pt]{report}
 \usepackage{dictionary}
-\input{05_sources}
+% The sources and the entries.
+\DictionaryData{dictionary.xml}
 
 \begin{document}
 \title{\textbf{An Annotated Na'vi Dictionary}\DictionaryLicense \\
@@ -14,12 +15,41 @@
 \input{04_nv}
 \input{05_abbr}
 
-% The letters, all read before the first is set: the build sorts their
-% entries and generates their redirects.
-\DictionaryLetters{
-  06_apostroph, 07_a, 08_aw, 09_ay, 10_ae, 11_e, 12_ew, 13_ey, 14_f, 15_h,
-  16_i, 17_ishort, 18_k, 19_kx, 20_l, 21_m, 22_n, 23_ng, 24_o, 25_p, 26_px,
-  27_r, 28_s, 29_t, 30_tx, 31_ts, 32_u, 33_v, 34_w, 35_y, 36_z
-}
+% The letters: each entry is set in the chapter of its first grapheme.
+\DictionaryChapter{'}{Apostrophe}{' \I{P} (\emph{tìftang}, Apostrophe, Glottal Stop)}
+\DictionaryChapter{a}{A}{A \I{a}}
+\DictionaryChapter{aw}{AW}{AW \I{aw}}
+\DictionaryChapter{ay}{AY}{AY \I{aj}}
+\DictionaryChapter{ä}{Ä}{Ä \I{\ae}}
+\DictionaryChapter{e}{E}{E \I{E}}
+\DictionaryChapter{ew}{EW}{EW \I{Ew}}
+\DictionaryChapter{ey}{EY}{EY \I{Ej}}
+\DictionaryChapter{f}{F}{F \I{f} (\emph{Fä})}
+\DictionaryChapter{h}{H}{H \I{h} (\emph{Hä})}
+\DictionaryChapter{i}{I}{I \I{i}}
+\DictionaryChapter{ì}{Ì}{Ì \I{I}}
+\DictionaryChapter{k}{K}{K \I{k} (\emph{KeK})}
+\DictionaryChapter{kx}{KX}{KX \I{k'} (\emph{KxeKx})}
+\DictionaryChapter{l}{L}{L \I{l} (\emph{LeL})}
+\DictionaryChapter{m}{M}{M \I{m} (\emph{MeM})}
+\DictionaryChapter{n}{N}{N \I{n} (\emph{NeN})}
+\DictionaryChapter{ng}{NG}{NG \I{N} (\emph{NgeNg})}
+\DictionaryChapter{o}{O}{O \I{o}}
+\DictionaryChapter{p}{P}{P \I{p} (\emph{PeP})}
+\DictionaryChapter{px}{PX}{PX \I{p'} (\emph{PxePx})}
+\DictionaryChapter{r}{R}{R \I{R} (\emph{ReR})}
+\DictionaryChapter{s}{S}{S \I{s} (\emph{Sä})}
+\DictionaryChapter{t}{T}{T \I{t} (\emph{TeT})}
+\DictionaryChapter{tx}{TX}{TX \I{t'} (\emph{TxeTx})}
+\DictionaryChapter{ts}{TS}{TS \I{\t{ts}} (\emph{Tsä})}
+\DictionaryChapter{u}{U}{U \I{u/U}}
+\DictionaryChapter{v}{V}{V \I{v} (\emph{Vä})}
+\DictionaryChapter{w}{W}{W \I{w} (\emph{Wä})}
+\DictionaryChapter{y}{Y}{Y \I{j} (\emph{Yä})}
+\DictionaryChapter{z}{Z}{Z \I{z} (\emph{Zä})}
+
+% The entries, all read before the first is set: the build sorts them and
+% generates their redirects.
+\DictionaryLetters
 
 \end{document}

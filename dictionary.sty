@@ -9,10 +9,10 @@
     \PackageError { dictionary } { The~dictionary~is~built~with~pdfLaTeX~only }
       { Build~it~with~pdflatex. }
   }
-% The package's errors and warnings. The letters are read before they are
-% set (\DictionaryLetters), so TeX places everything in an entry at the line
-% of 00_dict.tex that sets them: a message names the entry being read or set
-% and the line of its \Headword in its letter file.
+% The package's errors and warnings. The entries are read before they are
+% set (\DictionaryData, \DictionaryLetters), so TeX places everything in an
+% entry at the line of 00_dict.tex that sets them: a message names the entry
+% being read or set and the line of its <Entry> in the data file.
 \tl_new:N \g__dictionary_where_tl
 \cs_new_protected:Npn \__dictionary_error:nn #1#2
   {
@@ -191,7 +191,7 @@
 \str_new:N \l__dictionary_navi_key_str
 % Commands that leave a word whole (their argument read as part of it), and
 % commands whose braced arguments are not Na'vi text: those Na'vi text may
-% hold (an entry's by the closed list in the authoring reference, the front
+% hold (an entry's by its elements, dictionary.rnc, the front
 % matter's), and those whose arguments are a key, a URL or a colour, never to
 % be hyphenated. Any other command ends a word and its argument is read.
 \tl_const:Nn \c__dictionary_navi_transparent_tl { \cp \B \emph }
@@ -2314,7 +2314,7 @@
     \__dictionary_body:nn { SubUse } {#2}
   }
 % A word formed from the headword, its formation and meaning predictable
-% (see the authoring reference): \Form[anchor]{display}{affixes}{body}, the anchor
+% (<Form> in dictionary.rnc): \Form[anchor]{display}{affixes}{body}, the anchor
 % derived from the display as a headword's, after the entry's
 % uses and before its lists. The affixes, a comma list of anchors, may also name another
 % headword the form is built with (ma + 'itan: maitan under ma); that word
@@ -2391,19 +2391,18 @@
   }
 
 % The letters, sorted, with their redirects generated.
-% \DictionaryLetters{06_apostroph, 07_a, ..} reads every letter file before
-% it sets one, each a \begin{Chapter}{bookmark}{heading} .. \end{Chapter}
-% round \Headwords in no order. Then, all in this one pass:
+% \DictionaryData{dictionary.xml} reads every entry, in no order, before
+% \DictionaryLetters sets one; each letter's chapter is a
+% \DictionaryChapter{grapheme}{bookmark}{heading} before it. Then, all in
+% this one pass:
 % 1. a dry run: each entry set into a box that is thrown away, its macros
 %    redefined to record what follows, the rest skipped: the spelling and
 %    IPA of each head, form, variant and Reef form, a variant's labels, a
 %    form's affixes, the head's word types and categories;
 % 2. the redirects generated (below);
 % 3. headwords and redirects sorted (the key below);
-% 4. each letter set, its chapter the one whose letter file's first headword
-%    sorts under the same first grapheme, its headwords and redirects in
-%    order. A headword filed under another letter is reported, and set
-%    where it sorts.
+% 4. each letter set, its chapter the one of its first grapheme, its
+%    headwords and redirects in order.
 % The sort key: the display's spelling, its letters lowercased, affix marks
 % (- + <>, ‹›), the period and digits left out, read in graphemes as
 % scripts/navi_collation.py reads them: ' a aw ay ä e ew ey f h i ì k kx l
@@ -2440,15 +2439,11 @@
 \int_new:N \g__dictionary_files_int
 \int_new:N \g__dictionary_entries_int
 \int_new:N \g__dictionary_words_int
-\NewDocumentCommand \DictionaryLetters { m }
+% \DictionaryData{dictionary.xml}, in the preamble: the sources defined, the
+% entries read; \DictionaryLetters sets them.
+\NewDocumentCommand \DictionaryData { m } { \__dictionary_xml_read:n {#1} }
+\NewDocumentCommand \DictionaryLetters { }
   {
-    \group_begin:
-      \cs_set_eq:NN \Chapter \__dictionary_read_chapter:w
-      \cs_set_eq:NN \endChapter \prg_do_nothing:
-      \cs_set_eq:NN \Headword \__dictionary_read_line:
-      \cs_set_eq:NN \Redirect \__dictionary_read_redirect:w
-      \clist_map_function:nN {#1} \__dictionary_read_file:n
-    \group_end:
     \__dictionary_dry_run:
     \tl_gclear:N \g__dictionary_where_tl
     \__dictionary_generate:
@@ -2458,22 +2453,8 @@
     \tl_gclear:N \g__dictionary_where_tl
     \iow_log:n { dictionary~sets~no~more~entries }
   }
-\cs_new_protected:Npn \__dictionary_read_file:n #1
-  {
-    \int_gincr:N \g__dictionary_files_int
-    \tl_gset:cn { g__dictionary_file \int_use:N \g__dictionary_files_int _name_tl } { #1 .tex }
-    \file_input:n {#1}
-  }
-% A \Headword's line, taken before its arguments are read (after them TeX
-% is at the entry's last line).
-\tl_new:N \g__dictionary_read_line_tl
-\cs_new_protected:Npn \__dictionary_read_line:
-  {
-    \tl_gset:Ne \g__dictionary_read_line_tl { \int_use:N \tex_inputlineno:D }
-    \__dictionary_read_headword:w
-  }
 % Where entry #1 stands, in messages: its anchor, once the dry run has
-% taken it, and its letter file and line.
+% taken it, and its line in the data file.
 \cs_new_protected:Npn \__dictionary_where:n #1
   {
     \tl_gset:Ne \g__dictionary_where_tl
@@ -2493,42 +2474,669 @@
   }
 \cs_generate_variant:Nn \__dictionary_where:n { e }
 \cs_generate_variant:Nn \__dictionary_where_redirect:n { V }
-% A letter's chapter, kept for its file; its entries are read with / active,
-% as they are set.
-\NewDocumentCommand \__dictionary_read_chapter:w { m m }
-  {
-    \tl_gset:cn { g__dictionary_file \int_use:N \g__dictionary_files_int _bookmark_tl } {#1}
-    \tl_gset:cn { g__dictionary_file \int_use:N \g__dictionary_files_int _heading_tl } {#2}
-    \char_set_catcode_active:N \/
-  }
 % An entry's field #1, of the entry just read, set to #2.
 \cs_new_protected:Npn \__dictionary_entry_gset:nn #1#2
   { \tl_gset:cn { g__dictionary_e \int_use:N \g__dictionary_entries_int _#1_tl } {#2} }
 \cs_generate_variant:Nn \__dictionary_entry_gset:nn { ne }
-\NewDocumentCommand \__dictionary_read_headword:w { o m m }
+
+% A letter's chapter: \DictionaryChapter{grapheme}{bookmark}{heading}, the
+% chapter of the entries whose first grapheme it is.
+\NewDocumentCommand \DictionaryChapter { m m m }
+  {
+    \int_gincr:N \g__dictionary_files_int
+    \tl_gset:cn { g__dictionary_file \int_use:N \g__dictionary_files_int _bookmark_tl } {#2}
+    \tl_gset:cn { g__dictionary_file \int_use:N \g__dictionary_files_int _heading_tl } {#3}
+    \__dictionary_collation:nn {#1} { }
+    \tl_gset:ce { g__dictionary_letter_ \str_head:N \l__dictionary_collation_str _tl }
+      { \int_use:N \g__dictionary_files_int }
+  }
+
+% The entries read from the data file (dictionary.xml), each into the
+% \Headword it stands for: its anchor, display and body. The file is read
+% a line at a time; a line is text and tags, a tag never spans lines. Each
+% element writes the TeX of its macro as a string, the body built up so; at
+% </Entry> display and body are rescanned with / active (scripts/
+% dictionary_xml.py writes the same TeX, for the validator). Whitespace in mixed content
+% is kept (one space, as TeX reads it), dropped in elements that hold only
+% elements (Example, Phrase, an Entry before its Headword). In a name (an
+% attribute, a headword, variant, form, affixes, reference or list) ‹› are
+% an infix's marks, written <> in TeX.
+\ior_new:N \g__dictionary_xml_ior
+\int_new:N \l__dictionary_xml_line_int
+\int_new:N \l__dictionary_xml_depth_int
+\tl_new:N \l__dictionary_xml_out_tl
+\str_new:N \l__dictionary_xml_file_str
+\str_new:N \l__dictionary_xml_top_str
+\tl_new:N \l__dictionary_xml_state_tl
+\bool_new:N \l__dictionary_xml_inname_bool
+\bool_new:N \l__dictionary_xml_empty_bool
+\tl_new:N \l__dictionary_xml_clean_tl
+\tl_new:N \l__dictionary_xml_where_tl
+\tl_new:N \l__dictionary_xml_ex_tl
+\str_new:N \l__dictionary_xml_str
+\quark_new:N \q__dictionary_xml_stop
+\quark_new:N \q__dictionary_xml_mark
+\cs_new_protected:Npn \__dictionary_xml_read:n #1
+  {
+    \str_set:Nn \l__dictionary_xml_file_str {#1}
+    \int_zero:N \l__dictionary_xml_line_int
+    \int_zero:N \l__dictionary_xml_depth_int
+    \str_clear:N \l__dictionary_xml_top_str
+    \tl_set:Nn \l__dictionary_xml_state_tl { r }
+    \bool_set_false:N \l__dictionary_xml_inname_bool
+    \bool_set_false:N \l__dictionary_xml_stop_bool
+    \__dictionary_xml_cache_check:n {#1}
+    \ior_open:Nn \g__dictionary_xml_ior {#1}
+    \ior_str_map_inline:Nn \g__dictionary_xml_ior
+      {
+        \int_incr:N \l__dictionary_xml_line_int
+        \__dictionary_xml_scan:w ##1 ~ < \q__dictionary_xml_stop >
+        \bool_if:NT \l__dictionary_xml_stop_bool { \ior_map_break: }
+      }
+    \ior_close:N \g__dictionary_xml_ior
+    \bool_if:NTF \l__dictionary_xml_cached_bool
+      { \__dictionary_xml_cache_load: }
+      {
+        \int_compare:nNnF { \l__dictionary_xml_depth_int } = { 0 }
+          { \__dictionary_error:nn { #1~ends~inside~<\l__dictionary_xml_top_str> } { } }
+        \__dictionary_xml_cache_write:
+      }
+  }
+% The cache: the entries as read, in the build folder (\jobname.dxc), for
+% the next pass. Its first line is its key, the MD5 of the data file and of
+% this package; while both stand, the next pass reads the data file's
+% sources only and the entries from the cache, a line each:
+% {where}{anchor}{display}{body}, read with / active.
+\bool_new:N \l__dictionary_xml_stop_bool
+\bool_new:N \l__dictionary_xml_cached_bool
+\str_new:N \l__dictionary_xml_key_str
+\str_new:N \l__dictionary_xml_cache_str
+\ior_new:N \g__dictionary_xml_cache_ior
+\iow_new:N \g__dictionary_xml_cache_iow
+\str_const:Ne \c__dictionary_xml_cache_str { \c_sys_jobname_str .dxc }
+\cs_new_protected:Npn \__dictionary_xml_cache_check:n #1
+  {
+    \str_set:Ne \l__dictionary_xml_key_str
+      { \file_mdfive_hash:n {#1} ~ \file_mdfive_hash:n { dictionary.sty } }
+    \bool_set_false:N \l__dictionary_xml_cached_bool
+    \file_if_exist:VT \c__dictionary_xml_cache_str
+      {
+        \ior_open:NV \g__dictionary_xml_cache_ior \c__dictionary_xml_cache_str
+        \ior_str_get:NN \g__dictionary_xml_cache_ior \l__dictionary_xml_cache_str
+        \str_if_eq:NNTF \l__dictionary_xml_cache_str \l__dictionary_xml_key_str
+          { \bool_set_true:N \l__dictionary_xml_cached_bool }
+          { \ior_close:N \g__dictionary_xml_cache_ior }
+      }
+  }
+\cs_generate_variant:Nn \file_if_exist:nT { V }
+\cs_generate_variant:Nn \ior_open:Nn { NV }
+\cs_new_protected:Npn \__dictionary_xml_cache_load:
+  {
+    \group_begin:
+      \char_set_catcode_active:N \/
+      \int_set:Nn \tex_endlinechar:D { -1 }
+      \ior_map_inline:Nn \g__dictionary_xml_cache_ior
+        { \__dictionary_xml_cached:nnnn ##1 }
+    \group_end:
+    \ior_close:N \g__dictionary_xml_cache_ior
+    \iow_log:e { dictionary~reads~its~entries~from~\c__dictionary_xml_cache_str }
+  }
+\cs_new_protected:Npn \__dictionary_xml_cached:nnnn #1#2#3#4
   {
     \int_gincr:N \g__dictionary_entries_int
     \__dictionary_entry_gset:nn { kind } { H }
-    \__dictionary_entry_gset:ne { file } { \int_use:N \g__dictionary_files_int }
-    \__dictionary_entry_gset:ne { where }
-      {
-        \tl_use:c { g__dictionary_file \int_use:N \g__dictionary_files_int _name_tl }
-        : \g__dictionary_read_line_tl
-      }
-    \IfNoValueF {#1} { \__dictionary_entry_gset:ne { written } { \tl_to_str:n {#1} } }
-    \__dictionary_entry_gset:nn { display } {#2}
-    \__dictionary_entry_gset:nn { body } {#3}
+    \__dictionary_entry_gset:ne { where } { \tl_to_str:n {#1} }
+    \tl_if_empty:nF {#2} { \__dictionary_entry_gset:ne { written } { \tl_to_str:n {#2} } }
+    \__dictionary_entry_gset:nn { display } {#3}
+    \__dictionary_entry_gset:nn { body } {#4}
   }
-% A \Redirect in a letter file stops the build: the build makes them.
-\NewDocumentCommand \__dictionary_read_redirect:w { O{} m o }
+\cs_new_protected:Npn \__dictionary_xml_cache_write:
   {
-    \__dictionary_error:nn
-      { \token_to_str:N \Redirect \tl_to_str:n { {#2} } ~ in~a~letter~file }
+    \iow_open:NV \g__dictionary_xml_cache_iow \c__dictionary_xml_cache_str
+    \iow_now:NV \g__dictionary_xml_cache_iow \l__dictionary_xml_key_str
+    \int_step_inline:nn { \g__dictionary_entries_int }
       {
-        Redirects~are~generated~from~the~variants~and~forms;~
-        declare~another~with~\token_to_str:N \Redirects.
+        \iow_now:Ne \g__dictionary_xml_cache_iow
+          {
+            { \tl_to_str:v { g__dictionary_e ##1 _where_tl } }
+            {
+              \tl_if_exist:cT { g__dictionary_e ##1 _written_tl }
+                { \tl_to_str:v { g__dictionary_e ##1 _written_tl } }
+            }
+            { \tl_to_str:v { g__dictionary_e ##1 _display_tl } }
+            { \tl_to_str:v { g__dictionary_e ##1 _body_tl } }
+          }
+      }
+    \iow_close:N \g__dictionary_xml_cache_iow
+  }
+\cs_generate_variant:Nn \iow_open:Nn { NV }
+\cs_generate_variant:Nn \iow_now:Nn { NV }
+\cs_new_protected:Npn \__dictionary_xml_put:n #1
+  { \tl_build_put_right:Nn \l__dictionary_xml_out_tl {#1} }
+\cs_generate_variant:Nn \__dictionary_xml_put:n { e , V }
+% Text, and the tag after it (its first character #2), to the line's end.
+\cs_new_protected:Npn \__dictionary_xml_scan:w #1 < #2#3 >
+  {
+    \tl_if_empty:nF {#1} { \__dictionary_xml_text:n {#1} }
+    \token_if_eq_meaning:NNF #2 \q__dictionary_xml_stop
+      { \__dictionary_xml_tag:Nn #2 {#3} \__dictionary_xml_scan:w }
+  }
+\cs_new_protected:Npn \__dictionary_xml_where:
+  {
+    \tl_gset:Ne \g__dictionary_where_tl
+      { \l__dictionary_xml_file_str \c_colon_str \int_use:N \l__dictionary_xml_line_int }
+  }
+% Text: dropped where only elements stand (state r) and it is blank.
+\cs_new_protected:Npn \__dictionary_xml_text:n #1
+  {
+    \tl_if_empty:NTF \l__dictionary_xml_state_tl
+      { \__dictionary_xml_text_put:n {#1} }
+      {
+        \str_if_eq:VnTF \l__dictionary_xml_state_tl { r }
+          { \tl_if_blank:nF {#1} { \__dictionary_xml_text_put:n {#1} } }
+          {
+            \__dictionary_xml_lazy:n { }
+            \__dictionary_xml_text_put:n {#1}
+          }
       }
   }
+\cs_new_protected:Npn \__dictionary_xml_text_put:n #1
+  {
+    \bool_if:NTF \l__dictionary_xml_inname_bool
+      {
+        \str_if_in:nnTF {#1} { ‹ }
+          {
+            \str_set:Nn \l__dictionary_xml_str {#1}
+            \str_replace_all:Nnn \l__dictionary_xml_str { ‹ } { < }
+            \str_replace_all:Nnn \l__dictionary_xml_str { › } { > }
+            \__dictionary_xml_put:V \l__dictionary_xml_str
+          }
+          { \__dictionary_xml_put:n {#1} }
+      }
+      { \__dictionary_xml_put:n {#1} }
+  }
+\cs_generate_variant:Nn \str_if_eq:nnTF { Vn }
+% What a parent opens only once its content starts: a use's or derivative's
+% body brace (not before its label or display), a variant's body (before
+% its first pronunciation or Reef form). #1 the child, empty for text.
+\cs_new_protected:Npn \__dictionary_xml_lazy:n #1
+  {
+    \str_case:Vn \l__dictionary_xml_state_tl
+      {
+        { p }
+          {
+            \str_case:nnF {#1} { { Label } { } { Display } { } { Printed } { } }
+              {
+                \__dictionary_xml_put:V \c_left_brace_str
+                \tl_set:Nn \l__dictionary_xml_state_tl { o }
+              }
+          }
+        { d }
+          {
+            \str_case:nnT {#1} { { Pronunciation } { } { Reef } { } }
+              {
+                \__dictionary_xml_put:e { \c_right_brace_str \c_left_brace_str }
+                \tl_set:Nn \l__dictionary_xml_state_tl { b }
+              }
+          }
+      }
+  }
+\cs_generate_variant:Nn \str_case:nn { Vn }
+% A tag, its first character #1: </name>, <name attrs/>, <name attrs>;
+% <?..?> and <!-- .. --> are passed over.
+\cs_new_protected:Npn \__dictionary_xml_tag:Nn #1#2
+  {
+    \token_if_eq_charcode:NNTF #1 /
+      { \__dictionary_xml_close:n {#2} }
+      {
+        \token_if_eq_charcode:NNF #1 ?
+          {
+            \token_if_eq_charcode:NNF #1 !
+              { \__dictionary_xml_open:w #1#2 ~ \q__dictionary_xml_mark }
+          }
+      }
+  }
+% An opening tag: name #1, attributes #2.
+\cs_new_protected:Npn \__dictionary_xml_open:w #1 ~ #2 \q__dictionary_xml_mark
+  {
+    \bool_set_false:N \l__dictionary_xml_empty_bool
+    \tl_if_empty:nTF {#2}
+      {
+        \tl_if_in:nnTF {#1} { / }
+          {
+            \bool_set_true:N \l__dictionary_xml_empty_bool
+            \__dictionary_xml_element:w #1 \q__dictionary_xml_mark
+          }
+          { \__dictionary_xml_element:n {#1} }
+      }
+      {
+        \__dictionary_xml_attr:w #2 \q__dictionary_xml_mark = " "
+        \__dictionary_xml_element:n {#1}
+      }
+  }
+\cs_new_protected:Npn \__dictionary_xml_element:w #1 / #2 \q__dictionary_xml_mark
+  { \__dictionary_xml_element:n {#1} }
+% Attributes name="value" into \l__dictionary_xml_a_<name>_tl, ‹› as <>,
+% cleared after the element opens; a / after them closes it.
+\cs_new_protected:Npn \__dictionary_xml_attr:w #1 = " #2 "
+  {
+    \tl_if_in:nnTF {#1} { \q__dictionary_xml_mark }
+      { \tl_if_in:nnT {#1} { / } { \bool_set_true:N \l__dictionary_xml_empty_bool } }
+      {
+        \tl_trim_spaces_apply:nN {#1} \__dictionary_xml_attr_set:nn {#2}
+        \__dictionary_xml_attr:w
+      }
+  }
+\cs_new_protected:Npn \__dictionary_xml_attr_set:nn #1#2
+  {
+    \str_if_in:nnTF {#2} { ‹ }
+      {
+        \str_set:Nn \l__dictionary_xml_str {#2}
+        \str_replace_all:Nnn \l__dictionary_xml_str { ‹ } { < }
+        \str_replace_all:Nnn \l__dictionary_xml_str { › } { > }
+        \tl_set_eq:cN { l__dictionary_xml_a_ #1 _tl } \l__dictionary_xml_str
+      }
+      { \tl_set:cn { l__dictionary_xml_a_ #1 _tl } {#2} }
+    \tl_put_right:Nn \l__dictionary_xml_clean_tl { \tl_clear:c { l__dictionary_xml_a_ #1 _tl } }
+  }
+\clist_map_inline:nn
+  {
+    anchor, label, redirect, origin, source, unsourced, key, to, form, mention,
+    brackets, dialect, departs, numerator, denominator, code, site, url
+  }
+  { \tl_new:c { l__dictionary_xml_a_ #1 _tl } }
+% Element #1 opened: the parent kept, the element on top, its handler run;
+% closed at once if empty.
+\cs_new_protected:Npn \__dictionary_xml_element:n #1
+  {
+    \tl_if_empty:NF \l__dictionary_xml_state_tl { \__dictionary_xml_lazy:n {#1} }
+    \tl_set:ce { l__dictionary_xml_f \int_use:N \l__dictionary_xml_depth_int _tl }
+      {
+        { \l__dictionary_xml_top_str } { \l__dictionary_xml_state_tl }
+        \bool_if:NTF \l__dictionary_xml_inname_bool
+          { \exp_not:N \c_true_bool } { \exp_not:N \c_false_bool }
+      }
+    \int_incr:N \l__dictionary_xml_depth_int
+    \str_set:Nn \l__dictionary_xml_top_str {#1}
+    \tl_clear:N \l__dictionary_xml_state_tl
+    \cs_if_exist:cT { __dictionary_xml_name_ #1 : }
+      { \bool_set_true:N \l__dictionary_xml_inname_bool }
+    \cs_if_exist_use:cF { __dictionary_xml_open_ #1 : }
+      {
+        \__dictionary_xml_where:
+        \__dictionary_error:nn { Unknown~element~<#1> } { }
+      }
+    \l__dictionary_xml_clean_tl
+    \tl_clear:N \l__dictionary_xml_clean_tl
+    \bool_if:NT \l__dictionary_xml_empty_bool { \__dictionary_xml_close:n {#1} }
+  }
+\cs_new_protected:Npn \__dictionary_xml_close:n #1
+  {
+    \str_if_eq:VnF \l__dictionary_xml_top_str {#1}
+      {
+        \__dictionary_xml_where:
+        \__dictionary_error:nn { </#1>~closes~<\l__dictionary_xml_top_str> } { }
+      }
+    \use:c { __dictionary_xml_close_ #1 : }
+    \int_decr:N \l__dictionary_xml_depth_int
+    \exp_last_unbraced:Nv \__dictionary_xml_restore:nnN
+      { l__dictionary_xml_f \int_use:N \l__dictionary_xml_depth_int _tl }
+  }
+\cs_new_protected:Npn \__dictionary_xml_restore:nnN #1#2#3
+  {
+    \str_set:Nn \l__dictionary_xml_top_str {#1}
+    \tl_set:Nn \l__dictionary_xml_state_tl {#2}
+    \bool_set_eq:NN \l__dictionary_xml_inname_bool #3
+  }
+\cs_generate_variant:Nn \str_if_eq:nnF { Vn }
+% The parent's state, set from a child.
+\cs_new_protected:Npn \__dictionary_xml_parent_state:n #1
+  {
+    \exp_last_unbraced:Nv \__dictionary_xml_parent_state:nnNn
+      { l__dictionary_xml_f \int_eval:n { \l__dictionary_xml_depth_int - 1 } _tl } {#1}
+  }
+\cs_new_protected:Npn \__dictionary_xml_parent_state:nnNn #1#2#3#4
+  {
+    \tl_set:cn { l__dictionary_xml_f \int_eval:n { \l__dictionary_xml_depth_int - 1 } _tl }
+      { {#1} {#4} #3 }
+  }
+% An attribute's value, or nothing.
+\cs_new:Npn \__dictionary_xml_attr:n #1 { \tl_use:c { l__dictionary_xml_a_ #1 _tl } }
+% [value] of an attribute, if it has one.
+\cs_new:Npn \__dictionary_xml_opt:n #1
+  { \tl_if_empty:cF { l__dictionary_xml_a_ #1 _tl } { [ \tl_use:c { l__dictionary_xml_a_ #1 _tl } ] } }
+% * if attribute #1 is #2.
+\cs_new:Npn \__dictionary_xml_star:nn #1#2
+  { \str_if_eq:eeT { \tl_use:c { l__dictionary_xml_a_ #1 _tl } } {#2} { * } }
+\cs_new_protected:Npn \__dictionary_xml_macro:n #1
+  { \__dictionary_xml_put:e { \c_backslash_str #1 } }
+\cs_new_protected:Npn \__dictionary_xml_rbrace:
+  { \__dictionary_xml_put:V \c_right_brace_str }
+\cs_new_protected:Npn \__dictionary_xml_nothing: { }
+% The elements.
+\clist_map_inline:nn { Dictionary, Entries }
+  {
+    \cs_new_protected:cpn { __dictionary_xml_open_ #1 : }
+      { \tl_set:Nn \l__dictionary_xml_state_tl { r } }
+    \cs_new_eq:cN { __dictionary_xml_close_ #1 : } \__dictionary_xml_nothing:
+  }
+\clist_map_inline:nn
+  { Headword, Variant, Reef, Spoken, Form, Affixes, Etymology, Synonym, SeeAlso, Opposite, Redirects, Ref, Display }
+  { \cs_new_eq:cN { __dictionary_xml_name_ #1 : } \__dictionary_xml_nothing: }
+\clist_map_inline:nn
+  {
+    Grammar, Category, InfixPositions, InfixSlot, Note, Sense, Literally, Etymology,
+    Synonym, SeeAlso, Opposite, Derivatives, B, emph, cp, on, Numeral, Ordinal,
+    Scientific, Placeholder, Control, sc
+  }
+  {
+    \cs_new_protected:cpe { __dictionary_xml_open_ #1 : }
+      {
+        \exp_not:N \__dictionary_xml_put:e
+          { \exp_not:N \c_backslash_str \str_if_eq:nnTF {#1} { sc } { textsc } {#1} \exp_not:N \c_left_brace_str }
+      }
+    \cs_new_eq:cN { __dictionary_xml_close_ #1 : } \__dictionary_xml_rbrace:
+  }
+\cs_new_protected:cpn { __dictionary_xml_open_Entry: }
+  {
+    \__dictionary_xml_where:
+    \tl_set_eq:NN \l__dictionary_xml_where_tl \g__dictionary_where_tl
+    \tl_set:Nn \l__dictionary_xml_state_tl { r }
+    \int_gincr:N \g__dictionary_entries_int
+    \__dictionary_entry_gset:nn { kind } { H }
+    \__dictionary_entry_gset:nV { where } \l__dictionary_xml_where_tl
+    \tl_if_empty:NF \l__dictionary_xml_a_anchor_tl
+      { \__dictionary_entry_gset:nV { written } \l__dictionary_xml_a_anchor_tl }
+  }
+\cs_generate_variant:Nn \__dictionary_entry_gset:nn { nV }
+% The entry's TeX is built as {display}{body}, rescanned once at its end.
+\cs_new_protected:cpn { __dictionary_xml_open_Headword: }
+  {
+    \tl_build_begin:N \l__dictionary_xml_out_tl
+    \__dictionary_xml_put:V \c_left_brace_str
+  }
+\cs_new_protected:cpn { __dictionary_xml_close_Headword: }
+  {
+    \__dictionary_xml_put:e { \c_right_brace_str \c_left_brace_str }
+    \__dictionary_xml_parent_state:n { }
+  }
+\cs_new_protected:cpn { __dictionary_xml_close_Entry: }
+  {
+    \__dictionary_xml_rbrace:
+    \tl_build_end:N \l__dictionary_xml_out_tl
+    \__dictionary_xml_rescan:N \l__dictionary_xml_out_tl
+    \exp_last_unbraced:NV \__dictionary_xml_store:nn \l__dictionary_xml_out_tl
+    \tl_gclear:N \g__dictionary_where_tl
+  }
+\cs_new_protected:Npn \__dictionary_xml_store:nn #1#2
+  {
+    \__dictionary_entry_gset:nn { display } {#1}
+    \__dictionary_entry_gset:nn { body } {#2}
+  }
+% The TeX string #1 as the entry's tokens: TeX's specials in text
+% escaped, the entities replaced (each looked for first: they are rare),
+% rescanned with / active.
+\str_const:Ne \c__dictionary_xml_amp_str { \c_ampersand_str amp; }
+\str_const:Ne \c__dictionary_xml_lt_str { \c_ampersand_str lt; }
+\clist_map_inline:nn { \$ , \% , \# , \_ , \& }
+  {
+    \str_const:ce { c__dictionary_xml_ \str_item:nn {#1} { 2 } _str } { \str_item:nn {#1} { 2 } }
+  }
+\cs_new_protected:Npn \__dictionary_xml_rescan:N #1
+  {
+    \str_set:Ne \l__dictionary_xml_str { \tl_to_str:N #1 }
+    \clist_map_inline:nn { \$ , \% , \# , \_ }
+      {
+        \exp_args:NNv \tl_if_in:NnT \l__dictionary_xml_str
+          { c__dictionary_xml_ \str_item:nn {##1} { 2 } _str }
+          {
+            \str_replace_all:Nee \l__dictionary_xml_str
+              { \str_item:nn {##1} { 2 } } { \tl_to_str:n {##1} }
+          }
+      }
+    \exp_args:NNv \tl_if_in:NnT \l__dictionary_xml_str { c__dictionary_xml_&_str }
+      {
+        \str_replace_all:NVe \l__dictionary_xml_str \c__dictionary_xml_amp_str { \c_backslash_str \c_ampersand_str }
+        \str_replace_all:NVn \l__dictionary_xml_str \c__dictionary_xml_lt_str { < }
+      }
+    \tl_set_rescan:Nno #1
+      {
+        \char_set_catcode_active:N \/
+        \int_set:Nn \tex_endlinechar:D { -1 }
+      }
+      { \l__dictionary_xml_str }
+  }
+\cs_generate_variant:Nn \str_replace_all:Nnn { Nee , NVe , NVn }
+\cs_new_protected:cpn { __dictionary_xml_open_Pronunciation: }
+  { \__dictionary_xml_put:e { \c_backslash_str Pronunciation \__dictionary_xml_opt:n { label } \c_left_brace_str } }
+\cs_new_eq:cN { __dictionary_xml_close_Pronunciation: } \__dictionary_xml_rbrace:
+\cs_new_protected:cpn { __dictionary_xml_open_I: }
+  { \__dictionary_xml_put:e { \c_backslash_str I \__dictionary_xml_star:nn { brackets } { no } \c_left_brace_str } }
+\cs_new_eq:cN { __dictionary_xml_close_I: } \__dictionary_xml_rbrace:
+\cs_new_protected:cpn { __dictionary_xml_open_N: }
+  { \__dictionary_xml_put:e { \c_backslash_str N \__dictionary_xml_star:nn { mention } { yes } \c_left_brace_str } }
+\cs_new_eq:cN { __dictionary_xml_close_N: } \__dictionary_xml_rbrace:
+\cs_new_protected:cpn { __dictionary_xml_open_Reef: }
+  { \__dictionary_xml_put:e { \c_backslash_str Reef \c_left_brace_str } }
+\cs_new_eq:cN { __dictionary_xml_close_Reef: } \__dictionary_xml_nothing:
+\cs_new_protected:cpn { __dictionary_xml_open_Spoken: }
+  {
+    \__dictionary_xml_put:e
+      {
+        \c_backslash_str Spoken \__dictionary_xml_star:nn { departs } { yes }
+        \__dictionary_xml_opt:n { dialect } \c_left_brace_str
+      }
+  }
+\cs_new_eq:cN { __dictionary_xml_close_Spoken: } \__dictionary_xml_nothing:
+\cs_new_protected:cpn { __dictionary_xml_open_IPA: }
+  { \__dictionary_xml_put:e { \c_right_brace_str \c_left_brace_str } }
+\cs_new_eq:cN { __dictionary_xml_close_IPA: } \__dictionary_xml_rbrace:
+\cs_new_protected:cpn { __dictionary_xml_open_Variant: }
+  {
+    \__dictionary_xml_put:e
+      {
+        \c_backslash_str Variant \__dictionary_xml_star:nn { redirect } { no }
+        \__dictionary_xml_opt:n { label } \c_left_brace_str
+      }
+    \tl_set:Nn \l__dictionary_xml_state_tl { d }
+  }
+\cs_new_protected:cpn { __dictionary_xml_close_Variant: }
+  {
+    \str_if_eq:VnT \l__dictionary_xml_state_tl { d }
+      { \__dictionary_xml_put:e { \c_right_brace_str \c_left_brace_str } }
+    \__dictionary_xml_rbrace:
+  }
+\cs_generate_variant:Nn \str_if_eq:nnT { Vn }
+\cs_new_protected:cpn { __dictionary_xml_open_Form: }
+  { \__dictionary_xml_put:e { \c_backslash_str Form \__dictionary_xml_opt:n { anchor } \c_left_brace_str } }
+\cs_new_eq:cN { __dictionary_xml_close_Form: } \__dictionary_xml_rbrace:
+\cs_new_protected:cpn { __dictionary_xml_open_Affixes: }
+  { \__dictionary_xml_put:e { \c_right_brace_str \c_left_brace_str } }
+\cs_new_eq:cc { __dictionary_xml_close_Affixes: } { __dictionary_xml_open_Affixes: }
+\cs_new_protected:cpn { __dictionary_xml_open_Redirects: }
+  { \__dictionary_xml_put:e { \c_backslash_str Redirects \__dictionary_xml_opt:n { label } \c_left_brace_str } }
+\cs_new_eq:cN { __dictionary_xml_close_Redirects: } \__dictionary_xml_rbrace:
+\clist_map_inline:nn { Use, SubUse }
+  {
+    \cs_new_protected:cpn { __dictionary_xml_open_ #1 : }
+      {
+        \__dictionary_xml_macro:n {#1}
+        \tl_set:Nn \l__dictionary_xml_state_tl { p }
+      }
+    \cs_new_protected:cpn { __dictionary_xml_close_ #1 : }
+      {
+        \str_if_eq:VnT \l__dictionary_xml_state_tl { p }
+          { \__dictionary_xml_put:V \c_left_brace_str }
+        \__dictionary_xml_rbrace:
+      }
+  }
+\cs_new_protected:cpn { __dictionary_xml_open_Label: } { \__dictionary_xml_put:n { [ } }
+\cs_new_protected:cpn { __dictionary_xml_close_Label: }
+  {
+    \__dictionary_xml_put:e { ] \c_left_brace_str }
+    \__dictionary_xml_parent_state:n { o }
+  }
+\cs_new_protected:cpn { __dictionary_xml_open_Source: }
+  {
+    \__dictionary_xml_put:e
+      {
+        \c_backslash_str Source \__dictionary_xml_opt:n { origin }
+        \c_left_brace_str \__dictionary_xml_attr:n { key } \c_right_brace_str
+      }
+  }
+\cs_new_eq:cN { __dictionary_xml_close_Source: } \__dictionary_xml_nothing:
+\cs_new_protected:cpn { __dictionary_xml_open_Phrase: }
+  {
+    \__dictionary_xml_macro:n { Phrase }
+    \tl_set:Nn \l__dictionary_xml_state_tl { r }
+    \tl_clear:N \l__dictionary_xml_ex_tl
+  }
+\cs_new_eq:cN { __dictionary_xml_close_Phrase: } \__dictionary_xml_nothing:
+\cs_new_protected:cpn { __dictionary_xml_open_Navi: } { \__dictionary_xml_put:V \c_left_brace_str }
+\cs_new_eq:cN { __dictionary_xml_close_Navi: } \__dictionary_xml_rbrace:
+\cs_new_eq:cc { __dictionary_xml_open_English: } { __dictionary_xml_open_Navi: }
+\cs_new_protected:cpn { __dictionary_xml_close_English: }
+  {
+    \__dictionary_xml_rbrace:
+    \__dictionary_xml_put:V \l__dictionary_xml_ex_tl
+  }
+\cs_new_protected:cpn { __dictionary_xml_open_Literal: } { \__dictionary_xml_put:n { [ } }
+\cs_new_protected:cpn { __dictionary_xml_close_Literal: } { \__dictionary_xml_put:n { ] } }
+\cs_new_eq:cc { __dictionary_xml_open_Display: } { __dictionary_xml_open_Literal: }
+\cs_new_eq:cc { __dictionary_xml_close_Display: } { __dictionary_xml_close_Literal: }
+\cs_new_protected:cpn { __dictionary_xml_open_Fraction: }
+  {
+    \__dictionary_xml_put:e
+      {
+        \c_backslash_str Fraction
+        \c_left_brace_str \__dictionary_xml_attr:n { numerator } \c_right_brace_str
+        \c_left_brace_str \__dictionary_xml_attr:n { denominator } \c_right_brace_str
+      }
+  }
+\cs_new_eq:cN { __dictionary_xml_close_Fraction: } \__dictionary_xml_nothing:
+\clist_map_inline:nn { Ref, Derivative }
+  {
+    \cs_new_protected:cpn { __dictionary_xml_open_ #1 : }
+      {
+        \__dictionary_xml_put:e
+          {
+            \c_backslash_str #1 \__dictionary_xml_opt:n { form }
+            \c_left_brace_str \__dictionary_xml_attr:n { to } \c_right_brace_str
+          }
+        \tl_set:Nn \l__dictionary_xml_state_tl { p }
+      }
+  }
+\cs_new_protected:cpn { __dictionary_xml_close_Ref: }
+  { \str_if_eq:VnT \l__dictionary_xml_state_tl { o } { \__dictionary_xml_rbrace: } }
+\cs_new_eq:cc { __dictionary_xml_close_Derivative: } { __dictionary_xml_close_Use: }
+\cs_new_protected:cpn { __dictionary_xml_open_Example: }
+  {
+    \__dictionary_xml_put:e
+      { \c_backslash_str Example \__dictionary_xml_star:nn { unsourced } { yes } }
+    \tl_set:Nn \l__dictionary_xml_state_tl { r }
+    \str_if_eq:eeTF { \__dictionary_xml_attr:n { unsourced } } { yes }
+      { \tl_clear:N \l__dictionary_xml_ex_tl }
+      {
+        \tl_set:Ne \l__dictionary_xml_ex_tl
+          {
+            \__dictionary_xml_opt:n { origin }
+            \c_left_brace_str \__dictionary_xml_attr:n { source } \c_right_brace_str
+          }
+      }
+  }
+\cs_new_protected:cpn { __dictionary_xml_close_Example: }
+  { \tl_clear:N \l__dictionary_xml_ex_tl }
+\cs_new_protected:cpn { __dictionary_xml_open_VerseBreak: }
+  { \__dictionary_xml_put:e { \c_left_brace_str | \c_right_brace_str } }
+\cs_new_eq:cN { __dictionary_xml_close_VerseBreak: } \__dictionary_xml_nothing:
+\cs_new_protected:cpn { __dictionary_xml_open_shy: }
+  { \__dictionary_xml_put:e { \c_backslash_str - } }
+\cs_new_eq:cN { __dictionary_xml_close_shy: } \__dictionary_xml_nothing:
+% The sources, defined as they are read, \DefineOrigin, \DefineSite and
+% \DefineSource as they stand: <Origin code> and <Site code>, their printed code a <Printed> child and
+% the rest their description, set as TeX and run; <Source key site url
+% origin/> defined with its URL as it stands. A no-break space is TeX's ~.
+\bool_new:N \l__dictionary_xml_sources_bool
+\cs_new_protected:cpn { __dictionary_xml_open_Sources: }
+  {
+    \tl_set:Nn \l__dictionary_xml_state_tl { r }
+    \bool_set_true:N \l__dictionary_xml_sources_bool
+  }
+\cs_new_protected:cpn { __dictionary_xml_close_Sources: }
+  {
+    \bool_set_false:N \l__dictionary_xml_sources_bool
+    \bool_set_eq:NN \l__dictionary_xml_stop_bool \l__dictionary_xml_cached_bool
+  }
+\clist_map_inline:nn { Origin, Site }
+  {
+    \cs_new_protected:cpn { __dictionary_xml_open_ #1 : }
+      {
+        \tl_build_begin:N \l__dictionary_xml_out_tl
+        \__dictionary_xml_put:e
+          {
+            \c_backslash_str Define #1
+            \c_left_brace_str \__dictionary_xml_attr:n { code } \c_right_brace_str
+          }
+        \tl_set:Nn \l__dictionary_xml_state_tl { p }
+      }
+    \cs_new_protected:cpn { __dictionary_xml_close_ #1 : }
+      {
+        \use:c { __dictionary_xml_close_Use: }
+        \tl_build_end:N \l__dictionary_xml_out_tl
+        \__dictionary_xml_where:
+        \__dictionary_xml_run_source:N \l__dictionary_xml_out_tl
+        \tl_gclear:N \g__dictionary_where_tl
+      }
+  }
+\cs_new_protected:cpn { __dictionary_xml_open_Printed: } { \__dictionary_xml_put:V \c_left_brace_str }
+\cs_new_protected:cpn { __dictionary_xml_close_Printed: }
+  {
+    \__dictionary_xml_put:e { \c_right_brace_str \c_left_brace_str }
+    \__dictionary_xml_parent_state:n { o }
+  }
+\cs_new_protected:cpn { __dictionary_xml_open_href: }
+  {
+    \__dictionary_xml_put:e
+      {
+        \c_backslash_str href
+        \c_left_brace_str \__dictionary_xml_attr:n { url } \c_right_brace_str
+        \c_left_brace_str
+      }
+  }
+\cs_new_eq:cN { __dictionary_xml_close_href: } \__dictionary_xml_rbrace:
+\cs_new_protected:cpn { __dictionary_xml_open_tt: }
+  { \__dictionary_xml_put:e { \c_backslash_str texttt \c_left_brace_str } }
+\cs_new_eq:cN { __dictionary_xml_close_tt: } \__dictionary_xml_rbrace:
+\cs_new_protected:cpn { __dictionary_xml_open_sup: }
+  { \__dictionary_xml_put:e { \c_backslash_str textsuperscript \c_left_brace_str } }
+\cs_new_eq:cN { __dictionary_xml_close_sup: } \__dictionary_xml_rbrace:
+% <Source> in <Sources> defines one; in an entry it cites one.
+\cs_set_eq:cc { __dictionary_xml_cite_Source: } { __dictionary_xml_open_Source: }
+\cs_set_protected:cpn { __dictionary_xml_open_Source: }
+  {
+    \bool_if:NTF \l__dictionary_xml_sources_bool
+      {
+        \__dictionary_xml_where:
+        \use:e
+          {
+            \exp_not:N \__dictionary_define_source:nnnn
+              { \__dictionary_xml_attr:n { origin } } { \__dictionary_xml_attr:n { key } }
+              { \__dictionary_xml_attr:n { site } } { \__dictionary_xml_attr:n { url } }
+          }
+        \tl_gclear:N \g__dictionary_where_tl
+      }
+      { \use:c { __dictionary_xml_cite_Source: } }
+  }
+\str_const:Ne \c__dictionary_xml_nbsp_str
+  { \char_generate:nn { "C2 } { 12 } \char_generate:nn { "A0 } { 12 } }
+\cs_new_protected:Npn \__dictionary_xml_run_source:N #1
+  {
+    \str_set:Ne \l__dictionary_xml_str { \tl_to_str:N #1 }
+    \str_replace_all:NVV \l__dictionary_xml_str \c__dictionary_xml_nbsp_str \c_tilde_str
+    \tl_set_rescan:Nno #1 { \int_set:Nn \tex_endlinechar:D { -1 } } { \l__dictionary_xml_str }
+    #1
+  }
+\cs_generate_variant:Nn \str_replace_all:Nnn { NVV }
 
 % The dry run. Each spelling it records is a word, numbered: its kind (H a
 % headword, F a form, V a variant, R a Reef form, D a declared redirect),
@@ -2734,7 +3342,7 @@
 % The macros of an entry in the dry run: those it records, those whose
 % bodies it reads, and the rest, which it skips. The frequent ones take
 % their star and optional arguments by peeking, many times faster than
-% xparse; no space stands before a [ in the letter files.
+% xparse; no space stands before a [ in an entry.
 % #1 after an optional argument, if one follows, is skipped.
 \cs_new_protected:Npn \__dictionary_dry_opt:n #1
   { \peek_charcode:NTF [ { \__dictionary_dry_opt:nw {#1} } {#1} }
@@ -3689,20 +4297,6 @@
 \tl_new:N \g__dictionary_letter_tl
 \cs_new_protected:Npn \__dictionary_set_letters:
   {
-    % each file's letter, its first headword's first grapheme
-    \int_step_inline:nn { \g__dictionary_entries_int }
-      {
-        \str_if_eq:eeT { \__dictionary_entry:nn {##1} { kind } } { H }
-          {
-            \tl_if_exist:cF { g__dictionary_file \__dictionary_entry:nn {##1} { file } _letter_tl }
-              {
-                \tl_gset:ce { g__dictionary_file \__dictionary_entry:nn {##1} { file } _letter_tl }
-                  { \str_head:e { \__dictionary_entry:nn {##1} { key } } }
-                \tl_gset:ce { g__dictionary_letter_ \str_head:e { \__dictionary_entry:nn {##1} { key } } _tl }
-                  { \__dictionary_entry:nn {##1} { file } }
-              }
-          }
-      }
     \__dictionary_check_redirects:
     \tl_gclear:N \g__dictionary_letter_tl
     \int_step_function:nN { \g__dictionary_places_int } \__dictionary_set_place:n
@@ -3738,8 +4332,8 @@
         \tl_if_exist:cF { g__dictionary_letter_ \g__dictionary_new_letter_tl _tl }
           {
             \__dictionary_error:nn
-              { No~letter~file~for~`\__dictionary_entry:nn {#1} { display }' }
-              { Its~first~grapheme~starts~no~letter~file's~entries. }
+              { No~chapter~for~`\__dictionary_entry:nn {#1} { display }' }
+              { Its~first~grapheme~is~no~\token_to_str:N \DictionaryChapter's. }
           }
         \use:e
           {
@@ -3751,16 +4345,6 @@
       }
     \str_if_eq:eeTF { \__dictionary_entry:nn {#1} { kind } } { H }
       {
-        \str_if_eq:eeF
-          { \tl_use:c { g__dictionary_file \__dictionary_entry:nn {#1} { file } _letter_tl } }
-          { \g__dictionary_new_letter_tl }
-          {
-            \__dictionary_warning:n
-              {
-                Headword~`\__dictionary_entry:nn {#1} { anchor }'~stands~in~another~letter's~file;~
-                it~is~set~where~it~sorts
-              }
-          }
         \use:e
           {
             \exp_not:N \Headword
@@ -3831,7 +4415,7 @@
 % \Example{..}{..}[ac]{key}, \Source[ac]{key}. Print and film without a URL
 % give theirs in the definition, with an empty site: \DefineSource[dh]{dh}{}{}.
 % The URL is read as it stands, # % _ & ~ unescaped (it is no argument of
-% another command: 05_sources.tex is read in the preamble). An unknown code,
+% another command: the sources are read in the preamble). An unknown code,
 % key or a key defined twice stops the build.
 \tl_new:N \g__dictionary_code_rows_tl
 \cs_new_protected:Npn \__dictionary_define_code:nnnn #1#2#3#4
@@ -3905,6 +4489,8 @@
       }
   }
 \NewDocumentCommand { \DefineSource } { O{} m m v }
+  { \__dictionary_define_source:nnnn {#1} {#2} {#3} {#4} }
+\cs_new_protected:Npn \__dictionary_define_source:nnnn #1#2#3#4
   {
     \cs_if_exist:cTF { c__dictionary_url_#2_tl }
       { \__dictionary_error:nn { Source~#2~is~defined~twice } { } }
@@ -4104,542 +4690,8 @@
 % \Literally{text}: a literal translation, set as [lit. text].
 \NewDocumentCommand \Literally { m } { [ lit. \c_space_tl \__dictionary_text:n {#1} ] }
 
-% Entry authoring reference:
-% \begin{Chapter}{K}{K \I{k} (\emph{KeK})} .. \end{Chapter} round a letter's entries,
-%   the bookmark and the heading, the file named in \DictionaryLetters
-%   (00_dict.tex); the entries in any order, the build sorts them, and each
-%   whose first grapheme is another letter's is set there with a warning; one
-%   blank line before each entry and before
-%   \end{Chapter}, none inside an entry, never two; on the line straight
-%   above every \Headword, % and its spelling as displayed (% Kiri,
-%   % ‹eyk›, % tì- + ‹us›, % tute for tute²: no homograph number, no variants)
-% An entry holds the package's macros and of other commands only \emph, \textsc,
-%   \$ and \- (English); a plain - between English words (well-being,
-%   \on{24}-hour), which the build sets as \hyp, never \hyp by hand; tipa's \textcorner \t \ae \s \~
-%   and \uU, \aeE, \optP only in IPA (\Pronunciation, \Reef, \Spoken, \I, \I*); any other is an
-%   error, letters typed as they are (Noël); IPA copies out of the PDF as Unicode ([ʔa.ˈli.ʔæ])
-%   and holds only symbols that do (COPYABLE_IPA in scripts/validate_dictionary.py),
-%   any other (A, @, 3, \textbeltl, \s{N}) an error: give it its Unicode in
-%   dictionary.sty (\I) before an entry uses it; quotes straight and double, ``..'', `..' only
-%   inside them, no curly ’ “”, a period inside the closing quote (``no.''), none after
-%   one ending in ! or ?, no quotes round a whole translation (a use label marks a
-%   formula); no math, a dollar \$; \LINK{url}{text} only outside entries; a plain /
-%   anywhere in an entry (set as \slash, a line may break after it), no \slash
-% Punctuation: one end mark (no ?. or !.), an italic phrase's period after its
-%   brace (\emph{to solicit agreement}., an abbreviation's in it: \emph{.. of a n.}), no period after an example's last
-%   brace and no mark after a relation list's, no space before . , or ;, an
-%   ellipsis the one mark … (never \ldots, \dots or . . .), i.e., and e.g., with their periods, every digit in English
-%   in \on (I'm \on{24}), a number whole in one, no period in it, a comma only from five digits
-%   (\on{1000}, \on{10,000}); round brackets pair, `` is closed by '' and
-%   ` by ', within a gloss, note, label or translation; a gloss, a use's or
-%   sub-use's body before its first example or use, and a translation end in
-%   . ? or !, read past closing quotes and notes;
-%   a bracket's s.o. or s.t. ends nothing, hiss (at s.o.).; an ellipsis, a colon
-%   before examples, a name's gloss and a body of forms or labels alone are let be
-% Na'vi is hyphenated by the build (\__dictionary_navi:n): no \-, \mbox or \hyp in Na'vi,
-%   every word breaking by the syllable rules alone (ho-e-ta, swi-za-wit), an
-%   affix's hyphen kept to its letters (-ti, tì-), a plain - between pieces; Na'vi in
-%   English text, a name or a word in a gloss, note, use label or translation, is
-%   written \N{Neytiri}, \N{ikran}, or \B{..} in bold, a Na'vi word named in italics
-%   (the word \N*{mì}), never \emph{mì}, a Na'vi word left in a translation plain as
-%   English (I want to eat \N{teylu}); a headword's or form's spelling, or Na'vi, bare
-%   in an entry's English text is an error (an English 's outside, \N{Rini}'s, a
-%   Na'vi ending inside, \N{Sorewn'ite}), but for the English words spelled like
-%   one (to, a, way, new, ..: ENGLISH_WORDS in scripts/validate_dictionary.py);
-%   English keeps English hyphenation, and \- where it needs one
-% \Example{Oe new kivä. | Oel new futa kivä.}{I want to go.}{ln-frommerian-email}
-%   for an example citing a source key from 05_sources.tex, the origin of a line
-%   from a film or game before the key (\Example{Tsun tivam.}{..}[a]{wiki-..});
-%   | between renderings, whole sentences or phrases, / only between words of one
-%   (Oe pähem kay/maw trrpxìvi amrr.), / between a translation's alternatives, never
-%   \emph{or}; a clause with a verb in sentence form, capital and end mark (Oel pot
-%   ke spaw.), a phrase lower case without one (na aysangek afkew), the
-%   translation's first letter following the Na'vi's (a meaning in \emph aside);
-%   {|} for a verse break, the translation broken by | at
-%   the same places, never /{}; a space between an example's sentences; ' -- ' at a
-%   change of speaker (Srake? -- Kehe.), no speaker letters (A: ..), -- unspaced
-%   inside a sentence (nulkrr--txew lok), never ---; no tie (~) in an entry, a
-%   space after an abbreviation too (s.t. else, cf. French);
-%   \Example*{..}{..} when deliberately unsourced, never for Na'vi an \Example cites elsewhere (it takes
-%   that key); \Source[origin]{key} for a source of the word or a note, in a head
-%   after its last label or right after the variant it sources, its \Note between
-%   them (\Variant[coll.]{syìm}{..} \Source{..}), in a sentence after its period,
-%   never in a sense whose examples cite its key; a sentence once in an
-%   entry's head and senses and once in each of its forms, where it illustrates;
-%   every copy of a sentence (the same words, case and marks aside) carries one
-%   Na'vi text, one translation and one key, the source's own where it gives one;
-%   an example holds a form of its entry's word, or its use, a note before
-%   it or a \Note in its translation says the word is left out; a translation
-%   that hides the word (I bet for lam ngay oer) stays the source's and takes a
-%   literal reading, a \Literally on the word inside it (I bet \Literally{it
-%   seems true to me} ..), or a \Note naming the word (Drat \Note{\N*{tolaränge},
-%   with \Ref{<äng>}}!), in every copy; ‹äng› may be translated (unfortunately)
-%   but need not be, and where the source leaves it out nothing is added; a cut of a sentence keeps the source's words and translates them
-%   as its whole does (scripts/navi_forms.py the matcher);
-%   a literal reading of the whole translation the example's last argument,
-%   straight after its brace: \Example{..}{Step back!}{key}[move away you all],
-%   \Example*{..}{..}[..], set before the end mark and a closing note; lower case,
-%   no quotes, no end mark of its own, | where the Na'vi has {|}; \Literally{..}
-%   for [lit. ..] in a gloss or on a word inside a sentence, there and not as
-%   a whole reading where the reading would differ from the translation by one
-%   word or phrase (listened intently \Literally{pointedly}); a whole reading
-%   where the structure differs, the word closes the translation, or the
-%   source gives the reading whole ([= What words did she say?]); an idiom or proverb
-%   the meaning in \emph, lower case, or the idiomatic translation, then its
-%   reading: the meaning the point in a few words, the reading the image, neither
-%   repeating the other, a source's own wording kept; notes after, no quotes (\Example{..}{\emph{persistent effort ..}.}{key}[dripping
-%   water pierces a stone]), its translation free of | when it renders the meaning;
-%   a note in a translation a \Note before its end mark (Get going \Note{endearing}!),
-%   square brackets only round words supplied (only those [vegetables] that ..)
-% \Headword{t\cp{ì}n}{..}: the macro sets the display bold; its anchor is tìn, the
-%   spelling of the display: commands and braces dropped, letters as written (ì, ä,
-%   capitals: Eywa); affix marks typed as the anchor spells them, in every display
-%   (heads, variants, redirects, references): -tsyìp, nì-, ay+ (the build sets the
-%   lenition +), <eyk> (set as ‹eyk›, beside eyk), never \texttt{+} or ‹› by hand;
-%   a circumfix's display holds both parts, \Headword[tì-<us>]{tì- + <us>}{..},
-%   with its anchor written; a second head spelled alike writes its own,
-%   \Headword[kelutral2]{kelutral}{..}, and only then: the word there first keeps
-%   the bare anchor for good; a second affix spelled alike too, its number after
-%   its mark (\Headword[za-2]{za-}{..}, the base of zam beside za-, toward)
-% \Ref{tìn} links to an entry and prints the target's display; \Ref{anchor}{display}
-%   only where the display differs from the target's (a mention), never one equal to
-%   it; \Ref[form]{tsenge}{tseng} when the display is a form of the headword; homograph
-%   numbers are generated, never typed: tute prints tute¹, and \Ref{tute2} tute²; a form
-%   or inflected mention prints as it stands; an anchor's digit is only an ID;
-%   \HL{}{} only outside entries
-% Signs come from macros, never \ding by hand: \Category{flora} (botany, flora)
-%   and \Category{military} (military, combat, archery) print their sign, as
-%   \Use[flora] does; \SeeAlso prints ☞, \Opposite ⇔
-% \Etymology{tìng, nari} \Synonym{..} \SeeAlso{..} \Opposite{..} for a bracket holding
-%   only references: a comma list of anchors, \Ref only for an item with a display;
-%   an \Etymology names and shows the headword, never its short variant
-%   (kawtseng < tsenge, kesran < srane), a display only for a form of it where the
-%   word needs one, or an affix in its other shape (\Ref{-pe}{pe+}, \Ref{a-}{-a});
-%   one bracket per headword or part, in this order; \Etymology
-%   only on the headword, its targets those listing the entry under \Derivatives,
-%   but an affix (a word type pref., suf., inf. or circumfix, its headword written
-%   with an affix mark: -tsyìp, fì-, ay+, <eyk>) and si list no \Derivatives for
-%   the words built with them (sì, written as a word, lists them); a headword
-%   ending in ` si' names si in its
-%   \Etymology, or an si verb it is built on (eltur tìtxen si < eltu, -r,
-%   tìtxen si); an \Etymology names the word built on, never only under
-%   \SeeAlso (fìkintrr < fì-, kintrr), its immediate parts only (koaktan <
-%   koaktu, -an, not koak too), but a number all of its parts, factor, vol and
-%   rest by their number words (mevolaw < mune, vol, 'aw; mrrvomrr < mrr, vol,
-%   mrr), in word order, an affix after the word it sits
-%   on and an infix after the word it sits in (txewluke < txew, luke; eykil <
-%   il, <eyk>); a \Synonym is a word interchangeable in meaning (na, pxel); a
-%   \SeeAlso is listed back by its target, in a list or a reference in its text,
-%   a word the entry's text names with \Ref in no \SeeAlso of it (pxiswaway:
-%   sooner than \Ref{pxiye'rìn}) but a case ending's (-r: \Ref{-ru}),
-%   and a part of the word is \Etymology, never \SeeAlso; a \Synonym or \Opposite is listed back by its target; an
-%   \Opposite shares a word type with its entry (vtr. and vin. are both verbs,
-%   adp.+ is adp.: not 'aku vtr. and ioi n.); a word stands
-%   in one list of an entry: not in \Synonym and \Opposite both, nor in \SeeAlso
-%   beside \Etymology, \Derivatives, \Synonym or \Opposite;
-%   a repeated \SeeAlso adds a ;-group; ☞ stands only in a \SeeAlso list: a
-%   reference in a sentence is a plain \Ref (used with \Ref{tsnì}, base:
-%   \Ref{ki-}, last: \Ref{trram}, yesterday), a word with no entry plain bold
-%   (base: \B{'aw-}), never \ding{43} by hand; references alone after the
-%   gloss are a \SeeAlso
-% \Derivatives{\Derivative{anchor}{gloss, no final period}}, last in the entry; the
-%   gloss the target's gloss or a cut of it (whole items or brackets dropped,
-%   a merged \Note{a; b} cut to its leading part a, as tsala's line under a;
-%   nothing added, reordered or reworded; a word type or category label may
-%   follow: late (\Grammar{adv.}); a name's note too, Tree of Souls for
-%   Vitrautral), the same under every parent; a gloss that would repeat its
-%   parent's of another word type keeps the target's telling bracket or note
-%   (shoot (s.o./s.t.) under tem), else, or where that holds a \Ref (none in
-%   a derivative gloss), takes the target's type: kiss (\Grammar{n.}) under
-%   pom, white (\Grammar{n.}) under teyr; an affix's
-%   derivatives keep their formula (perfective past infix); what only the
-%   derivative line would say belongs in the target's entry; the
-%   target's display prints, with its homograph number; \Derivative{anchor}[display]{..}
-%   only where the display differs, never listing the target's variants
-%   (takrra/akrrta: the target's head shows them), \Derivative[form]{..}[..]{..} as on \Ref
-%   items in grapheme order of their targets;
-%   grapheme order counts kx px tx ts ng ll rr as one letter each, and aw ay ew
-%   ey only where the head's first IPA has no syllable dot inside the pair
-%   (txawew ["t'a.wEw] before txaw)
-% \Use[subjective]{..} through \Use[topical]{..} for a pronoun's case forms, in every
-%   pronoun and number form whose examples show two or more cases, each example
-%   in the use of its case, one with an enclitic adposition in a \Use[with adp.s]
-%   after them; a case form is a variant there only where it is spelled or
-%   pronounced otherwise than the word with its ending: \Variant with its redirect
-%   for one spelled otherwise (peyä, oengal), \Variant* for one only pronounced
-%   otherwise (oel [wɛl] under oe [ˈo.ɛ]); a regular one is not given (pol,
-%   ohel), its use holds the examples alone; in case order:
-%   subjective, agentive, genitive, dative, patientive, topical (topical, never
-%   topic, names the case); sibling variants of one label but their case
-%   (short pl., agent.; short pl., gen.) stand in the same order
-% \Pronunciation{"Pa.v\uU n} for the head's IPA (Forest), without brackets;
-%   a second one unlabelled for an equal alternative whose standing no source
-%   gives (oeyktìng: o."Ejk\textcorner.t*IN, "wEjk\textcorner.t*IN);
-%   \Pronunciation[coll.]{..} for a colloquial one, right after another, the whole
-%   word as the head's (vo.spI."Paw), never a fragment; \Pronunciation[stress
-%   unknown]{..} when no source gives the stress; \I{..} only in free text;
-%   every u in a closed syllable written \uU, no U and no u/U fragment;
-%   only Forest sounds (see \Pronunciation), Reef's in \Reef;
-%   a stress mark starts its syllable, at the word's start or after the syllable
-%   dot (ni."\ae, not ni"\ae);
-%   {} after a command before a letter or a space: \textcorner{} si, \ae{}N, but
-%   "sR\uU N, w\ae, never after a plain letter (Ul."da si) or a stress mark ("Ej.tu,
-%   not "{}Ej.tu); a line may
-%   break after a syllable dot, so a long IPA needs no break by hand; * for an
-%   infix's place, right before the nucleus of its syllable, in every verb and its
-%   \Reef's IPA: by the rule in its last two syllables or its one ("P*a.k*u, P*al,
-%   "PEn s*i in a phrase's verb word), else where \InfixPositions, which it then
-%   has and only then, name ("P*aw.nIm 1,1); + between a circumfix's parts (tI. + u.s)
-%   a pronunciation of one word of one syllable unstressed and its display
-%   uncoloured (t'at'); in a phrase a word of one syllable coloured whole where
-%   stressed; si, tìng and slu unstressed in a phrase, an si verb's first word
-%   and the other word of two stressed, one syllable or more ("PEn si,
-%   \cp{'en} si; t*IN "ft'I); \textcorner after a p, t, k that
-%   closes its syllable (an affix may stress its one syllable and end in a
-%   released stop, \ae.p); no space after a syllable dot; a prefix's IPA ends with a
-%   dot, a syllabic suffix's starts with one; the display's \cp on the syllable
-%   the first \Pronunciation stresses, whole as its dots divide it (\cp{teyng}la
-%   for "tEjN.la), the primary only, in a form, a variant and a \Reef form too;
-%   two primaries, each coloured, where the source stresses two and does not say
-%   one is secondary (\cp{txan}kel\cp{trr}trr, "t'an.kEl."t\s{r}.t\s{r}, and its forms),
-%   a variant said as its head and spelled alike as the head (\Variant[imperf]{\cp{'rr}ko}{});
-%   free-text IPA (\Spoken, \I, \I*) writes a closed u \uU too; an entry's \I
-%   is checked as a \Spoken's IPA is (sounds, dots, stress places, a stress on
-%   each word of two syllables or more), but a fragment, its word starting or
-%   ending in - or . (\I{"wE-}), needs no stress
-% \I{"t*a.R*on} for IPA in free text and the front matter, brackets, * and
-%   syllable dots as in \Pronunciation, never by hand (no \I{[..]}, no $\cdot$);
-%   \I*{..} for IPA without brackets: a bare symbol (\I*{\uU}), a mark (\I*{"})
-% \Reef{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]), only where Reef says the word
-%   otherwise, with the infix places (*) its Forest pronunciation marks; \Category{rn} after the word type of a word used only in Reef;
-%   every head (headword, form, variant) has its own as soon as its spelling or its IPA is not
-%   the Forest one, spelled as Reef says it: a lax ù written ù, and so in every form, variant, phrase
-%   (kavùk si) and derived word that keeps its syllable; sy and tsy of one syllable sh [S] and ch
-%   [\t{tS}] (\Reef{shawm}{S*awm}); tx, kx, px d, g, b where they start a syllable, and where they
-%   close one before such a one (\Reef{ad\cp{ge}}{ad."gE}), not after a consonant in their syllable
-%   (spxam, sp'am) nor closing a word (gitx, git'); no glottal stop between different vowels,
-%   ù against u among them, the letters on either side of it counting (\Reef{\cp{fra}u}{"fRa.u}, \Reef{nì\cp{aw}}{nI."aw});
-%   peeginùm is named in the validator. What Reef may say either way
-%   stays as the head spells it and shows in the IPA only: a glottal stop between identical vowels
-%   \optP (\Reef{rä\cp{'ä}}{R\aeE."\optP\ae}; the pseudovowels rr and ll are no vowels here, trr'ong has none), an unstressed ä \aeE (before a
-%   letter with a space, R\aeE p\textcorner."tUm), a stressed one and that of a word of one syllable
-%   \ae, as every ä of a word whose stress is unknown. A closed u, Forest's \uU, is tense (\Reef{tsun}{\t{ts}un})
-%   or lax, never \uU;
-%   a head's macros one space apart, never glued or tied (\Pronunciation{..}
-%   \Reef{..}{..} \Grammar{n.}), a \Reef before the \Grammar
-% \Variant[pl.]{ay'llngo}{} for another form of the headword, in its entry: in the head,
-%   after the pronunciation; below the head only in a pronoun's case use
-%   (\Use[agentive]{\Variant*[agent.]{oel}{..} ..}), opening a sense it is a form of
-%   (\Sense{\Grammar{intj.} \Variant[abbr.]{HRH}{..} ..}), or where ruled (sivako
-%   under sa, -tseng under tsenge); body only \Pronunciation and
-%   \Reef, empty when pronounced like the head's first \Pronunciation (tuté under
-%   tute); \Variant{\cp{tse}nge}{\Pronunciation{..}} prints or; the build makes
-%   a redirect of its spelling (see Redirects below), none where that would
-%   stand right beside its headword, nothing but redirects to the headword and
-%   its forms between them (oengeyä under oeng, labelled or not); one spelled
-%   like another word's headword redirects too (fta under futa);
-%   \Variant*[dat.]{oer}{..} for a form spelled by the rule but pronounced otherwise,
-%   and \Variant*[factor]{me+}{..} for one that is another headword's own word
-%   (me+ under mune), which get no redirect (one wholly regular is not given); a variant
-%   right after one of the same labels prints or, never \emph{or} by hand; a regular
-%   number form is not given; a plural and its short plural are two variants,
-%   \Variant[pl.]{ay\cp{sa}'u}{..} \Variant[short pl.]{\cp{sa}'u}{..}, never (ay);
-%   a number's factor and rest forms are its variants, spelled as affixes and
-%   labelled factor and rest, after the pronunciations and Reef form
-%   (\Variant[factor]{ki-}{\Pronunciation{ki.}} \Variant[rest]{-hin}{..} under
-%   kinä), their body the affix's pronunciation, a fragment, and Reef form; no
-%   word type or prod.: the hyphen and the label say it; the words built with
-%   them a \Use[factor, to form higher numbers or fractions]{..} and
-%   \Use[rest, to form higher numbers]{..} after the examples, an etymology or a
-%   form's affix list naming the number (kipxì: kinä, -pxì); a number lists no
-%   number under \Derivatives (vol none of the 63 built on it), the uses being
-%   the way in, but a power of eight the powers built on it (vol and zam:
-%   vozam; zam: zazam); the base numbers and powers a \SeeAlso to the one
-%   below and above ('aw .. kinä, vol, zam, vozam, zazam), so each number from
-%   \Numeral{9} to \Numeral{63} (volaw .. kivohin, kivohin and zam each other),
-%   none to a word their \Etymology or \Derivatives already name; each number from \Numeral{9} to \Numeral{63} a headword
-%   (volaw, mevol, mevolaw .. kivohin), \Source the counting table
-%   (b-4-tables), its ordinal a \Form with -ve; the factor and rest forms each with its
-%   redirect, ki- too, spelled like the headword ki, another word;
-%   none beside its number (mrr-, -mrr); a factor with
-%   a meaning of its own (me+, dual; pxe+, trial) and an affix used with every
-%   number (-pxì, -ve) are headwords, the factor's described there in a
-%   \Use[factor, to form higher numbers]{..}: the variant under its number
-%   is then a \Variant*[factor] (me+ under mune), with no redirect
-% Redirects are made by the build, never written (a \Redirect in a letter file
-%   stops it): a line of its own in its place in grapheme order for each \Form
-%   and each \Variant, its display the form's or variant's, colour included,
-%   with the labels the variant prints, to the headword or form it stands in, a
-%   form's printed after its headword (trr ▹ fìtrr); none for a \Variant* (oel;
-%   me+ under mune, the headword me+'s own word), a variant spelled like the
-%   headword or form it stands in, a form spelled like a headword, a number
-%   variant or form that is
-%   regular, ay+, me+ or pxe+ on its headword, its form or another of their
-%   variants, or, short pl., such a word lenited (ay'llngo, ayu, aysa'u, sal
-%   beside tsal: the reader takes the prefix off), or one that would stand right
-%   beside its headword (as \Variant says); a count noun's short plural spelled
-%   like another headword or form gets a [short pl.] redirect (fil to pil, eng
-%   to 'eng beside ‹eng›); \Redirects[trial]{pxen} in a head, after its
-%   pronunciations and Reef forms, declares one more and prints nothing (pxen
-%   under 'en); variant labels coll., short, abbr., dual, trial, pl., short
-%   pl., agent., gen., dat., pat., top., perf, imperf, pej, laud, formal,
-%   evid, factor, rest
-% \Form{\cp{pam}tsyìp}{-tsyìp}{\Pronunciation{..} \Grammar{n.} \Sense{gloss.}}
-%   for a word built from the headword with affixes (or with another headword:
-%   ma + 'itan), its formation and its meaning predictable, else a headword; a
-%   headword whose \Etymology is one word and affixes productive on the whole
-%   that build forms elsewhere is an error, unless ruled a stay in FORM_STAYS
-%   (scripts/validate_dictionary.py: its meaning not predictable, or the affix
-%   unproductive on that kind of word: fìtxan, ke'aw); a changed spelling is no
-%   bar (nì'eng under 'engeng, keltsun under letsunslu, a lenited stem: supe
-%   under tute), nor is an affix unproductive on the whole (-nay: 'eylanay,
-%   -tu: matu), what the affix entry's \Category{prod.} or
-%   {unprod.} says of it in general; a form of a word (a contraction, a short or
-%   colloquial form) is a \Variant of it, never a headword or a \Use; in its entry
-%   after the uses and before the lists, in grapheme order; its affixes a comma
-%   list of anchors, \Ref only for an affix shown otherwise than its head (kea:
-%   \Ref{a-}{-a}); its own link target, the build making a redirect of its spelling, none
-%   where that would stand right beside its headword, and none for a regular
-%   number form (ay+, me+ or pxe+ on the headword, lenited or not: ayoe, ayfo;
-%   moe, where the prefix and the word run together, and a cardinal built with
-%   me+ or pxe+ as a factor, mevol, keep theirs; the dual of a fraction, mefan,
-%   has none), nor for a variant in it that is the prefix on the headword's own
-%   variant (ayngeyä beside ngeyä, ayoengal beside oengal); body a small head with
-%   \Pronunciation and \Grammar,
-%   a \Sense with gloss, examples and \Use, then relation lists, no \Etymology or
-%   \Derivatives
-% \Grammar{n., adv.} for the word types after the pronunciation, \Category{fauna, nfp.}
-%   right after it for every other label (an affix's prod. or unprod., a number
-%   prefix's dual, trial, pl.), \InfixPositions{2,3} for a verb's infix positions,
-%   \InfixSlot{1} or \InfixSlot{pre-1} for an infix's slot; labels from the closed
-%   lists in scripts/validate_dictionary.py, in their order; in a gloss, a
-%   translation or a use label a listed label is \Grammar{conj.} or \Category{coll.}
-%   too, never \emph{conj.}; a use label writes its labels plain, \Use[flora],
-%   \Use[idiom, conv.], the macro setting a category's sign; a category is never
-%   said in words, in a note, a use label or a derivative's gloss (not for
-%   people, only for people, astronomical, slang, insult under vulg., armour
-%   under military): \Category{nfp.}; nor a use label in its example (a
-%   proverb's italic the meaning only, \emph{a method that will not work});
-%   \Note{of the body} only where the English word has another common sense
-%   (back, butt, dimple), not on lung or freckle
-% What each category covers: fauna every animal, kind of animal and part of an
-%   animal ('eng, kxetse, lini); flora every plant and part of a plant (tangek,
-%   txim), not food (fkxen); military weapons, armour and archery gear, not the
-%   words of war; astr. heavenly bodies and their events (ukyom); loan the
-%   borrowed word only, not a word built on it (weptseng); name persons and
-%   places, a name capitalised (Swotulu, Vitrautral, Pari name, loan); ofp. and
-%   nfp. for a word said only of people or never of them (kanu, hìno), never
-%   (\Note{of a person}); vulg. on insults, their derivative lines too
-%   (bastard, loser (\Category{vulg.}))
-% Word types that keep a family together: v. on si alone, other verbs vtr. or
-%   vin. (a verb that takes an object vtr., its uses without the object too);
-%   a cardinal num., adj., an ordinal ord. num., adj., a fraction
-%   num., n., num. alone only on the Human figures 'eyt and nayn and on kew; a
-%   time noun n. (txon, trr), its -am, -ay and fì- forms n., adv.; a form typed
-%   as most forms of its affix are (the ordinals in -ve ord. num., adj.); a
-%   demonstrative pn. or n. as its kin (tsapo pn., tsakem n.); \Scientific only
-%   in an entry, sense or use with flora, fauna or funga
-% Every affix says whether it is productive: \Category{prod.} or {unprod.} in its
-%   head; an affix productive only in part on each use, its condition in the
-%   label (\Use[prod., on pn.s to mean] under nì-, as sna-); case
-%   endings, infixes and number parts prod., their gloss naming what they go on
-% Marks a macro sets, one shape each: \Control{+} or \Control{-} before a perception
-%   verb's gloss, never as a use label; \Note{used with \Ref{tsnì}} for a
-%   usage note, in a head too (after a variant: \Note{no short plural}), (\emph{..})
-%   by hand no more; \Scientific{equidirus hoplites}, the genus
-%   capitalised by the macro; \Ordinal{3}; \Fraction{1}{7}; \Numeral{56}, both bases;
-%   \Spoken{\cp{ki}vol}{"ki.vol} for a word and its IPA in free text wherever the
-%   word is printed with it (never \B{..} \I{..} by hand), its IPA what its
-%   spelling spells out; \Spoken*{mehawn\cp{tsyokx}}{mawn."\t{ts}jok'} where the
-%   IPA departs from the spelling (a contraction, n before p said m), only there;
-%   its word Forest, its closed u \uU, unless it is \Spoken[Reef]{tsun}{\t{ts}un},
-%   a word said in Reef, spelled and said as a \Reef form (u or U, no \uU);
-%   \I{..} alone where the word stands nearby already (the example's Na'vi line,
-%   a \Phrase, a \B earlier in the sentence);
-%   \Phrase{lu fkoru yayayr}{to be confused} for a set phrase and its gloss, its
-%   renderings with |: \Phrase{fya'o a | a fya'o}{how}; \Placeholder{verb} where a
-%   word of a kind goes, in a phrase or in English text, never in other Na'vi:
-%   \Phrase{lu fkoru tìkin a \Placeholder{verb}}{need to \Placeholder{verb}}, `O,
-%   \Placeholder{name}', never \emph{name}; in an \Example a rendering
-%   may open with a label: \Example{trrpxì amrrve | [coll.] mrrve}{..}{key};
-%   \textsc{see} for the spiritual See; no \ding, \\, \textup, \textsuperscript,
-%   \frac or (decimal) by hand, no ! in a label
-% \Sense{gloss. \Example{..} \Use[idiom]{..}} in every headword and form with a
-%   gloss, examples or uses, at least one, and in every name; a head
-%   no gloss follows closes itself with a period (n. dh), none typed after a
-%   label: the head (\Pronunciation, \Variant, \Reef, \Grammar, \Category,
-%   \InfixPositions) before it, forms and lists after it; examples and uses only
-%   in a sense; \Grammar in the head, or in each of two or more senses when the
-%   word type differs; a lone sense prints no numeral, and a word of one sense
-%   has its \Category and \InfixPositions in the head, its lists after the
-%   \Sense; \SubUse only in a use; a lone \Use or \SubUse has a label; the
-%   gloss written in the sense, not in an unlabelled first \Use; \Sense sets the
-%   space after the head itself, none before a body opening with a comma:
-%   \Grammar{part.} \Sense{, \emph{vocative marker} ..}; a name's gloss (a
-%   \Category holding the label name, male name or female name where the source
-%   says, clan name, family name, beside loan too) a sense of its own, the name itself, what it names a
-%   \Note after it where a source says (cited) and nothing more where none does,
-%   \Category{female name} \Sense{\N{Amhul}.}, \Sense{\N{Vitrautral} \Note{Tree of
-%   Souls}.}; a clan's note calls it a Na'vi clan, Forest or Reef where a source
-%   says, after its English name or before what it does,
-%   \Sense{\N{Omatikaya} \Note{a Forest \N{Na'vi} clan}.},
-%   \Sense{\N{Sarentu} \Note{a \N{Na'vi} clan of traveling storytellers}.},
-%   \Sense{\N{Otranyu} \Note{a \N{Na'vi} clan}.}; a name sense of another word
-%   likewise, capitalised (seze: \Sense{\Category{name} \N{Seze} \Note{..}.});
-%   but a loan (name, loan) and the names ruled so (ENGLISH_NAME_GLOSSES in
-%   scripts/validate_dictionary.py: Uniltaron, Txintseng Sawtuteyä, ..) are
-%   glossed with their English name, \Sense{Berlin.}, \Sense{Dreamhunt.};
-%   in the source each \Sense on a line of its own, its gloss on the \Sense's line
-%   and each example on a line of its own, one opening a sense or use too (on the
-%   line after \Use[idiom]{, a level deeper), the body of a \Headword, \Form, \Sense,
-%   \Use, \SubUse or \Derivatives spanning lines closed by its brace alone (an
-%   argument of text closes where it ends), two spaces per brace level (a form's
-%   head and sense may share a line);
-%   every part (\Headword, \Sense, \Use, \SubUse, \Example, \Form,
-%   \Etymology, \SeeAlso, \Opposite, \Synonym, \Derivatives, \Derivative) starts
-%   its line; no tab, no trailing space, no two spaces in a line (comments too), no
-%   space just inside a brace, \Sense{see.} not \Sense{ see. } (a control space
-%   \ } prints and stays); the file ends with one newline. The validator checks it (check_source_layout);
-%   scripts/format_dictionary.py lays the letters out so
-% What a sense holds: a gloss of its own before its first use or example (an
-%   affix's function in italics, \emph{to form adv.s}.; a qualifier of the whole
-%   sense a \Note, \Sense{\Note{on Earth} country.}), never the gloss left to
-%   labelled uses; two meanings are two senses (nail, claw); two word types
-%   whose readings differ take a sense each: a verb and modal, n. or part. and
-%   intj., adv. or adj. and conj. (\Sense{\Grammar{vtr.} try, attempt (s.t.).}
-%   \Sense{\Grammar{modal} try, attempt (to do s.t.).}), unless ruled one meaning
-%   (RULED_TOGETHER in scripts/validate_dictionary.py: ketsran, \Grammar{adj., conj.},
-%   one sense, each word type a use: \Use[adj., with ..]{..} \Use[conj., ..]{..}), while labels naming one
-%   meaning stay in one \Grammar (num., adj.; vin., ph.; n., adv.; inter.,
-%   pref.); a verb that takes an object is vtr. alone, never vtr., vin., its
-%   examples without the object among the others in the one sense (pawm, kara),
-%   and has a vin. sense beside its vtr. one only where the reading differs
-%   ('efu with a predicate adj., srefey with tsnì, tspu' extend and hold out,
-%   plltxe speak and say s.t., vll point and point out);
-%   senses of different word types stand in the order of the word types' list
-%   (GRAMMAR in scripts/validate_dictionary.py: pn. before n. before adj. before
-%   adv., vin. before vtr. before modal, then conj., part., intj., then the
-%   affixes), every kind of noun (plural n.) counting as n. and
-%   a sense standing by the first word type of its \Grammar; no word
-%   type as a use label (\Use[intj.], \Use[as vin.]); no empty use; every \Use
-%   labelled but the equal ways of one sense under ftxey and wä and the \Phrase
-%   uses of nän and 'ul; a whole sentence giving advice or a general truth
-%   \Use[proverb] (Hìpey taronyu, hifwo yerik), a fixed phrase or sentence
-%   whose meaning is not the sum of its words \Use[idiom], one that comments
-%   on a single situation too (Taronyut yom smarìl), what is said as an
-%   utterance of its own in conversation \Use[conv.]: a greeting, wish,
-%   thanks or politeness (Eywa ngahu, Zola'u nìprrte'), a call, exclamation,
-%   reply, encouragement or stock question (Ne kllte!, Keftxo, Ngaru tìyawr,
-%   May' ko, X nìNa'vi slu lì'upe?), \Use[conv. idiom] where it is not
-%   literal either (Tam ke tam); wording that says what its words say and is
-%   built into a sentence is no saying, its examples among the others (lam
-%   fwa, it seems that); a rhyming saying takes its kind and a note,
-%   \Use[proverb]{\Note{rhyming expression} ..}; the dictionary's test
-%   decides, not the source's word for the saying; every idiom, proverb or
-%   formula a use of its own, the label repeated: one \Phrase or
-%   one key \Example with its variants, its short forms and the sentences
-%   that use it, two \Phrase in one such use an error; the copies of a saying
-%   take one label in every entry, none bare in a sense (one inside a case
-%   form's or a construction's use shows that use and stays); a construction
-%   with many fillers is no idiom and takes a label of its own and a
-%   \SubUse per phrase (lu's \Use[with a n. of feeling or state]);
-%   an adposition's verbs in one \Use[with verbs]{\Ref{pängkxo}{pängkxo
-%   hu}, speak with; ..} where none has examples, else a use per verb with its
-%   examples (\Use[with \Ref{kan}]{aim s.t. at s.t./s.o. \Example{..}} under ne);
-%   a relation list stands where it applies: after the
-%   entry's parts for the whole word, inside the sense or use it answers
-%   otherwise (txan's \Opposite{yol} in its use of time)
-% Wording, one form for one thing (scripts/validate_dictionary.py: check_wording):
-%   a note in a gloss a \Note before the final period, gloss \Note{..}., never after
-%   the examples (a note on one example in its translation); one bracket per slot,
-%   the complement roman (s.t.), then at most one \Note, two merged with a
-%   semicolon (\Note{a; b}), never two brackets back to back nor a note inside
-%   a governed adposition's bracket, which follows its item (adorn oneself
-%   (\Ref{fa}, with)), unless the adposition marks a noun the gloss names
-%   (play an instrument \Note{with the instrument marked by \Ref{fa}}); a word the gloss needs is not bracketed (in, from now); a note narrows the
-%   gloss (who or what it is said of, a restriction, the contrast with a
-%   neighbour: smell \Note{sensation}, the source's noun of sensation, against
-%   (sense of) smell, the -tswo ability), never restates or defines it: current, present, not current
-%   \Note{of the present time}; two words, senses or examples the English
-%   renders alike say how they differ: a \Note on each (restroom \Note{general
-%   term ..} against restroom \Note{an enclosed ..}), a use label (fu's choice
-%   question against non-choice question), a literal reading only where it is
-%   literal, never an interpretation, or one word in the gloss; examples whose
-%   use already shows the difference need nothing more; two words with a
-%   \SeeAlso to each other each so, two with one meaning a \Synonym; none invented where
-%   no source draws one; alternatives in a gloss comma items (make an
-%   excuse, make excuses), a / only inside one phrase where it saves
-%   repeating the frame and reads one way (be/feel, lose track/awareness of,
-%   work at/on), a governed adposition's too (\Ref{hu}, with/alongside), or
-%   where the source writes it (quenched/slaked); a note a noun or
-%   prepositional phrase with its
-%   articles (unique \Note{in the sense of exclusivity}), an intj.'s purpose
-%   said to .. (said to resume a conversation), a source's lit. a \Literally
-%   (steadily \Literally{without letting it move}), an implied object a
-%   complement (sing (ancient, traditional songs)), what needs a verb a use
-%   label or the gloss; a definition in italics after a gloss (chair, stool,
-%   bench; \emph{any tool ..}) of the gloss's word type, a verb phrase under a
-%   verb (\emph{of precipitation, be particularly bad}), no / and no word of the
-%   gloss again, plain register, the source's own wording kept; each gloss item after the first adds a sense
-%   or register the others lack, at most three near-synonyms, chosen to
-%   cover the examples: an agent noun in -yu its English agent noun alone
-%   (weaver, not weaver, one who weaves), a vin. verb the verb alone
-%   where English has it without an object only (fall), else with an item
-%   that shows it (change, become different; freeze, become frozen; not
-%   freeze, s.t. freezes); a use label names its condition in a few words,
-%   the construction first, then what it expresses, never used, always,
-%   mainly or can but in the ruled can be omitted in coll. speech
-%   (\Use[apposition], \Use[with a sg. n.], \Use[with \Ref{fìtsap}, for
-%   ``each other'']), and fits every example under it, one that does not
-%   in the sense or a use of its own; quotes in a gloss only round an
-%   utterance said as it stands, an intj. or conv. formula (``understood.''),
-%   or a colloquial English expression (bad person, ``bad guy.''); a
-%   construction a use label or a gloss with placeholders (look, sound, taste
-%   or smell good or bad), a coinage plain English; a complement filling a slot roman, (s.t.), (of them), (mental) health; a
-%   verb's gloss a bare infinitive (sail, not to sail; a \Phrase's gloss may
-%   take to); noun glosses bare (bite, not a bite), every item, unless the source writes the article; s.o., s.t. for a
-%   placeholder; an affix's function in italics, \emph{on n.s to mean} .. (one
-%   ending in an abbreviation takes no second period: \emph{.. of a n.}), what
-%   it goes on, then what it forms: \emph{on v.s to form agent n.s}, never to
-%   turn .. into, to describe or process to form; an
-%   infix's \emph{to form the perfective past} (to indicate for an attitude:
-%   ‹äng›, ‹ei›, ‹uy›), word types abbreviated there and in labels as the
-%   abbreviations page writes them, the plural n.s, v.s, adj.s, pn.s; a tì-
-%   noun's \Note{abstract concept}, a sä- noun's \Note{particular instance};
-%   sibling words one wording for one idea, copied, where no source words
-%   one otherwise: a le- adjective X, of its noun's gloss (lawlike, of rules;
-%   English, of the English language), the sre- and -maw time words (the
-%   time) before X, (the time) after X, length \Note{of time} (nun, yol,
-%   nunyol), a pronoun's bracket person, number, gender, register (he
-%   (\Ordinal{3} person singular masculine; deferential or ceremonial));
-%   who a word is said of \Note{of a person}, \Note{of things} after the gloss,
-%   a qualifier of the whole sense before it (\Note{on Earth} dog.); used with
-%   \Ref{tsnì}; a governed adposition Na'vi first, pairs joined by ;
-%   (\Ref{ta}, from; \Ref{yoa}, in exchange for); a verb or phrase whose
-%   experiencer or object stands in the dative \Note{with s.o./s.t. in the
-%   dative}, in the topical \Note{with s.o./s.t. in the topical}, s.o. or s.t.
-%   alone where only one fits, after a gloss item without the placeholder
-%   (accomplish \Note{with s.t. in the dative}), a placeholder in the gloss takes
-%   the case alone after it (call s.o. \Note{in the dative}, name); a double
-%   dative write (to s.o.) \Note{with s.t. and s.o. in the dative, a double
-%   dative}; an experiencer in the dative, (to s.o.)
-%   after the literal item, no note, the examples' reading after it where
-%   English makes the experiencer the subject (be amazing, be fascinating
-%   (to s.o.), amaze; become beloved (to s.o.), fall in love; smon be
-%   familiar (to s.o.)); an adj. meaning a verb
-%   with lu and the dative a \Use[with the dative and \Ref{lu}]{to trust
-%   s.o., or where every example has it the sense's note (\Note{with the
-%   dative and \Ref{lu}}); short form of; from (no colon); can be omitted in coll. speech;
-%   deferential or ceremonial; the cardinals' base and rest notes before the
-%   period, rest form of, base form of; use labels idiom, proverb, conv., conv.
-%   idiom, fig., of the weather, of astronomical bodies rising (setting), local,
-%   temporal, physical, to tell time, coll.; i.e. and e.g. without a comma,
-%   `, etc.', (or: ..); American spelling (gray, pretense, specialize,
-%   traveler, dialogs, likable, ax; towards, afterwards, burnt let be),
-%   pseudovowel, Skypeople, Skyperson, \N{Omatikaya} in English too (never
-%   Omaticaya), the People, Dreamhunt, songcord, viperwolf, soundplay, wordplay,
-%   meet-up, okay, all right; a species lower case unless a proper name
-% Entry order: a word before the affix spelled alike (e before -e, kä before kä-)
+% Writing entries: AUTHORING.md, and dictionary.rnc for each element of the
+% data file, the macro it stands for and its rules.
 
 % The licence, a note on the title: \title{\textbf{..}\DictionaryLicense ..},
 % marked by a symbol (\DictionaryMakeTitle).

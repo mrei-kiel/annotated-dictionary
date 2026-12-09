@@ -1,0 +1,781 @@
+# The dictionary's data file, dictionary.xml, in RELAX NG compact syntax.
+#
+# Each element stands for one macro of dictionary.sty; the build turns the
+# elements back into those macros, and the validator's messages name the
+# macros. Text is mixed content: whitespace in it is kept as TeX reads it (a
+# line break is a space), and only between elements that hold elements alone
+# (Entry before its Headword, Example, Phrase, Derivatives) is it dropped.
+# The reader reads a line at a time: a tag never spans lines, attributes in
+# double quotes, comments on one line; of entities only &amp; and &lt;.
+# Check: python scripts/check_schema.py
+
+default namespace = ""
+datatypes xsd = "http://www.w3.org/2001/XMLSchema-datatypes"
+
+start = Dictionary
+
+# ---------------------------------------------------------------- the file
+
+Dictionary =
+  ## The data file: the sources, then the entries.
+  element Dictionary { Sources, Entries }
+
+Entries =
+  ## The entries, in any order: the build sorts them by grapheme, kx px tx
+  ## ts ng ll rr one letter each, aw ay ew ey only where the head's first IPA
+  ## has no syllable dot inside the pair (txawew before txaw); a word before
+  ## the affix spelled alike (e before -e, kä before kä-). Each entry whose
+  ## first grapheme is another letter's is set there with a warning.
+  element Entries { Entry+ }
+
+# ---------------------------------------------------------------- values
+
+# A name: an anchor or a word as written, ‹› an infix's marks.
+name.value = xsd:string { pattern = "\S+( \S+)*" }
+# A source key: <site>-<slug from the URL>.
+key.value = xsd:string { pattern = "[a-z0-9]+(-[a-z0-9]+)*" }
+# The codes of the <Origin> rows; a new <Origin> adds its code here.
+origin.value = "a" | "a2" | "a3" | "ac" | "dh" | "fop" | "g"
+# The codes of the <Site> rows; a new <Site> adds its code here.
+site.value =
+  "b" | "ld" | "lingw" | "ll" | "ln" | "lnf" | "nova" | "pnas" | "pp" | "ppa"
+  | "pr" | "script" | "sempul" | "tn" | "wiki" | "yt"
+# Variant and redirect labels, a comma list, in this order (GRAMMAR,
+# CATEGORIES and VARIANT_LABELS in scripts/validate_dictionary.py).
+variant.labels =
+  xsd:string {
+    pattern = "(coll\.|short|abbr\.|dual|trial|pl\.|short pl\.|agent\.|gen\.|dat\.|pat\.|top\.|perf|imperf|pej|laud|formal|evid|factor|rest)(, (coll\.|short|abbr\.|dual|trial|pl\.|short pl\.|agent\.|gen\.|dat\.|pat\.|top\.|perf|imperf|pej|laud|formal|evid|factor|rest))*"
+  }
+grammar.labels =
+  xsd:string {
+    pattern = "(inter\.|num\.|ord\. num\.|pn\.|n\.|countable n\.|uncountable n\.|rarely countable n\.|plural n\.|adj\.|adv\.|v\.|vin\.|vtr\.|modal|adp\.|adp\.\+|conj\.|part\.|intj\.|onom\.|conv\.|pref\.|suf\.|inf\.|circumfix|ph\.|idiom)(, (inter\.|num\.|ord\. num\.|pn\.|n\.|countable n\.|uncountable n\.|rarely countable n\.|plural n\.|adj\.|adv\.|v\.|vin\.|vtr\.|modal|adp\.|adp\.\+|conj\.|part\.|intj\.|onom\.|conv\.|pref\.|suf\.|inf\.|circumfix|ph\.|idiom))*"
+  }
+category.labels =
+  xsd:string {
+    pattern = "(prod\.|unprod\.|dual|trial|pl\.|flora|fauna|funga|astr\.|text\.|military|name|male name|female name|family name|clan name|loan|coll\.|vulg\.|slang|fig\.|proverbial|nfp\.|ofp\.|rn)(, (prod\.|unprod\.|dual|trial|pl\.|flora|fauna|funga|astr\.|text\.|military|name|male name|female name|family name|clan name|loan|coll\.|vulg\.|slang|fig\.|proverbial|nfp\.|ofp\.|rn))*"
+  }
+
+# ---------------------------------------------------------------- sources
+
+Sources =
+  ## The codes and sources, \DefineSite, \DefineOrigin and \DefineSource
+  ## (formerly 05_sources.tex): the codes first, alphabetical, each a row of
+  ## the Abbreviations chapter in the order written; then one <Source> per
+  ## URL. A no-break space is U+00A0 (TeX's ~).
+  element Sources { (Origin | Site)*, SourceDefinition* }
+
+Origin =
+  ## \DefineOrigin{code}{printed}{description}: the work a line first
+  ## appeared in, a film, game or comic. Its <Printed> code, then the
+  ## description: a line from the film <emph>Avatar</emph> (<on>2009</on>).
+  ## A new origin adds its code to origin.value in this schema.
+  element Origin {
+    ## The code an <Example> or <Source> names in origin="..".
+    attribute code { xsd:string { pattern = "[a-z][a-z0-9]*" } },
+    Printed,
+    (text | emph | on | href)*
+  }
+
+Site =
+  ## \DefineSite{code}{printed}{description}: where a source's URL points.
+  ## Its <Printed> code, then the description: link to
+  ## <href url="https://naviteri.org/"><tt>Na'viteri</tt></href> by Dr. Frommer.
+  ## A new site adds its code to site.value in this schema.
+  element Site {
+    ## The code a <Source> names in site="..", the start of its keys.
+    attribute code { xsd:string { pattern = "[a-z][a-z0-9]*" } },
+    Printed,
+    (text | emph | on | href)*
+  }
+
+Printed =
+  ## The code as the Abbreviations chapter prints it: a<on>2</on>, a<sup>c</sup>.
+  element Printed { (text | on | sup)+ }
+
+href =
+  ## \href{url}{text}: a link in a code's description.
+  element href {
+    ## The URL, as the site writes it.
+    attribute url { xsd:anyURI },
+    (text | tt)+
+  }
+
+tt =
+  ## \texttt: a site's name in typewriter type.
+  element tt { text }
+
+sup =
+  ## \textsuperscript: a raised letter in a printed code (a<sup>c</sup>).
+  element sup { text }
+
+SourceDefinition =
+  ## \DefineSource[origin]{key}{site}{url}: one source per URL, cited by key
+  ## in <Example source=".."> and <Source key=".."/>. Print and film without
+  ## a URL give no site and URL but the origin: <Source key="dh" origin="dh"/>.
+  ## A URL is written as its site writes its links: on the site's host, a
+  ## forum topic ending in /, a forum message <topic>/msgN/#msgN, a comment
+  ## on a blog post to 2016 <post>/comment-page-1/#comment-N, ( ) ' in a
+  ## forum URL as %28 %29 %27, no host naming port :80; &amp; for &.
+  element Source {
+    ## The key: <site>-<slug from the URL>; a blog comment's or forum
+    ## message's the post's or topic's key and the id, where that is defined
+    ## (b-barter-exchange-2612). Unique.
+    attribute key { key.value },
+    (
+      (
+        ## The site the URL is on, its <Site> code.
+        attribute site { site.value },
+        ## The URL.
+        attribute url { xsd:anyURI }
+      )
+      | ## For print and film without a URL: the work, its <Origin> code.
+        attribute origin { origin.value }
+    )
+  }
+
+# ---------------------------------------------------------------- entries
+
+Entry =
+  ## \Headword[anchor]{display}{body}: one headword and all it holds. In
+  ## order: <Headword>; the head (<Pronunciation>s, <Reef>, <Variant>s,
+  ## <Redirects>, <Note>, <Source>, then <Grammar>, <Category>,
+  ## <InfixPositions>, <InfixSlot>), its elements one space apart, never
+  ## glued; the <Sense>s; the <Form>s, in grapheme order; the lists
+  ## <Etymology>, <Synonym>, <SeeAlso>, <Opposite> for the whole word; and
+  ## <Derivatives> last. A head no gloss follows closes itself with a period
+  ## (n. dh), none typed after a label.
+  element Entry {
+    ## \Headword's [anchor], the link target: written only where it is not
+    ## the display's spelling (<cp> dropped, letters as written: ì, ä,
+    ## capitals). A second head spelled alike writes its own (kelutral2), and
+    ## only then: the word there first keeps the bare anchor for good; a
+    ## second affix spelled alike its number after its mark (za-2); a
+    ## circumfix (tì-‹us›). A digit is only an ID: homograph numbers are
+    ## generated, never typed.
+    attribute anchor { name.value }?,
+    Headword,
+    Pronunciation+,
+    Reef?,
+    (Variant | Redirects | Note | SourceCitation)*,
+    Grammar?,
+    Category?,
+    InfixPositions?,
+    InfixSlot?,
+    Note?,
+    SourceCitation?,
+    Sense+,
+    Form*,
+    Etymology?,
+    Synonym?,
+    SeeAlso*,
+    Opposite?,
+    Derivatives?
+  }
+
+Headword =
+  ## \Headword's display, set bold: the word as printed, <cp> on the syllable
+  ## the first <Pronunciation> stresses, whole as its dots divide it
+  ## (<cp>teyng</cp>la for "tEjN.la), the primary only; two primaries, each
+  ## coloured, where the source stresses two and calls neither secondary. A
+  ## word of one syllable unstressed is uncoloured (t'at'). Affix marks
+  ## typed as the anchor spells them: -tsyìp, nì-, ay+ (the build sets the
+  ## lenition +), ‹eyk› (set as ‹eyk›, beside eyk); a circumfix holds both
+  ## parts, tì- + ‹us›, its anchor written. No homograph number, no variant.
+  element Headword { (text | cp)+ }
+
+Pronunciation =
+  ## \Pronunciation[label]{IPA}: the head's IPA, Forest's, in tipa notation,
+  ## without brackets. A second one unlabelled for an equal alternative whose
+  ## standing no source gives. Every u in a closed syllable \uU, no U and no
+  ## u/U fragment; only Forest sounds, Reef's in <Reef>; only symbols that
+  ## copy out of the PDF as Unicode (COPYABLE_IPA in
+  ## scripts/validate_dictionary.py). A stress mark starts its syllable, at
+  ## the word's start or after the dot (ni."\ae, not ni"\ae); {} after a
+  ## command before a letter or a space (\textcorner{} si, \ae{}N), never
+  ## after a plain letter or a stress mark; no space after a dot; a line may
+  ## break after a dot. * for an infix's place, right before the nucleus of
+  ## its syllable, in every verb: by the rule in its last two syllables or
+  ## its one ("P*a.k*u, P*al), else where <InfixPositions> names; + between a
+  ## circumfix's parts (tI. + u.s). A word of one syllable unstressed; in a
+  ## phrase a word of one syllable coloured whole where stressed, si, tìng
+  ## and slu unstressed, an si verb's other word stressed ("PEn si). \textcorner
+  ## after a p, t, k closing its syllable. A prefix's IPA ends with a dot, a
+  ## syllabic suffix's starts with one. In a <Variant>: its pronunciation.
+  element Pronunciation {
+    ## coll.: a colloquial pronunciation, right after another, the whole word
+    ## as the head's, never a fragment; stress unknown: no source gives the
+    ## stress (every ä then \ae in its <Reef>).
+    attribute label { "coll." | "stress unknown" }?,
+    text
+  }
+
+Reef =
+  ## \Reef{display}{IPA}: (RN: word [IPA]), only where Reef says the word
+  ## otherwise; before the <Grammar>, one per head. Every head (headword,
+  ## form, variant) has its own as soon as its spelling or its IPA is not
+  ## the Forest one, spelled as Reef says it: a lax ù written ù, and so in
+  ## every form, variant, phrase (kavùk si) and derived word that keeps its
+  ## syllable; sy, tsy of one syllable sh [S], ch [\t{tS}]; tx, kx, px d, g,
+  ## b where they start a syllable and where they close one before such a
+  ## one (ad<cp>ge</cp>), not after a consonant in their syllable (spxam)
+  ## nor closing a word (gitx); no glottal stop between different vowels, ù
+  ## against u among them (<cp>fra</cp>u, nì<cp>aw</cp>). What Reef may say
+  ## either way stays as the head spells it and shows in the IPA only: \optP
+  ## between identical vowels (rr and ll are no vowels here), an unstressed ä
+  ## \aeE, a stressed one, one in a word of one syllable or of unknown stress
+  ## \ae; a closed u tense (u) or lax (U), never \uU. The infix places (*)
+  ## its Forest pronunciation marks. A word used only in Reef takes
+  ## <Category>rn</Category> after its word type.
+  element Reef { (text | cp)+, IPA }
+
+IPA =
+  ## The IPA of a <Reef> form or a <Spoken> word, in tipa notation without
+  ## brackets, as in <Pronunciation>.
+  element IPA { text }
+
+Variant =
+  ## \Variant[label]{display}{body}: another form of the headword or form, in
+  ## its head after the pronunciation; below the head only in a pronoun's
+  ## case use (<Use><Label>agentive</Label><Variant redirect="no" label="agent.">oel..),
+  ## opening a sense it is a form of, or where ruled (sivako under sa, -tseng
+  ## under tsenge). The display with its <cp>; then the body, only
+  ## <Pronunciation>s and a <Reef>, none where it is said as the head's first
+  ## <Pronunciation> (tuté under tute; a variant said and spelled as the head:
+  ## <Variant label="imperf"><cp>'rr</cp>ko</Variant>). A variant without
+  ## labels prints or; one right after one of the same labels too, never
+  ## "or" by hand. A form of a word (a contraction, a short or colloquial
+  ## form) is a variant, never a headword or a use; a plural and its short
+  ## plural are two (pl., short pl.), never (ay); a regular number form is
+  ## not given. A number's factor and rest forms are its variants, spelled
+  ## as affixes, labelled factor and rest, after the pronunciations and Reef
+  ## form, their body the affix's pronunciation, a fragment; no word type.
+  ## The build makes a redirect of its spelling (see <Redirects>).
+  element Variant {
+    ## The labels it prints, a comma list in this order: coll., short, abbr.,
+    ## dual, trial, pl., short pl., agent., gen., dat., pat., top., perf,
+    ## imperf, pej, laud, formal, evid, factor, rest. Sibling variants of one
+    ## label but their case (short pl., agent.; short pl., gen.) in case order.
+    attribute label { variant.labels }?,
+    ## no: \Variant*, no redirect: a form spelled by the rule but pronounced
+    ## otherwise (oer, oel [wɛl] under oe), or one that is another headword's
+    ## own word (me+ under mune, pxe+ under pxey).
+    attribute redirect { "no" }?,
+    (text | cp)+,
+    Pronunciation*,
+    Reef?
+  }
+
+Redirects =
+  ## \Redirects[labels]{display}: one more redirect to the entry, declared in
+  ## its head after its pronunciations and Reef form; prints nothing in
+  ## place (pxen under 'en). Redirects are made by the build, never written:
+  ## a line in grapheme order for each <Form> and <Variant>, its display the
+  ## form's or variant's, colour included, with the variant's labels. None
+  ## for a <Variant redirect="no">, a variant spelled like the headword or
+  ## form it stands in, a form spelled like a headword, a regular number
+  ## variant or form (ay+, me+ or pxe+ on its headword, lenited too: ayoe,
+  ## ayfo, ay'llngo, sal beside tsal), or one that would stand right beside
+  ## its headword. A variant spelled like another headword redirects all the
+  ## same (fta under futa); a count noun's short plural spelled like another
+  ## headword or form gets a short pl. redirect (fil to pil).
+  element Redirects {
+    ## The labels it prints, as a <Variant>'s.
+    attribute label { variant.labels }?,
+    (text | cp)+
+  }
+
+Grammar =
+  ## \Grammar{n., adv.}: the word types, a comma list in the closed list's
+  ## order (GRAMMAR in scripts/validate_dictionary.py), after the
+  ## pronunciation; in each of two or more senses, first, when their types
+  ## differ. In a gloss, translation or derivative a word type named is
+  ## <Grammar>conj.</Grammar> too, never <emph>; no word type as a use
+  ## label. v. on si alone, other verbs vtr. or vin. (one that takes an
+  ## object vtr., never vtr., vin.); a cardinal num., adj., an ordinal ord.
+  ## num., adj., a fraction num., n.; num. alone only on 'eyt, nayn, kew; a
+  ## time noun n. (txon), its -am, -ay and fì- forms n., adv.; a form typed
+  ## as most forms of its affix; a demonstrative as its kin (tsapo pn.,
+  ## tsakem n.). Labels naming one meaning stay in one <Grammar> (num.,
+  ## adj.; vin., ph.; n., adv.; inter., pref.).
+  element Grammar { grammar.labels }
+
+Category =
+  ## \Category{fauna, nfp.}: every label but a word type, a comma list in
+  ## the closed list's order (CATEGORIES in scripts/validate_dictionary.py),
+  ## right after the <Grammar>; in a word of one sense in the head. flora and
+  ## military print their sign. An affix's prod. or unprod. (every affix says
+  ## which; case endings, infixes, number parts prod.), a number prefix's
+  ## dual, trial, pl. fauna: every animal, kind and part of one; flora: every
+  ## plant and part of one, not food; military: weapons, armour, archery
+  ## gear; astr.: heavenly bodies and their events; loan: the borrowed word
+  ## only; name, male name, female name, clan name, family name: persons and
+  ## places, capitalised; ofp., nfp.: said only of people, never of them
+  ## (never a note of a person); vulg.: insults, their derivative lines too.
+  ## A category is never said in words, in a note, a use label or a
+  ## derivative's gloss. In a gloss or translation a label named is
+  ## <Category>coll.</Category>, never <emph>.
+  element Category { category.labels }
+
+InfixPositions =
+  ## \InfixPositions{2,2}: a verb's two infix positions, only where the
+  ## *s of its IPA are not by the rule (last two syllables, or its one) and
+  ## then always: "P*aw.nIm 1,1.
+  element InfixPositions { xsd:string { pattern = "[0-9],[0-9]" } }
+
+InfixSlot =
+  ## \InfixSlot{1}: an infix's slot, after its word type: pre-1, 1 or 2.
+  element InfixSlot { "pre-1" | "1" | "2" }
+
+Control =
+  ## \Control{+}: (+control) or (-control), before a perception verb's
+  ## gloss, first in its sense; never as a use label.
+  element Control { "+" | "-" }
+
+Sense =
+  ## \Sense{..}: a meaning, in every headword and form with a gloss,
+  ## examples or uses, at least one, and in every name; a lone sense prints
+  ## no numeral. In order: <Grammar> where the senses' types differ,
+  ## <Category>, a <Variant> it is a form of, <Control>; the gloss, its own
+  ## before any example or use, ending in . ? or !; then <Example>s and
+  ## <Use>s, and lists that answer this sense only. Two meanings are two
+  ## senses; two word types whose readings differ a sense each, in GRAMMAR's
+  ## order (pn. before n. before adj. ...), unless ruled one meaning. A
+  ## sense opening with a comma takes no space: <Sense>, <emph>vocative
+  ## marker</emph>... A name's gloss a sense of its own, the name itself in
+  ## <N> and what it names a <Note> where a source says (<Sense><N>Vitrautral</N>
+  ## <Note>Tree of Souls</Note>.</Sense>); a clan a Na'vi clan, Forest or
+  ## Reef where a source says; a loan and ENGLISH_NAME_GLOSSES their English
+  ## name (Berlin.). Gloss: items separated by commas, each adding a sense
+  ## or register, at most three near-synonyms; a verb a bare infinitive, a
+  ## noun bare; s.o., s.t. as placeholders, a complement roman in brackets
+  ## (s.t.), one bracket per slot, then at most one <Note>; an affix's
+  ## function in italics, <emph>on v.s to form agent n.s</emph>; a
+  ## definition after the gloss in <emph>, of the gloss's word type.
+  element Sense {
+    Grammar?,
+    Category?,
+    Variant?,
+    Control?,
+    (text | gloss.inline)*,
+    (Example | Use | Synonym | SeeAlso | Opposite | text | emph | Ref)*
+  }
+
+Use =
+  ## \Use[label]{..}: a use of a sense, labelled with its condition: the
+  ## construction first, then what it expresses, in a few words (<Label>with
+  ## <Ref to="fìtsap"/>, for ``each other''</Label>), fitting every example
+  ## under it. Every use labelled but the equal ways of one sense (ftxey, wä,
+  ## the <Phrase> uses of nän, 'ul); no empty use, no lone unlabelled one.
+  ## Body: a gloss of its own, then <Example>s, <SubUse>s, and lists that
+  ## answer it. proverb: a sentence giving advice or a general truth; idiom:
+  ## a fixed phrase whose meaning is not the sum of its words; conv.: an
+  ## utterance of its own in conversation; conv. idiom where not literal
+  ## either. Every idiom, proverb or formula a use of its own, its label
+  ## repeated, one <Phrase> or key <Example> with its variants and the
+  ## sentences using it; one label in every entry it is copied to. A
+  ## pronoun's case forms: subjective, agentive, genitive, dative,
+  ## patientive, topical, in that order, each example in its case's use;
+  ## one with an enclitic adposition in a with adp.s use after them. A
+  ## number's factor and rest uses: factor, to form higher numbers or
+  ## fractions; rest, to form higher numbers. An adposition's verbs in one
+  ## with verbs use where none has examples.
+  element Use {
+    Label?,
+    (text | use.inline | Variant)*,
+    Example*,
+    SubUse*,
+    (Synonym | SeeAlso | Opposite)*
+  }
+
+SubUse =
+  ## \SubUse[label]{..}: a use within a <Use>, a phrase of a construction
+  ## with many fillers (lu's with a n. of feeling or state). A lone one has
+  ## a label.
+  element SubUse {
+    Label?,
+    (text | use.inline)*,
+    Example*
+  }
+
+Label =
+  ## The label of a <Use> or <SubUse>, its [..]: its labels plain (flora,
+  ## idiom, conv.), the macro setting a category's sign; no word type, no
+  ## category in words, no !. Its words a few: never used, always, mainly
+  ## or can, but the ruled can be omitted in coll. speech.
+  element Label { (text | prose.inline)+ }
+
+Form =
+  ## \Form[anchor]{display}{affixes}{body}: a word built from the headword
+  ## with affixes (or with another headword: ma + 'itan), its formation and
+  ## meaning predictable, else a headword (FORM_STAYS in
+  ## scripts/validate_dictionary.py rules the exceptions). The display with
+  ## its <cp>, then <Affixes>, then a small head (<Pronunciation>, <Reef>,
+  ## <Variant>, <Grammar>, ...), <Sense>s and lists; no <Etymology> or
+  ## <Derivatives>. After the senses, before the entry's lists, in grapheme
+  ## order. Its own link target: the build makes a redirect of its spelling
+  ## (not where it would stand beside its headword, nor for a regular number
+  ## form). Its ordinal, for a number, a form with -ve.
+  element Form {
+    ## \Form's [anchor], where its link target is not its display's spelling.
+    attribute anchor { name.value }?,
+    (text | cp)+,
+    Affixes,
+    Pronunciation+,
+    Reef?,
+    (Variant | Note | SourceCitation)*,
+    Grammar?,
+    Category?,
+    InfixPositions?,
+    Note?,
+    Sense+,
+    Synonym?,
+    SeeAlso*,
+    Opposite?
+  }
+
+Affixes =
+  ## A <Form>'s affixes, \Form's third argument: a comma list of anchors
+  ## (-tsyìp; ‹us›), <Ref> only for an affix shown otherwise than its head
+  ## (kea: <Ref to="a-">-a</Ref>).
+  element Affixes { (text | Ref)+ }
+
+# ---------------------------------------------------------------- lists
+
+Etymology =
+  ## \Etymology{tìng, nari}: (< ..) what the word is built on, only on the
+  ## headword, a comma list of anchors, <Ref> only for an item with a
+  ## display (a form of it where the word needs one, an affix in its other
+  ## shape: <Ref to="-pe">pe+</Ref>). Its immediate parts only, in word order,
+  ## an affix after the word it sits on, an infix after the word it sits in
+  ## (eykil < il, ‹eyk›); never only under <SeeAlso>; the headword, never its
+  ## short variant. A number all its parts, factor, vol and rest by their
+  ## number words (mevolaw < mune, vol, 'aw). A headword ending in " si"
+  ## names si or the si verb it is built on. Its targets list the entry
+  ## under <Derivatives>, but an affix and si.
+  element Etymology { (text | Ref)+ }
+
+Synonym =
+  ## \Synonym{na, pxel}: (= ..) words interchangeable in meaning, a comma
+  ## list of anchors, <Ref> only for an item with a display; listed back by
+  ## its targets. A word stands in one list of an entry.
+  element Synonym { (text | Ref)+ }
+
+SeeAlso =
+  ## \SeeAlso{hol, pxay}: (☞ ..) words to see or compare, a comma list of
+  ## anchors, <Ref> only for an item with a display; listed back by its
+  ## target, in a list or a reference in its text. A repeated <SeeAlso> adds
+  ## a ;-group. Not for a word the entry's text names with <Ref> (but a case
+  ## ending's), nor a part of the word (that is <Etymology>), nor beside
+  ## <Etymology>, <Derivatives>, <Synonym> or <Opposite> naming the same
+  ## word. References alone after a gloss are a <SeeAlso>. The base numbers
+  ## and powers see the one below and above.
+  element SeeAlso { (text | Ref)+ }
+
+Opposite =
+  ## \Opposite{yol}: (⇔ ..) words of opposite meaning, a comma list of
+  ## anchors, <Ref> only for an item with a display; listed back by its
+  ## target, of the entry's word type (vtr. and vin. both verbs, adp.+
+  ## adp.). Not beside <Synonym> naming the same word. Inside the sense or
+  ## use it answers where it is not the whole word's.
+  element Opposite { (text | Ref)+ }
+
+Derivatives =
+  ## \Derivatives{..}: the words built on this one, last in the entry, in
+  ## grapheme order of their targets. An affix and si list none (sì does); a
+  ## number lists no number but a power of eight the powers built on it.
+  element Derivatives { Derivative+ }
+
+Derivative =
+  ## \Derivative[form]{anchor}[display]{gloss}: a word built on this one and
+  ## its gloss, no final period. The gloss the target's or a cut of it
+  ## (whole items or brackets dropped, a merged note cut to its leading
+  ## part), nothing added, reordered or reworded, the same under every
+  ## parent; a word type or category label may follow: late
+  ## (<Grammar>adv.</Grammar>); no <Ref>. One that would repeat its parent's
+  ## of another word type keeps the target's telling bracket or note, else
+  ## takes the target's type: kiss (<Grammar>n.</Grammar>) under pom. An
+  ## affix's derivatives keep their formula.
+  element Derivative {
+    ## \Derivative's {anchor}: the target, whose display prints, with its
+    ## homograph number.
+    attribute to { name.value },
+    ## form: the display is a form of the target's headword (as on <Ref>).
+    attribute form { "form" }?,
+    Display?,
+    (text | deriv.inline)+
+  }
+
+Display =
+  ## \Derivative's [display]: only where it differs from the target's,
+  ## never to list the target's variants (its head shows them).
+  element Display { text }
+
+# ---------------------------------------------------------------- examples
+
+Example =
+  ## \Example{na'vi}{english}[origin]{key}[literal]: a sentence or phrase
+  ## and its translation, citing a source; only in a sense, use or sub-use.
+  ## It holds a form of its entry's word or its use, else a note says the
+  ## word is left out. A sentence once in an entry's head and senses and
+  ## once in each form, where it illustrates; every copy carries one Na'vi
+  ## text, one translation and one key, the source's own where it gives one.
+  ## A cut keeps the source's words and translates them as its whole does.
+  element Example {
+    (
+      (
+        ## \Example's {key}: the source, a <Source> key from <Sources>.
+        attribute source { key.value },
+        ## \Example's [origin]: the film or game a line is from, its
+        ## <Origin> code, wherever the line is quoted.
+        attribute origin { origin.value }?
+      )
+      | ## yes: \Example*, deliberately unsourced; never for Na'vi an
+        ## example cites elsewhere (it takes that key).
+        attribute unsourced { "yes" }
+    ),
+    NaviInExample,
+    English,
+    Literal?
+  }
+
+NaviInExample =
+  ## The example's Na'vi. Renderings separated by | (whole sentences or
+  ## phrases), / only between words of one (Oe pähem kay/maw trrpxìvi amrr.);
+  ## a rendering may open with a label ([coll.] mrrve). A clause with a verb
+  ## in sentence form, capital and end mark (Oel pot ke spaw.), a phrase
+  ## lower case without one (na aysangek afkew). <VerseBreak/> for a verse
+  ## break; a space between sentences; " -- " at a change of speaker
+  ## (Srake? -- Kehe.), no speaker letters, -- unspaced inside a sentence,
+  ## never ---. <cp> for a word stressed in speech. No <Placeholder>.
+  element Navi { (text | cp | on | VerseBreak)* }
+
+English =
+  ## The translation of an <Example> or gloss of a <Phrase>. Its first
+  ## letter following the Na'vi's (a meaning in <emph> aside); ends in . ?
+  ## or ! read past closing quotes and notes; / between alternatives, never
+  ## <emph>or</emph>; | at the same places as the Na'vi's <VerseBreak/>. A
+  ## note a <Note> before the end mark (Get going <Note>endearing</Note>!);
+  ## square brackets only round words supplied; no quotes round the whole.
+  ## A Na'vi word left in it plain as English, in <N>. A translation that
+  ## hides the word stays the source's and takes a <Literal> reading, a
+  ## <Literally> on the word inside it, or a <Note> naming the word, in every
+  ## copy. An idiom or proverb: the meaning in <emph>, lower case, or the
+  ## idiomatic translation, free of |, the reading in <Literal>.
+  element English { (text | translation.inline)* }
+
+Literal =
+  ## \Example's [literal]: a literal reading of the whole translation, set
+  ## before its end mark: lower case, no quotes, no end mark, | where the
+  ## Na'vi has <VerseBreak/>. Where the structure differs, the word closes
+  ## the translation, or the source gives the reading whole; else a
+  ## <Literally> on the one word or phrase. An idiom's the image, not
+  ## repeating the meaning, the source's wording kept.
+  element Literal { (text | prose.inline)+ }
+
+Literally =
+  ## \Literally{..}: [lit. ..], a literal reading in a gloss or on a word
+  ## inside a translation (listened intently <Literally>pointedly</Literally>),
+  ## where it would differ from the translation by one word or phrase; a
+  ## source's lit. Only where it is literal, never an interpretation.
+  element Literally { (text | prose.inline)+ }
+
+Phrase =
+  ## \Phrase{na'vi}{english}: a set phrase and its gloss, the phrase bold;
+  ## renderings with | (fya'o a | a fya'o); its gloss may take to. In a
+  ## sense, use, sub-use or note.
+  element Phrase { NaviInPhrase, English }
+
+NaviInPhrase =
+  ## The phrase, renderings separated by |; <Placeholder> where a word of a
+  ## kind goes; <Ref> for a rendering that is a headword.
+  element Navi { (text | Ref | Placeholder)* }
+
+VerseBreak =
+  ## {|}: a verse break in an example's Na'vi, never /{}.
+  element VerseBreak { empty }
+
+# ---------------------------------------------------------------- inline
+
+# English text: a gloss, note, label, translation.
+prose.inline =
+  emph | sc | N | B | Ref | on | Numeral | Ordinal | Fraction | Placeholder
+  | shy | I | Spoken
+# A translation's.
+translation.inline =
+  prose.inline | Note | Literally | Grammar | Category
+# A gloss's, in a sense.
+gloss.inline =
+  translation.inline | Scientific | Phrase | SourceCitation
+# A use's body.
+use.inline =
+  translation.inline | Scientific | Phrase | SourceCitation
+# A derivative's gloss: no <Ref>.
+plain.inline =
+  emphPlain | sc | N | B | on | Numeral | Ordinal | Fraction | Placeholder
+  | shy
+deriv.inline =
+  plain.inline | NotePlain | LiterallyPlain | Grammar | Category | Scientific
+
+Note =
+  ## \Note{..}: a bracketed note, narrowing the gloss: who or what it is
+  ## said of, a restriction, the contrast with a neighbour; never restating
+  ## or defining it. A noun or prepositional phrase with its articles; one
+  ## per slot, two merged with ; (<Note>a; b</Note>), never two brackets back
+  ## to back. In a gloss before its final period, never after the examples;
+  ## a qualifier of the whole sense before the gloss (<Note>on Earth</Note>
+  ## dog.); in a translation before its end mark; in a head after a variant
+  ## (<Note>no short plural</Note>). Ruled wordings: used with <Ref to="tsnì"/>;
+  ## of a person, of things; with s.o./s.t. in the dative (in the topical);
+  ## abstract concept (tì- nouns), particular instance (sä- nouns); short
+  ## form of; from (no colon); can be omitted in coll. speech; deferential or
+  ## ceremonial. A note of the body only where the English word has another
+  ## common sense.
+  element Note { (text | prose.inline | Phrase)+ }
+
+NotePlain =
+  ## \Note{..} in a derivative's gloss: the target's, with no <Ref>.
+  element Note { (text | plain.inline)+ }
+
+emph =
+  ## \emph{..}: italics: an affix's function (<emph>on n.s to mean</emph>, its
+  ## period after the element, an abbreviation's inside); a definition after a
+  ## gloss; an idiom's or proverb's meaning; a word stressed in a translation.
+  ## Never for a Na'vi word (<N mention="yes">), a word type or category, or
+  ## a placeholder.
+  element emph { (text | sc | N | B | Ref | on | Numeral | Ordinal | Fraction | Placeholder | shy | I | Spoken)+ }
+
+emphPlain =
+  ## \emph{..} in a derivative's gloss, with no <Ref>.
+  element emph { (text | sc | N | B | on | Numeral | Ordinal | Fraction | Placeholder | shy)+ }
+
+LiterallyPlain =
+  ## \Literally{..} in a derivative's gloss: [lit. ..], with no <Ref>.
+  element Literally { (text | plain.inline)+ }
+
+sc =
+  ## \textsc{..}: small capitals, as for the spiritual <sc>see</sc>.
+  element sc { text }
+
+N =
+  ## \N{..}: Na'vi in English text, a name or word in a gloss, note, label or
+  ## translation (<N>Neytiri</N>, <N>ikran</N>): an English 's outside
+  ## (<N>Rini</N>'s), a Na'vi ending inside. A headword's or form's spelling
+  ## bare in English text is an error, but for words spelled like English
+  ## ones (ENGLISH_WORDS in scripts/validate_dictionary.py). Na'vi is
+  ## hyphenated by the build: no <shy/> in it.
+  element N {
+    ## yes: \N*, a Na'vi word named, in italics (the word
+    ## <N mention="yes">mì</N>), never <emph>.
+    attribute mention { "yes" }?,
+    text
+  }
+
+B =
+  ## \B{..}: Na'vi in bold, a word or form with no entry, or named in a note
+  ## or label (base: <B>'aw-</B>); a word with its IPA is a <Spoken>.
+  element B { text }
+
+Ref =
+  ## \Ref[form]{anchor}{display}: a link to an entry, printing the target's
+  ## display with its homograph number (tute¹; to="tute2" tute²). Empty
+  ## unless the display differs from the target's (a mention, a form or an
+  ## inflected word, printed as it stands), never equal to it. In a sentence
+  ## a plain <Ref> (used with <Ref to="tsnì"/>), never ☞ by hand.
+  element Ref {
+    ## The anchor of the target entry or form, ‹› an infix's marks.
+    attribute to { name.value },
+    ## form: the display is a form of the target's headword (tseng for
+    ## tsenge); tells the validator only.
+    attribute form { "form" }?,
+    text
+  }
+
+on =
+  ## \on{..}: a number in English text, old-style figures: every digit in
+  ## English in one (I'm <on>24</on>), the number whole, no period in it, a
+  ## comma only from five digits (<on>1000</on>, <on>10,000</on>).
+  element on { xsd:string { pattern = "[0-9]{1,4}|[0-9]{2,3},[0-9]{3}|[0-9]{1,3}(,[0-9]{3}){2,}" } }
+
+Numeral =
+  ## \Numeral{56}: a number's value in both bases, the decimal given, the
+  ## octal computed: 56 (decimal), 70 (octal).
+  element Numeral { xsd:string { pattern = "0|[1-9][0-9]*" } }
+
+Ordinal =
+  ## \Ordinal{3}: 3rd, the suffix raised (a pronoun's person).
+  element Ordinal { xsd:string { pattern = "[1-9][0-9]*" } }
+
+Fraction =
+  ## \Fraction{1}{7}: a fraction, set as one; never by hand.
+  element Fraction {
+    ## The numerator.
+    attribute numerator { xsd:string { pattern = "[0-9]+" } },
+    ## The denominator.
+    attribute denominator { xsd:string { pattern = "[1-9][0-9]*" } },
+    empty
+  }
+
+Scientific =
+  ## \Scientific{equidirus hoplites}: a scientific name, in italics, the
+  ## genus capitalised by the macro; only in a sense, use or derivative of a
+  ## word with flora, fauna or funga.
+  element Scientific { text }
+
+Placeholder =
+  ## \Placeholder{verb}: where a word of a kind goes, in a phrase or in
+  ## English text (`O, <Placeholder>name</Placeholder>'), never in other
+  ## Na'vi, never <emph>.
+  element Placeholder { text }
+
+cp =
+  ## \cp{..}: the stressed syllable, coloured: in a display (headword, form,
+  ## variant, Reef form, redirect, <Spoken>) the syllable the first
+  ## pronunciation stresses, whole as its dots divide it, the primary only;
+  ## in an example's Na'vi a word stressed in speech.
+  element cp { text }
+
+I =
+  ## \I{..}: IPA in free text, brackets, * and syllable dots as in
+  ## <Pronunciation>, never by hand (no [..]); a closed u \uU. Alone only
+  ## where the word stands nearby already (the example's Na'vi, a <Phrase>,
+  ## a <B> earlier in the sentence), else a <Spoken>. A fragment, starting
+  ## or ending in - or ., needs no stress (<I>"wE-</I>).
+  element I {
+    ## no: \I*, without brackets: a bare symbol (<I brackets="no">\uU</I>), a
+    ## mark.
+    attribute brackets { "no" }?,
+    text
+  }
+
+Spoken =
+  ## \Spoken{word}{IPA}: a word and its IPA in free text, wherever the word
+  ## is printed with it (never <B> and <I> by hand): the word with its <cp>,
+  ## then <IPA>, what its spelling spells out, Forest's, a closed u \uU.
+  element Spoken {
+    ## yes: \Spoken*, the IPA departs from the spelling (a contraction, n
+    ## before p said m); only there.
+    attribute departs { "yes" }?,
+    ## Reef: \Spoken[Reef], a word said in Reef, spelled and said as a <Reef>
+    ## form (u or U, no \uU).
+    attribute dialect { "Reef" }?,
+    (text | cp)+,
+    IPA
+  }
+
+shy =
+  ## \-: a hyphenation point in an English word that needs one; never in
+  ## Na'vi, which the build hyphenates.
+  element shy { empty }
+
+SourceCitation =
+  ## \Source[origin]{key}: a source of the word or a note: in a head after
+  ## its last label, or right after the variant it sources, its <Note>
+  ## between them; in a sentence after its period; never in a sense whose
+  ## examples cite its key.
+  element Source {
+    ## The source, a <Source> key from <Sources>.
+    attribute key { key.value },
+    ## The film or game a line is from, its <Origin> code.
+    attribute origin { origin.value }?,
+    empty
+  }
