@@ -312,7 +312,7 @@ CATEGORIES = (
     "prod.", "unprod.", "dual", "trial", "pl.",
     "flora", "fauna", "funga", "astr.", "text.", "military",
     "name", "male name", "female name", "family name", "clan name", "loan",
-    "coll.", "vulg.", "slang", "fig.", "proverbial", "nfp.", "ofp.", "rn",
+    "coll.", "vulg.", "slang", "hon.", "fig.", "proverbial", "nfp.", "ofp.", "rn",
 )
 # The number labels of a \Variant; only irregular number forms are given, so a
 # \Variant* (a regular form) prints under none of them.
@@ -3823,11 +3823,15 @@ PRODUCTIVITY_LABELS = {"prod.", "unprod."}
 SPECIES_CATEGORIES = {"flora", "fauna", "funga"}
 # The categories of a name, which is written with a capital.
 NAME_CATEGORIES = {"name", "male name", "female name", "family name", "clan name"}
-# A category's row said in words, matched anywhere in a note or a use label:
-# beautiful \Note{inner beauty, only for people}.
+# A category's row said in words, matched anywhere in a gloss, a note or a
+# use label: beautiful \Note{inner beauty, only for people}; ohe, I (1st
+# person singular; deferential or ceremonial).
 CATEGORY_PHRASES = {
     "not for people": "nfp.",
     "only for people": "ofp.",
+    "deferential": "hon.",
+    "ceremonial form": "hon.",
+    "in honorific language": "hon.",
 }
 # Words that say a category only as a note's whole item: \Note{astronomical},
 # not \Use[of astronomical bodies rising], which says what the subject is;
@@ -3938,9 +3942,14 @@ def label_in_words(text: str, use_label: bool) -> tuple[str, str] | None:
 
 
 def labels_in_words(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """A label said in words in a note, a use label or a derivative's gloss."""
+    """A label said in words in a note, a use label, a derivative's gloss or
+    a sense's (its phrases only: a gloss may well say the word slang)."""
+    children = children_of(macros)
     for macro in macros:
-        if macro.name == "Note":
+        if macro.name == "Sense":
+            text = sense_gloss(macro, children[macro])
+            said, where = label_in_words(text, use_label=True), f"the gloss {text!r}"
+        elif macro.name == "Note":
             said, text = label_in_words(macro.arguments[0].text, use_label=False), macro.arguments[0].text.strip()
             where = f"\\Note{{{text}}}"
         elif macro.name in LABELLED and macro.option:
@@ -4058,7 +4067,6 @@ WORDING_PATTERNS = (
     (re.compile(r"pseudo(?:\\hyp\{\}|-)vowel"), "pseudovowel"),
     (re.compile(r"\bi\.e\.,"), "i.e. without a comma"),
     (re.compile(r"\be\.g\.[,:]"), "e.g. and a space"),
-    (re.compile(r"deferential/ceremonial|deferential or ceremonial form"), "deferential or ceremonial"),
     (re.compile(r"\bpron\.s?"), "pn. (pn.s), the dictionary's abbreviation"),
     (re.compile(r"\\emph\{(?:on|to) (?:nouns|verbs|adjectives|adverbs|pronouns)\b"), "the word types abbreviated: on n.s, v.s, adj.s, pn.s"),
 )
@@ -4166,7 +4174,7 @@ def check_sayings(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
 
 def check_wording(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """The wording rulings: American spelling and the names' ruled spelling in
-    English text; i.e., e.g., the honorific and the word types as ruled; one
+    English text; i.e., e.g. and the word types as ruled; one
     form per use label family; an infix's function in italics, `to form the'
     for a tense; a verb's gloss a bare infinitive; a note before the period."""
     for macro, text, _ in english_texts(macros):

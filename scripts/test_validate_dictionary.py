@@ -5583,6 +5583,9 @@ class LabelFamilyTests(unittest.TestCase):
             (r"\Sense{be amazing \Note{slang}.}", "slang"),
             (r"\Sense{understood \Note{conv.}.}", "conv."),
             (r"\Sense{x. \Example{X.}{\Note{mil.} Y.}{k}}", "military"),
+            (r"\Sense{I (\Ordinal{1} person singular; deferential or ceremonial).}", "hon."),
+            (r"\Sense{he (deferential form).}", "hon."),
+            (r"\Sense{excuse me \Note{said to attract s.o.'s attention in honorific language}.}", "hon."),
         ):
             with self.subTest(body=body):
                 messages = family_errors(head("x", r"\Grammar{adj.}", body))
@@ -5597,6 +5600,20 @@ class LabelFamilyTests(unittest.TestCase):
                 head("x", r"\Grammar{n.}", r"\Sense{x \Note{name of a sacred river}.}"),
                 head("x", r"\Grammar{n.} \Category{nfp.}", r"\Sense{\Use[flora]{leaf.} \Use[b]{y.}}"),
                 head("x", r"\Grammar{vin.}", r"\Sense{\Use[of astronomical bodies rising]{rise.} \Use[b]{y.}}"),
+                head("x", r"\Grammar{n.}", r"\Sense{honorific language \Note{as in ceremonial speech}.}"),
+                head("x", r"\Grammar{pn.} \Category{hon.}", r"\Sense{I (\Ordinal{1} person singular).}"),
+            ),
+            [],
+        )
+
+    def test_hon_on_a_derivative_line_is_its_own_bracket(self) -> None:
+        self.assertEqual(
+            family_errors(
+                head(
+                    "oe",
+                    r"\Grammar{pn.}",
+                    r"\Sense{I.} \Derivatives{\Derivative{ohe}{I (\Ordinal{1} person singular) (\Category{hon.})}}",
+                )
             ),
             [],
         )
@@ -5748,10 +5765,9 @@ class WordingTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertOneError(head("x", r"\Grammar{n.}", r"\Sense{" + text + ".}"), word)
 
-    def test_abbreviation_and_honorific_forms_are_errors(self) -> None:
+    def test_abbreviation_forms_are_errors(self) -> None:
         for text, word in (
             (r"x \Note{i.e., y}", "i.e.,"), ("x; e.g., y", "e.g.,"), ("x, e.g.: y", "e.g.:"),
-            ("you (deferential/ceremonial form)", "deferential"), ("you (deferential or ceremonial form)", "form"),
         ):
             with self.subTest(text=text):
                 self.assertOneError(head("x", r"\Grammar{pn.}", r"\Sense{" + text + ".}"), word)
