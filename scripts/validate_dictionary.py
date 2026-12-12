@@ -296,7 +296,7 @@ GRAMMAR = (
     "n.", "countable n.", "uncountable n.", "rarely countable n.", "plural n.",
     "adj.", "adv.", "v.", "vin.", "vtr.", "modal",
     "adp.", "adp.+", "conj.", "part.", "intj.", "onom.", "conv.",
-    "pref.", "suf.", "inf.", "circumfix", "ph.", "idiom",
+    "pref.", "suf.", "inf.", "circumfix", "root", "ph.", "idiom",
 )
 
 
@@ -5869,7 +5869,7 @@ ENGLISH_ARGUMENTS = {
 NAVI_WORDS = ("Na'vi",)
 # English words spelled like a Na'vi headword, which English text holds bare.
 ENGLISH_WORDS = frozenset({
-    "a", "e", "few", "flew", "key", "law", "lie", "man", "new", "paw", "pay", "raw",
+    "a", "e", "few", "flew", "key", "law", "lie", "man", "new", "no", "paw", "pay", "raw",
     "run", "sang", "say", "set", "to", "um", "vin", "way", "win", "ya",
 })
 # A head's spelling the \N rule reads: words of letters, ' within them.
