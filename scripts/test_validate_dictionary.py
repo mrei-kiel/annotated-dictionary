@@ -2674,6 +2674,53 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("variant", messages[0])
 
+    def test_entry_sources(self) -> None:
+        definition = r"\DefineSource{b-x}{b}{https://x/}\DefineSource{b-y}{b}{https://y/}"
+        head = r"\Pronunciation{x} \Grammar{n.} \Sense{a.}"
+        passing = (
+            r"\Headword{x}{" + head + r" \Sources{\SourceFor{b-x}{first appearance, meaning}"
+            r" \SourceFor{b-y}{stress, variant: syìm, Reef}}}",
+            # a head \Source of the first appearance, with an example or without
+            r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \Source{b-x} \Sense{a.}"
+            r" \Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{meaning}}}",
+            r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \Source{b-x} \Sense{a. \Example{Kaltxì.}{Hello.}{b-y}}"
+            r" \Sources{\SourceFor{b-x}{first appearance}}}",
+        )
+        for entry in passing:
+            with self.subTest(entry=entry):
+                self.assertEqual(source_errors(definition, entry), [])
+        failing = {
+            "unknown reason 'origin'": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{origin}}",
+            "twice in the entry": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-x}{stress} \SourceFor{b-y}{form: x}}",
+            "stands first": r"\Sources{\SourceFor{b-y}{meaning} \SourceFor{b-x}{first appearance}}",
+            "a second first appearance": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{first appearance}}",
+            "colon but nothing": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{variant:}}",
+            "the headword's": r"\Sources{\SourceFor{b-x}{first appearance: x} \SourceFor{b-y}{stress}}",
+            "an empty reason": r"\Sources{\SourceFor{b-x}{first appearance,} \SourceFor{b-y}{stress}}",
+            "holds only": r"\Sources{\SourceFor{b-x}{first appearance} text \SourceFor{b-y}{stress}}",
+            "stands last": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{stress}} \SeeAlso{y}",
+        }
+        for wanted, sources in failing.items():
+            with self.subTest(wanted):
+                messages = source_errors(definition, r"\Headword{x}{" + head + " " + sources + "}")
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(wanted, messages[0])
+        with self.subTest("in a part"):
+            messages = source_errors(
+                definition, r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \Sense{a. \Source{b-y} \Sources{\SourceFor{b-x}{meaning}}}}"
+            )
+            self.assertEqual(len(messages), 1, messages)
+            self.assertIn("headword's body", messages[0])
+        with self.subTest("outside"):
+            messages = source_errors(definition, r"\Headword{x}{" + head + r" \Source{b-y}} \SourceFor{b-x}{meaning}")
+            self.assertEqual(len(messages), 1, messages)
+            self.assertIn("outside", messages[0])
+        with self.subTest("a key only \\SourceFor cites is cited; an unknown one is not defined"):
+            messages = source_errors(definition, r"\Headword{x}{" + head + r" \Sources{\SourceFor{b-x}{meaning} \SourceFor{b-z}{stress}}}")
+            self.assertEqual(len(messages), 2, messages)
+            self.assertIn("'b-z' is not defined", messages[0])
+            self.assertIn("'b-y' is never cited", messages[1])
+
     def test_cited_sources_pass(self) -> None:
         self.assertEqual(
             source_errors(
@@ -5141,6 +5188,10 @@ LAID_OUT = (
     r"      \Derivative{tìkameie}{understanding}",
     r"    }",
     r"    \SeeAlso{nume}",
+    r"    \Sources{",
+    r"      \SourceFor{k}{first appearance, meaning}",
+    r"      \SourceFor{k2}{colloquial pronunciation, variant: kam}",
+    r"    }",
     r"  }",
     "",
     "  % kan",
@@ -5227,19 +5278,19 @@ class SourceLayoutTests(unittest.TestCase):
         inside.insert(10, "")
         self.assertEqual([line for line, _ in layout_errors(*inside)], [12])
         twice = list(LAID_OUT)
-        twice.insert(22, "")
+        twice.insert(26, "")
         found = layout_errors(*twice)
-        self.assertEqual([line for line, _ in found], [25], found)
+        self.assertEqual([line for line, _ in found], [29], found)
         self.assertIn("two blank lines", found[0][1])
         none = list(LAID_OUT)
-        del none[22]
+        del none[26]
         found = layout_errors(*none)
-        self.assertEqual([line for line, _ in found], [24], found)
+        self.assertEqual([line for line, _ in found], [28], found)
         self.assertIn("blank line", found[0][1])
 
     def test_the_file_ends_with_one_newline(self) -> None:
-        self.assertEqual([line for line, _ in layout_errors(*LAID_OUT, end="")], [28])
-        self.assertEqual([line for line, _ in layout_errors(*LAID_OUT, end="\n\n")], [29])
+        self.assertEqual([line for line, _ in layout_errors(*LAID_OUT, end="")], [32])
+        self.assertEqual([line for line, _ in layout_errors(*LAID_OUT, end="\n\n")], [33])
 
     def test_a_file_without_a_letter_is_not_checked(self) -> None:
         self.assertEqual(list(check_source_layout(Path("00_dict.tex"), "x  y \n\n\n")), [])

@@ -34,7 +34,7 @@ MESSY = (
     r"    \Etymology{ka, me}",
     r"    \Derivatives{",
     r"      \Derivative{tìkameie}{understanding}",
-    r"    } \SeeAlso{nume}",
+    r"    } \SeeAlso{nume} \Sources{\SourceFor{k}{first appearance, meaning}  \SourceFor{k2}{colloquial pronunciation, variant: kam}}",
     r"  }",
     "  % kan",
     r"  \Headword{kan}{\Pronunciation{x} \Grammar{vtr.}}",

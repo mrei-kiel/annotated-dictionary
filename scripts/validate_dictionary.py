@@ -34,6 +34,7 @@ TEXT = "text"  # typeset text, walked for nested macros
 CODE = "code"  # a site or origin code
 SOURCE = "source"  # defines a source key
 KEY = "key"  # cites a source key
+REASONS = "reasons"  # why an entry's source was chosen, a comma list (SOURCE_REASONS)
 URL = "url"
 # A comma list of anchors, each item an anchor or a \Ref with a display:
 # \Etymology{tìng, \Ref[form]{tsenge}{tseng}}. walk gives each bare anchor a
@@ -48,6 +49,9 @@ SIGNATURES = {
     "Example": (TEXT, TEXT, KEY),
     "Example*": (TEXT, TEXT),
     "Source": (KEY,),
+    # \Sources{\SourceFor{key}{reasons} ..}: the entry's sources, not printed
+    "Sources": (TEXT,),
+    "SourceFor": (KEY, REASONS),
     "Literally": (TEXT,),
     "LINK": (URL, TEXT),
     "href": (URL, TEXT),
@@ -158,6 +162,16 @@ LIST_SYMBOLS = {
     "SeeAlso": r"\ding{43}",
     "Opposite": r"\ding{214}",
 }
+
+# Why a source stands in an entry's \Sources, one or more of these to a key,
+# each followed, where it is about one variant, form or sense, by a colon and
+# that (variant: syìm). The line naming first appearance comes first.
+SOURCE_REASONS = (
+    "first appearance", "explained", "meaning", "word type", "pronunciation",
+    "stress", "colloquial pronunciation", "Reef", "variant", "form", "usage",
+    "correction",
+)
+FIRST_APPEARANCE = "first appearance"
 
 # The parts of an entry, and those taking a [label] of free text, which may
 # hold braces and is walked like a text argument.
@@ -802,8 +816,9 @@ def check_derivatives_list(
         or macro.container is not entry.arguments[2]
     ):
         yield macro, "\\Derivatives must be inside a \\Headword body"
-    elif macro.source[macro.end : entry.arguments[2].end].strip():
-        yield macro, "\\Derivatives must be last in its entry"
+    elif (rest := macro.source[macro.end : entry.arguments[2].end].strip()) and not re.match(r"\\Sources\s*\{", rest):
+        # only the entry's \Sources follows, itself checked to stand last
+        yield macro, "\\Derivatives must be last in its entry but for its \\Sources"
     yield from check_items_only(macro, children, "Derivative")
 
 
@@ -5031,9 +5046,9 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     sourced: dict[str, set[str]] = defaultdict(set)
     origins: dict[str, dict[str, list[Macro]]] = defaultdict(lambda: defaultdict(list))
     for macro in macros:
-        if macro.name not in ("Example", "Source"):
+        if macro.name not in KEY_INDEX:
             continue
-        key = macro.arguments[-1].text.strip()
+        key = macro.arguments[KEY_INDEX[macro.name]].text.strip()
         origin = (macro.option or "").strip()
         cited.add(key)
         if not key:
@@ -5075,6 +5090,76 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"{named}: a line has one origin wherever it is quoted"
                 )
     yield from check_source_places(macros)
+    yield from check_entry_sources(macros)
+
+
+# The argument of each citing macro that holds its key.
+KEY_INDEX = {"Example": -1, "Source": -1, "SourceFor": 0}
+
+
+def check_entry_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
+    """An entry's \\Sources: once, last in a headword's body, holding only
+    \\SourceFor lines, each key once, each reason from SOURCE_REASONS, first
+    appearance once and on the first line. The build prints the first
+    appearance's key in the head of an entry without a cited example where
+    no \\Source prints it."""
+    children = children_of(macros)
+    for macro in macros:
+        if macro.name == "SourceFor" and (macro.parent is None or macro.parent.name != "Sources"):
+            yield macro, "\\SourceFor outside \\Sources: an entry's sources stand together at its end"
+        if macro.name != "Sources":
+            continue
+        head = macro.parent
+        if head is None or head.name != "Headword" or macro.container is not head.arguments[-1]:
+            yield macro, "\\Sources stands in a headword's body, not in a part or a form"
+            continue
+        body = head.arguments[-1]
+        if macro.source[macro.end:body.end].strip():
+            yield macro, "\\Sources stands last in the entry: nothing follows it"
+        earlier = [c for c in children[head] if c.name == "Sources" and c.start < macro.start]
+        if earlier:
+            yield macro, "a second \\Sources in the entry: one list holds all its sources"
+            continue
+        inside = macro.arguments[0]
+        lines = [c for c in children[macro] if c.name == "SourceFor"]
+        rest = macro.source[inside.start:inside.end]
+        for line in reversed(lines):
+            rest = rest[:line.start - inside.start] + rest[line.end - inside.start:]
+        if rest.strip() or any(c.name != "SourceFor" for c in children[macro]):
+            yield macro, "\\Sources holds only \\SourceFor{key}{reasons} lines"
+        if not lines:
+            yield macro, "an empty \\Sources: drop it or give it its sources"
+        seen: set[str] = set()
+        first_lines: list[Macro] = []
+        for line in lines:
+            key = line.arguments[0].text.strip()
+            if key in seen:
+                yield line, f"\\SourceFor{{{key}}} twice in the entry: one line, all its reasons"
+            seen.add(key)
+            items = [item.strip() for item in line.arguments[1].text.split(",")]
+            if not all(items):
+                yield line, f"\\SourceFor{{{key}}}: an empty reason; reasons are a comma list"
+            named: set[str] = set()
+            for item in filter(None, items):
+                reason, colon, about = (part.strip() for part in item.partition(":"))
+                if reason not in SOURCE_REASONS:
+                    yield line, (
+                        f"\\SourceFor{{{key}}}: unknown reason {reason!r}; one of "
+                        f"{', '.join(SOURCE_REASONS)}, with ': what' where it is about one variant, form or sense"
+                    )
+                elif colon and not about:
+                    yield line, f"\\SourceFor{{{key}}}: {reason!r} with a colon but nothing after it"
+                elif reason == FIRST_APPEARANCE and colon:
+                    yield line, f"\\SourceFor{{{key}}}: first appearance is the headword's, with nothing after it"
+                if item in named:
+                    yield line, f"\\SourceFor{{{key}}} gives {item!r} twice"
+                named.add(item)
+            if FIRST_APPEARANCE in named:
+                first_lines.append(line)
+        if len(first_lines) > 1:
+            yield first_lines[1], "a second first appearance in the entry: one source is the first"
+        if first_lines and first_lines[0] is not lines[0]:
+            yield first_lines[0], "the first appearance's line stands first in \\Sources"
 
 
 def source_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
@@ -6470,7 +6555,7 @@ def check_head_comments(path: Path, source: str) -> Iterator[tuple[Location, str
 # share its head's line.
 BLOCK_MACRO_PATTERN = re.compile(
     r"\\(Headword|Sense|Use|SubUse|Example\*?|Form|Etymology|SeeAlso|Opposite|Synonym|"
-    r"Derivatives|Derivative)(?![A-Za-z*])"
+    r"Derivatives|Derivative|Sources|SourceFor)(?![A-Za-z*])"
 )
 
 
@@ -6479,7 +6564,7 @@ BLOCK_MACRO_PATTERN = re.compile(
 BRACE_SPACE_PATTERN = re.compile(r"(?<!\\)\{ +(?=\S)|(?<=[^\s\\]) +\}")
 # The parts whose last argument is a body of further parts, closed by its
 # brace alone where it spans lines; an argument of text may close anywhere.
-BODY_PARTS = frozenset({"Headword", FORM_MACRO, "Sense", "Use", "SubUse", "Derivatives"})
+BODY_PARTS = frozenset({"Headword", FORM_MACRO, "Sense", "Use", "SubUse", "Derivatives", "Sources"})
 
 
 def body_closes(clean: str, path: Path) -> set[int]:

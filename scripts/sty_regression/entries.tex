@@ -5,6 +5,8 @@
 \DefineSite{b}{b}{blog}
 \DefineOrigin{a3}{a\on{3}}{an origin with a figure in small capitals}
 \DefineSource{k}{b}{https://example.org/}
+\DefineSite{zz}{zz}{a second site}
+\DefineSource{zz-x}{zz}{https://example.org/zz}
 \begin{document}
 \begin{Chapter}{T}{T}
 
@@ -62,6 +64,39 @@
 
 % an unknown anchor is reported and printed as text, not as bytes
 \Headword{ggg}{\Pronunciation{g} \Grammar{n.} \Sense{see \Ref{nosuchword} and \Ref{tìnä}.}}
+
+% an entry's sources print nothing, but for its first appearance in the head
+% of an entry without a cited example; the line naming it need not be first
+\Headword{ppa}{
+  \Pronunciation{p} \Grammar{n.}
+  \Sense{first sourced gloss.}
+  \Sources{
+    \SourceFor{k}{meaning}
+    \SourceFor{zz-x}{word type, first appearance}
+  }
+}
+\Headword{ppb}{
+  \Pronunciation{p} \Grammar{n.}
+  \Sense{second gloss. \Example*{Ppb.}{Our own line.}}
+  \Sources{\SourceFor{zz-x}{first appearance}}
+}
+\Headword{ppc}{
+  \Pronunciation{p} \Grammar{n.}
+  \Sense{third gloss. \Example{Ppc.}{Cited line.}{k}}
+  \Sources{
+    \SourceFor{zz-x}{first appearance, stress}
+  }
+}
+\Headword{ppd}{
+  \Pronunciation{p} \Grammar{n.}
+  \Sources{\SourceFor{zz-x}{first appearance}}
+}
+% a \Source of the entry printing that key already: not printed twice
+\Headword{ppe}{
+  \Pronunciation{p} \Grammar{n.}
+  \Sense{fifth gloss. \Source{zz-x}}
+  \Sources{\SourceFor{zz-x}{first appearance}}
+}
 
 \end{Chapter}
 \end{document}

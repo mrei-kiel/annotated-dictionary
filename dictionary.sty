@@ -1039,6 +1039,7 @@
     \bool_gset_false:N \g__dictionary_after_part_bool
     \tl_gset:Nn \g__dictionary_headword_tl {#1}
     \__dictionary_count:NnN \Sense {#3} \g__dictionary_senses_int
+    \__dictionary_first_source:n {#3}
     \__dictionary_word:nn {#1} {#2}
     \group_begin:
       \hangindent = 0.3cm \scan_stop:
@@ -1047,6 +1048,7 @@
       \__dictionary_hyphens:Nn \l__dictionary_body_tl {#3}
       \unskip \c_space_tl \exp_after:wN \ignorespaces \l__dictionary_body_tl
       \unskip
+      \__dictionary_print_first_source:
       \int_compare:nNnT { \g__dictionary_senses_int } = { 0 } { \__dictionary_close_head: }
       \par
     \group_end:
@@ -2258,6 +2260,9 @@
           { \tl_if_head_eq_meaning_p:nN {#1} \Source }
       }
       { \__dictionary_close_head: }
+    % an entry without a cited example: its first appearance, before its
+    % first sense
+    \__dictionary_if_part:nT { } { \__dictionary_print_first_source: }
     \tl_if_head_eq_charcode:nNF {#1} , { \c_space_tl }
     \__dictionary_if_part:nTF { }
       {
@@ -4093,6 +4098,79 @@
     \int_compare:nNnT { \g__dictionary_sense_int } = { 0 } { \__dictionary_close_head: }
     \nobreakspace \__dictionary_cite:nn {#1} {#2}
   }
+% \Sources{\SourceFor{key}{reasons} ..}: the sources of the whole entry, last
+% in a headword's body, each key once with why it was chosen (first
+% appearance, meaning, stress, ..). Not printed: its keys are only checked
+% here, in a box that is thrown away, so the spaces between them set nothing.
+% Where the entry has no cited example and no \Source of that key, its head
+% prints the key whose reasons name first appearance
+% (\__dictionary_first_source:n).
+\box_new:N \l__dictionary_sources_box
+\NewDocumentCommand \Sources { m }
+  {
+    \unskip
+    \hbox_set:Nn \l__dictionary_sources_box
+      { \cs_set_eq:NN \SourceFor \__dictionary_source_for:nn #1 }
+    \ignorespaces
+  }
+\NewDocumentCommand \SourceFor { m m }
+  {
+    \__dictionary_error:nn { \iow_char:N \\SourceFor~outside~\iow_char:N \\Sources }
+      { An~entry's~sources~stand~together~in~\iow_char:N \\Sources~at~its~end. }
+  }
+\cs_new_protected:Npn \__dictionary_source_for:nn #1#2
+  {
+    \cs_if_exist:cF { c__dictionary_url_ \tl_trim_spaces:n {#1} _tl }
+      { \__dictionary_error:nn { Unknown~source~\tl_trim_spaces:n {#1} } { } }
+  }
+% The key of the first appearance of the headword with body #1, into
+% \g__dictionary_first_source_tl, if the body cites no example; empty else.
+% The first sense of the headword prints it, or the head's end if none.
+\tl_new:N \g__dictionary_first_source_tl
+\tl_new:N \l__dictionary_detokenized_tl
+\clist_new:N \l__dictionary_reasons_clist
+\cs_new_protected:Npn \__dictionary_first_source:n #1
+  {
+    \tl_gclear:N \g__dictionary_first_source_tl
+    \tl_set:Ne \l__dictionary_detokenized_tl { \tl_to_str:n {#1} }
+    \exp_args:NNe \tl_if_in:NnF \l__dictionary_detokenized_tl
+      { \tl_to_str:n { \Example } \c_left_brace_str }
+      { \tl_if_in:nnT {#1} { \Sources } { \__dictionary_first_source:w #1 \q_stop } }
+    % none where a \Source of the entry prints that key already
+    \tl_if_empty:NF \g__dictionary_first_source_tl
+      {
+        \exp_args:NNe \tl_if_in:NnT \l__dictionary_detokenized_tl
+          {
+            \tl_to_str:n { \Source } \c_left_brace_str
+            \tl_to_str:V \g__dictionary_first_source_tl \c_right_brace_str
+          }
+          { \tl_gclear:N \g__dictionary_first_source_tl }
+      }
+  }
+\cs_new_protected:Npn \__dictionary_first_source:w #1 \Sources #2 #3 \q_stop
+  {
+    \hbox_set:Nn \l__dictionary_sources_box
+      { \cs_set_eq:NN \SourceFor \__dictionary_first_source:nn #2 }
+  }
+\cs_new_protected:Npn \__dictionary_first_source:nn #1#2
+  {
+    \clist_set:Nn \l__dictionary_reasons_clist {#2}
+    \tl_if_empty:NT \g__dictionary_first_source_tl
+      {
+        \clist_if_in:NnT \l__dictionary_reasons_clist { first~appearance }
+          { \tl_gset:Ne \g__dictionary_first_source_tl { \tl_trim_spaces:n {#1} } }
+      }
+  }
+% The first appearance's key, set where a \Source in the head would stand.
+\cs_new_protected:Npn \__dictionary_print_first_source:
+  {
+    \tl_if_empty:NF \g__dictionary_first_source_tl
+      {
+        \__dictionary_close_head:
+        \nobreakspace \exp_args:NnV \__dictionary_cite:nn { } \g__dictionary_first_source_tl
+        \tl_gclear:N \g__dictionary_first_source_tl
+      }
+  }
 % Whether the Na'vi ends a sentence: in . ? or !, also before a closing
 % quote. An ellipsis does not, so a comma follows it.
 \cs_new_protected:Npn \__dictionary_sentence_end:n #1
@@ -4242,7 +4320,18 @@
 %   \Ref{ki-}, last: \Ref{trram}, yesterday), a word with no entry plain bold
 %   (base: \B{'aw-}), never \ding{43} by hand; references alone after the
 %   gloss are a \SeeAlso
-% \Derivatives{\Derivative{anchor}{gloss, no final period}}, last in the entry; the
+% \Sources{\SourceFor{key}{reasons} ..}, last in a headword's body (never a
+%   part's or a form's), a line to each source: the sources of the whole entry,
+%   not printed, each key once with why it was chosen, a comma list of first
+%   appearance, explained, meaning, word type, pronunciation, stress,
+%   colloquial pronunciation, Reef, variant, form, usage, correction
+%   (SOURCE_REASONS in scripts/validate_dictionary.py), one about a single
+%   variant, form or sense followed by a colon and it (variant: syìm); the
+%   line naming first appearance first, the others by date; a key here may be
+%   an example's too; where the entry cites no example, a form's included,
+%   and no \Source of it prints that key already, its head prints the first
+%   appearance's code where a head \Source would stand
+% \Derivatives{\Derivative{anchor}{gloss, no final period}}, last in the entry but for its \Sources; the
 %   gloss the target's gloss or a cut of it (whole items or brackets dropped,
 %   a merged \Note{a; b} cut to its leading part a, as tsala's line under a;
 %   nothing added, reordered or reworded; a word type or category label may
