@@ -2069,9 +2069,10 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
 # Unlabelled uses ruled to stand: equal ways of one sense (ftxey, wä) and the
 # correlative comparisons of nän and 'ul, each use a \Phrase.
 UNLABELLED_USES = {"ftxey", "wä", "nän", "'ul"}
-# Entries whose variants may stand in a use that is no case use: sa (sivako)
-# and tsenge (the suffix -tseng in its use as a suffix).
-VARIANT_USES = {"sa", "tsenge"}
+# Entries whose variants may stand in a use that is no case use: sa (sivako),
+# and the suffixes in their use as a suffix: tsenge (-tseng), 'opin (-pin),
+# sähena (-sena), sämunge (-smung).
+VARIANT_USES = {"sa", "tsenge", "'opin", "sähena", "sämunge"}
 # Word types whose readings differ: never two of them in one \Grammar.
 RULED_APART = (
     ({"v.", "vtr.", "vin."}, {"modal"}),
@@ -2776,7 +2777,7 @@ def check_ipa_guards(
 def in_affix(macro: Macro, affixes: set[str]) -> bool:
     """Whether the macro belongs to an affix's entry, outside its forms, or to
     a number's factor or rest form (\\Variant[factor]{ki-})."""
-    if enclosing_affix_variant(macro) is not None:
+    if enclosing_affix_variant(macro) is not None or enclosing_suffix_variant(macro) is not None:
         return True
     entry = enclosing_headword(macro)
     return entry is not None and enclosing_form(macro) is None and anchor_of(entry) in affixes
@@ -2788,6 +2789,21 @@ def enclosing_affix_variant(macro: Macro) -> Macro | None:
     while parent is not None and parent.name not in VARIANTS:
         parent = parent.parent
     if parent is None or not set(variant_labels(parent).split(", ")) & set(AFFIX_VARIANT_LABELS):
+        return None
+    return parent
+
+
+def enclosing_suffix_variant(macro: Macro) -> Macro | None:
+    """The suffix a macro is or stands in, as a word's use as a suffix
+    gives it (-tseng under tsenge): a variant spelled -x in a VARIANT_USES
+    entry, its IPA an affix's."""
+    parent: Macro | None = macro
+    while parent is not None and parent.name not in VARIANTS:
+        parent = parent.parent
+    if parent is None or not parent.arguments or not parent.arguments[0].text.strip().startswith("-"):
+        return None
+    entry = enclosing_headword(parent)
+    if entry is None or anchor_of(entry) not in VARIANT_USES:
         return None
     return parent
 

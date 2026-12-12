@@ -4123,6 +4123,18 @@ class NumberAffixVariantTests(unittest.TestCase):
         self.assertEqual(len(messages), 1, messages)
         self.assertIn('."hin', messages[0])
 
+    def test_suffix_in_a_use_as_a_suffix_has_an_affix_pronunciation(self) -> None:
+        # -sena under sähena: a leading dot and no stress, as a suffix's headword
+        entry = (
+            r"""\Headword{sä\cp{he}na}{\Pronunciation{s\ae."hE.na} \Grammar{n.} \Sense{container."""
+            r""" \Use[as a suffix, unprod.]{\Variant[short]{-sena}{\Pronunciation{.sE.na}}"""
+            r""" \emph{on n.s to form n.s for an object that carries s.t.}}}}"""
+        )
+        self.assertEqual(ipa_errors(entry), [])
+        elsewhere = entry.replace("sä\\cp{he}na", "sä\\cp{he}nax")
+        messages = [m for m in ipa_errors(elsewhere) if "fragment" in m]
+        self.assertEqual(len(messages), 1, messages)
+
     def test_word_built_with_a_factor_or_rest_variant_needs_no_derivative(self) -> None:
         # kipxì is ki- and -pxì, vohin vo- and -hin; kivol a form of vol, ki- on it
         source = SEVEN.replace(
