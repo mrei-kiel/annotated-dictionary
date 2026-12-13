@@ -2576,8 +2576,18 @@ CODES = r"""
 """
 
 
-def source_errors(definitions: str, entries: str = "") -> list[str]:
-    source = CODES + definitions + entries
+LINKED_CODES = r"""
+\DefineSite{asg}{asg}{link to the \href{https://tirea.learnnavi.org/dictionarydata/ASG.html}{list}}
+\DefineSite{b}{b}{link to \href{https://naviteri.org/}{blog}}
+\DefineSite{ln}{ln}{link to \href{https://learnnavi.org/}{LearnNa'vi}}
+\DefineSite{pp}{pp}{link to the archived \href{https://web.archive.org/web/20261015034855/https://www.avatar.com/pandorapedia}{Pandorapedia}}
+\DefineSite{web}{web}{link to another web page}
+\DefineSite{wiki}{wiki}{link to the \href{https://wiki.learnnavi.org/}{wiki}}
+"""
+
+
+def source_errors(definitions: str, entries: str = "", codes: str = CODES) -> list[str]:
+    source = codes + definitions + entries
     macros = [
         macro
         for macro in walk(source, Path("t.tex"), 0, len(source))
@@ -2813,6 +2823,45 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("'yt-b'", messages[0])
         self.assertIn("www.youtube.com", messages[0])
+
+    def test_ln_takes_all_of_learnnavi_org_but_the_hosts_other_sites_link(self) -> None:
+        messages = source_errors(
+            r"\DefineSource{ln-a}{ln}{https://forum.learnnavi.org/language-updates/a/}"
+            r"\DefineSource{ln-b}{ln}{https://files.learnnavi.org/docs/b.pdf}"
+            r"\DefineSource{ln-c}{ln}{https://learnnavi.org/c/}"
+            r"\DefineSource{ln-d}{ln}{https://wiki.learnnavi.org/D}"
+            r"\DefineSource{ln-e}{ln}{https://tirea.learnnavi.org/e.html}"
+            r"\DefineSource{ln-f}{ln}{https://notlearnnavi.org/f/}"
+            r"\DefineSource{wiki-g}{wiki}{https://wiki.learnnavi.org/G}",
+            r"\Source{ln-a}\Source{ln-b}\Source{ln-c}\Source{ln-d}\Source{ln-e}\Source{ln-f}\Source{wiki-g}",
+            LINKED_CODES,
+        )
+        self.assertEqual(len(messages), 3, messages)
+        self.assertIn("'ln-d'", messages[0])
+        self.assertIn("'wiki'", messages[0])
+        self.assertIn("'ln-e'", messages[1])
+        self.assertIn("'asg'", messages[1])
+        self.assertIn("'ln-f'", messages[2])
+        self.assertIn("learnnavi.org", messages[2])
+
+    def test_web_takes_no_page_on_a_host_another_site_links(self) -> None:
+        messages = source_errors(
+            r"\DefineSource{web-example-a}{web}{https://www.example.org/a}"
+            r"\DefineSource{web-lemondrop-b}{web}{https://web.archive.org/web/2010/http://www.lemondrop.com/b}"
+            r"\DefineSource{web-naviteri-c}{web}{https://naviteri.org/2011/01/c/}"
+            r"\DefineSource{web-naviteri-d}{web}{https://web.archive.org/web/2011/https://naviteri.org/d/}"
+            r"\DefineSource{web-forum-e}{web}{https://forum.learnnavi.org/language-updates/e/}"
+            r"\DefineSource{web-avatar-f}{web}{https://web.archive.org/web/2020/https://www.avatar.com/f}",
+            r"\Source{web-example-a}\Source{web-lemondrop-b}\Source{web-naviteri-c}"
+            r"\Source{web-naviteri-d}\Source{web-forum-e}\Source{web-avatar-f}",
+            LINKED_CODES,
+        )
+        self.assertEqual(len(messages), 4, messages)
+        for message, (key, site) in zip(messages, (
+            ("web-naviteri-c", "b"), ("web-naviteri-d", "b"), ("web-forum-e", "ln"), ("web-avatar-f", "pp"),
+        )):
+            self.assertIn(repr(key), message)
+            self.assertIn(repr(site), message)
 
     def test_brackets_and_apostrophes_in_a_forum_url_are_escaped(self) -> None:
         messages = source_errors(

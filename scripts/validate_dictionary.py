@@ -4867,6 +4867,21 @@ FORUM_HOST = "forum.learnnavi.org"
 BLOG_HOST = "naviteri.org"
 LAST_PAGED_COMMENT_YEAR = 2016  # the blog links comments on posts to this year on comment-page-1/
 PORT_80_PATTERN = re.compile(r"://[^/]*:80(?=/|$)")
+ARCHIVE_PATTERN = re.compile(r"https?://web\.archive\.org/web/[^/]+/(?P<page>.+)")
+
+
+def page_host(url: str) -> str:
+    """The host a URL's page is on, without www.: for a page archived on
+    web.archive.org, the host it was archived from."""
+    archived = ARCHIVE_PATTERN.match(url)
+    if archived is not None:
+        url = archived["page"] if "://" in archived["page"] else f"http://{archived['page']}"
+    return re.sub(r"^www\.", "", urlsplit(url).hostname or "")
+
+
+def on_host(host: str, domain: str) -> bool:
+    """Whether a host is the domain or one of its subdomains."""
+    return host == domain or host.endswith(f".{domain}")
 
 
 @dataclass(frozen=True)
@@ -4928,6 +4943,40 @@ def check_url_shape(key: str, url: str) -> Iterator[str]:
         yield f"source {key!r}: a forum topic's URL ends in /"
 
 
+GENERAL_SITE = "web"  # a page on a site without a code of its own
+
+
+def closest_site(host: str, domains: dict[str, str]) -> str | None:
+    """The site whose domain is the longest one the host is on."""
+    matches = [code for code, domain in domains.items() if on_host(host, domain)]
+    return max(matches, key=lambda code: len(domains[code]), default=None)
+
+
+def check_site_host(key: str, site: str, url: str, links: dict[str, str]) -> Iterator[str]:
+    """A source's URL on the host its site links or a subdomain of it, unless
+    another site links that subdomain (ln takes all of learnnavi.org but the
+    wiki). The general site takes any page but one on a host a site with a
+    code of its own links, archived or not."""
+    if site == GENERAL_SITE:
+        host = page_host(url)
+        domains = {code: page_host(link) for code, link in links.items() if code != site}
+        owner = closest_site(host, domains)
+    elif site in links:
+        host = urlsplit(url).hostname or ""
+        domains = {code: urlsplit(link).hostname or "" for code, link in links.items()}
+        domain = domains.pop(site)
+        if not on_host(host, domain):
+            yield f"source {key!r}: its URL is not on {domain}, where its site {site!r} links"
+            return
+        owner = closest_site(host, domains)
+        if owner is not None and len(domains[owner]) <= len(domain):
+            owner = None  # no site links a subdomain of its site's host
+    else:
+        return
+    if owner is not None:
+        yield f"source {key!r}: its URL is on {host}, where the site {owner!r} links; cite it under {owner!r}"
+
+
 def navi_words(text: str) -> str:
     """A Na'vi field's words, to find one sentence cited in two places: its
     spelling lowercased, punctuation and brackets dropped."""
@@ -4949,7 +4998,7 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Codes, the sources defined from them, and every citation of a source:
     a line's origin named at the citation, the same wherever it is quoted."""
     kinds: dict[str, str] = {}
-    hosts: dict[str, str] = {}  # a site's code: the host its link points to
+    links: dict[str, str] = {}  # a site's code: the URL its link points to
     previous = ""
     for macro in macros:
         if macro.name in ("DefineSite", "DefineOrigin"):
@@ -4966,7 +5015,7 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             previous = max(previous, code)
             link = re.search(r"\\href\s*\{([^{}]*)\}", macro.arguments[2].text)
             if kind == "site" and link:
-                hosts.setdefault(code, urlsplit(link[1]).hostname or "")
+                links.setdefault(code, link[1])
 
     def check_code(macro: Macro, code: str, wanted: str) -> Iterator[tuple[Macro, str]]:
         kind = kinds.get(code)
@@ -4997,9 +5046,9 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield macro, f"source {key!r} has the site {site!r}: its key starts with {site + '-'!r}"
         for message in check_url_shape(key, url):
             yield macro, message
-        if url and site in hosts and urlsplit(url).hostname != hosts[site]:
-            yield macro, f"source {key!r}: its URL is not on {hosts[site]}, where its site {site!r} links"
         if url:
+            for message in check_site_host(key, site, url, links):
+                yield macro, message
             page_keys.setdefault(url.rstrip("/"), key)
         definitions.append((macro, key, url))
         escaped = re.search(r"\\[#%_&$~]", url)
