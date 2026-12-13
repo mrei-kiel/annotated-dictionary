@@ -463,6 +463,8 @@ TWO_STRESS_WORDS = (
     '"E.an."E.an',
     r'''"t'an.kEl."t\s{r}.t\s{r}''',
     r'''nI."t'an.kEl."t\s{r}.t\s{r}''',
+    '''"p'oR.naP."loR''',
+    '"boR.naP."loR',
 )
 # A control word that swallows the spaces after it, as in jak\textcorner si.
 SWALLOWING_PATTERN = re.compile(r"\\[A-Za-z]+\s+")
