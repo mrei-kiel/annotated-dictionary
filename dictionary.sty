@@ -4366,19 +4366,20 @@
 %   in the block with why it was chosen, a comma list of first appearance,
 %   explained, meaning, word type, pronunciation, stress, colloquial
 %   pronunciation, Reef, variant, form, usage, correction (SOURCE_REASONS in
-%   scripts/validate_dictionary.py); in the headword's block one about a
-%   single variant, form or sense followed by a colon and it (variant: syìm),
-%   never in a form's, which is about the form, nor in a scoped one; the line
-%   naming first appearance first, the others by date; a key may stand in
-%   several blocks and be an example's too; a source
+%   scripts/validate_dictionary.py), never a colon and a part after one: a
+%   form's reasons stand in the form's own block, a part's in a scoped one;
+%   the line naming first appearance first, the others by date; a key may
+%   stand in several blocks and be an example's too; a source
 %   covers only what its block is about, nothing falling back from one block
 %   to another (the headword's stress does not cover its variants); a
 %   regular form needs no block, its stress, word type and
 %   meaning following by rule from its headword and its affix, whose entry
 %   has the rule's source; a form's block may name first appearance, where
-%   the form was first given, not printed:
+%   the form was first given, not printed; it never names form, the block
+%   saying already that the page gives the form, a line whose page gives it
+%   and nothing more having empty reasons, \SourceFor{key}{}:
 %   \Form{nì\cp{ka}kan}{nì-}{\Pronunciation{nI."ka.kan} \Grammar{adv.}
-%   \Sense{roughly ..} \Sources{\SourceFor{key}{form, meaning, word type,
+%   \Sense{roughly ..} \Sources{\SourceFor{key}{meaning, word type,
 %   stress}}}; \Sources[scope]{..}, a scoped block, the sources of one part
 %   of the body it ends, after that body's plain block (if any), a part in a
 %   form getting its block at the end of the form's body; its scope a kind,
@@ -4387,18 +4388,23 @@
 %   (a \Reef), phrase: (a \Phrase), pronunciation: (a
 %   \Pronunciation[coll.], its IPA without markup); the scoped blocks in the
 %   order of their parts, no scope twice; a variant's block may name first
-%   appearance, not printed; a variant is not regular, so one without a block
-%   is listed among the validator's notices; a \Source printed right after a
-%   variant, in a head, sense or use, a \Note between allowed, has its key in
-%   that variant's block (until the colon form goes, a reason naming the
-%   variant after a colon in the headword's block will do):
-%   \Sources[variant: akrrta]{\SourceFor{key}{stress}}; or its scope a
+%   appearance, not printed; a variant's, Reef form's or pronunciation's
+%   block never names its own part's kind (variant, Reef, colloquial
+%   pronunciation), empty reasons, \SourceFor{key}{}, where the page gives
+%   the part and nothing more, as in a form's block and in no other; a
+%   variant is not regular, so one without a block is listed among the
+%   validator's notices; a \Source printed right after a variant, in a head,
+%   sense or use, a \Note between allowed, has its key in that variant's
+%   block: \Sources[variant: akrrta]{\SourceFor{key}{stress}}; or its scope a
 %   described one, sense:, use: (a subuse too) or note:, a colon and free
 %   text saying what the source shows, for a person to map to the entry, not
 %   checked but for its kind, commas allowed, standing anywhere among the
 %   scoped blocks: \Sources[use: partitive, sometimes interchangeable with
 %   the genitive]{\SourceFor{key}{usage}}; a printed \Source on a note has
-%   its key in a note: block by convention, not checked; where the entry
+%   its key in a note: block by convention, not checked; a usage or
+%   correction in a plain block moves to a use: or note: block when the
+%   entry is touched and its page shows it gives that part only, with no
+%   pass of its own; where the entry
 %   cites no example, a form's included, and no
 %   \Source of it prints that key already, the end of its first sense's gloss
 %   prints the headword's first appearance's code (before the sense's first

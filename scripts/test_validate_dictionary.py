@@ -2675,7 +2675,7 @@ class SourceTests(unittest.TestCase):
         definition = r"\DefineSource{b-x}{b}{https://x/}"
         for entry in (
             r"\Headword{x}{\Pronunciation{x} \Variant[coll.]{y}{\Pronunciation{j}} \Note{informal} \Source{b-x} \Grammar{n.} \Sense{a.}"
-            r" \Sources[variant: y]{\SourceFor{b-x}{variant}}}",
+            r" \Sources[variant: y]{\SourceFor{b-x}{}}}",
             r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \Category{male name} \Source{b-x}}",
             r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \Sense{a. \Source{b-x}}}",
         ):
@@ -2690,7 +2690,7 @@ class SourceTests(unittest.TestCase):
         head = r"\Pronunciation{x} \Grammar{n.} \Sense{a.}"
         passing = (
             r"\Headword{x}{" + head + r" \Sources{\SourceFor{b-x}{first appearance, meaning}"
-            r" \SourceFor{b-y}{stress, variant: syìm, Reef}}}",
+            r" \SourceFor{b-y}{stress, variant, Reef}}}",
             # a head \Source of the first appearance, with an example or without
             r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \Source{b-x} \Sense{a.}"
             r" \Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{meaning}}}",
@@ -2702,11 +2702,11 @@ class SourceTests(unittest.TestCase):
                 self.assertEqual(source_errors(definition, entry), [])
         failing = {
             "unknown reason 'origin'": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{origin}}",
-            "twice in the block": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-x}{stress} \SourceFor{b-y}{form: x}}",
+            "twice in the block": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-x}{stress} \SourceFor{b-y}{form}}",
             "stands first": r"\Sources{\SourceFor{b-y}{meaning} \SourceFor{b-x}{first appearance}}",
             "a second first appearance": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{first appearance}}",
-            "colon but nothing": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{variant:}}",
-            "the headword's": r"\Sources{\SourceFor{b-x}{first appearance: x} \SourceFor{b-y}{stress}}",
+            "with a colon": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{variant: syìm}}",
+            "no reasons": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{}}",
             "an empty reason": r"\Sources{\SourceFor{b-x}{first appearance,} \SourceFor{b-y}{stress}}",
             "holds only": r"\Sources{\SourceFor{b-x}{first appearance} text \SourceFor{b-y}{stress}}",
             "stands last": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{stress}} \SeeAlso{y}",
@@ -2744,8 +2744,10 @@ class SourceTests(unittest.TestCase):
         # a form's own block, last in its body, may name the form's first
         # appearance; a key may stand in both blocks
         for form_body in (
-            r"\Sources{\SourceFor{b-y}{form, meaning, word type, stress}}",
-            r"\Sources{\SourceFor{b-y}{first appearance, form} \SourceFor{b-x}{meaning}}",
+            r"\Sources{\SourceFor{b-y}{meaning, word type, stress}}",
+            r"\Sources{\SourceFor{b-y}{first appearance} \SourceFor{b-x}{meaning}}",
+            # the page gives the form and nothing more
+            r"\Sources{\SourceFor{b-y}{}}",
         ):
             with self.subTest(form_body=form_body):
                 self.assertEqual(source_errors(definition, entry(form_body)), [])
@@ -2753,15 +2755,16 @@ class SourceTests(unittest.TestCase):
             self.assertEqual(
                 source_errors(
                     definition,
-                    entry(r"\Sources{\SourceFor{b-y}{form}}", r"\Derivatives{\Derivative{y}{y}} "),
+                    entry(r"\Sources{\SourceFor{b-y}{}}", r"\Derivatives{\Derivative{y}{y}} "),
                 ),
                 [],
             )
         failing = {
-            "stands last in the form": r"\Sources{\SourceFor{b-y}{form}} \Note{x}",
-            "twice in the block": r"\Sources{\SourceFor{b-y}{form} \SourceFor{b-y}{stress}}",
-            "stands first": r"\Sources{\SourceFor{b-y}{form} \SourceFor{b-x}{first appearance}}",
-            "which is about the form": r"\Sources{\SourceFor{b-y}{form, meaning: nìx}}",
+            "stands last in the form": r"\Sources{\SourceFor{b-y}{}} \Note{x}",
+            "twice in the block": r"\Sources{\SourceFor{b-y}{} \SourceFor{b-y}{stress}}",
+            "stands first": r"\Sources{\SourceFor{b-y}{} \SourceFor{b-x}{first appearance}}",
+            "with a colon": r"\Sources{\SourceFor{b-y}{meaning: nìx}}",
+            "the block already says": r"\Sources{\SourceFor{b-y}{form, meaning}}",
             "unknown reason": r"\Sources{\SourceFor{b-y}{origin}}",
         }
         for wanted, form_body in failing.items():
@@ -2771,7 +2774,7 @@ class SourceTests(unittest.TestCase):
                 self.assertIn(wanted, messages[0])
         with self.subTest("two blocks in a form"):
             messages = source_errors(
-                definition, entry(r"\Sources{\SourceFor{b-y}{form}} \Sources{\SourceFor{b-x}{meaning}}")
+                definition, entry(r"\Sources{\SourceFor{b-y}{}} \Sources{\SourceFor{b-x}{meaning}}")
             )
             self.assertEqual(len(messages), 1, messages)
             self.assertIn("a second \\Sources in the body", messages[0])
@@ -2779,7 +2782,7 @@ class SourceTests(unittest.TestCase):
             messages = source_errors(
                 definition,
                 r"\Headword{x}{" + head + r" \Form{nìx}{nì-}{\Pronunciation{nI.x} \Grammar{adv.} \Sense{b."
-                r" \Sources{\SourceFor{b-y}{form}}}} " + sources + "}",
+                r" \Sources{\SourceFor{b-y}{}}}} " + sources + "}",
             )
             self.assertEqual(len(messages), 1, messages)
             self.assertIn("not in a part", messages[0])
@@ -2803,9 +2806,9 @@ class SourceTests(unittest.TestCase):
     def test_spelled_scopes(self) -> None:
         passing = {
             "each spelled kind, in the order of its part": self.PLAIN
-            + r" \Sources[pronunciation: tsa.x]{\SourceFor{b-y}{colloquial pronunciation}}"
+            + r" \Sources[pronunciation: tsa.x]{\SourceFor{b-y}{}}"
             r" \Sources[variant: ya]{\SourceFor{b-y}{stress}}"
-            r" \Sources[Reef: xr]{\SourceFor{b-y}{Reef}}"
+            r" \Sources[Reef: xr]{\SourceFor{b-y}{}}"
             r" \Sources[phrase: x ma]{\SourceFor{b-y}{usage}}",
             "a variant's first appearance": self.PLAIN
             + r" \Sources[variant: ya]{\SourceFor{b-y}{first appearance, stress}}",
@@ -2823,7 +2826,7 @@ class SourceTests(unittest.TestCase):
         with self.subTest("a variant in a form: its block ends the form's body"):
             form = (
                 r"\Form{nìx}{nì-}{\Pronunciation{nI.x} \Variant{nìy}{\Pronunciation{nI.y}} \Grammar{adv.} \Sense{b.}"
-                r" \Sources{\SourceFor{b-y}{form}} \Sources[variant: nìy]{\SourceFor{b-y}{stress}}} "
+                r" \Sources{\SourceFor{b-y}{}} \Sources[variant: nìy]{\SourceFor{b-y}{stress}}} "
             )
             self.assertEqual(self.scope_errors(self.PLAIN, after_head=form), [])
             moved = form.replace(r" \Sources[variant: nìy]{\SourceFor{b-y}{stress}}", "")
@@ -2838,11 +2841,11 @@ class SourceTests(unittest.TestCase):
             "matches no \\Reef": r"\Sources[Reef: ya]{\SourceFor{b-y}{stress}}",
             "matches no \\Phrase": r"\Sources[phrase: x]{\SourceFor{b-y}{usage}}",
             "matches no colloquial \\Pronunciation": r"\Sources[pronunciation: x]{\SourceFor{b-y}{stress}}",
-            "in the order of their parts": r"\Sources[Reef: xr]{\SourceFor{b-y}{Reef}} \Sources[variant: ya]{\SourceFor{b-y}{stress}}",
+            "in the order of their parts": r"\Sources[Reef: xr]{\SourceFor{b-y}{}} \Sources[variant: ya]{\SourceFor{b-y}{stress}}",
             "the same scope": r"\Sources[variant: ya]{\SourceFor{b-y}{stress}} \Sources[variant:ya]{\SourceFor{b-x}{stress}}",
             "the plain block stands first": r"\Sources[variant: ya]{\SourceFor{b-y}{stress}} \Sources{\SourceFor{b-x}{meaning}}",
             "stands last in the entry": r"\Sources[variant: ya]{\SourceFor{b-y}{stress}} \SeeAlso{y}",
-            "which is about variant: ya": r"\Sources[variant: ya]{\SourceFor{b-y}{stress: ya}}",
+            "with a colon": r"\Sources[variant: ya]{\SourceFor{b-y}{stress: ya}}",
             "twice in the block": r"\Sources[variant: ya]{\SourceFor{b-y}{stress} \SourceFor{b-y}{meaning}}",
             "stands first": r"\Sources[variant: ya]{\SourceFor{b-y}{stress} \SourceFor{b-x}{first appearance}}",
         }
@@ -2877,7 +2880,7 @@ class SourceTests(unittest.TestCase):
             + r" \Sources[note: last]{\SourceFor{b-y}{usage}}"
             r" \Sources[variant: ya]{\SourceFor{b-y}{stress}}"
             r" \Sources[sense: a]{\SourceFor{b-y}{meaning}}"
-            r" \Sources[Reef: xr]{\SourceFor{b-y}{Reef}}",
+            r" \Sources[Reef: xr]{\SourceFor{b-y}{}}",
             "two of a kind, of other texts": self.PLAIN
             + r" \Sources[use: one]{\SourceFor{b-y}{usage}} \Sources[use: two]{\SourceFor{b-y}{usage}}",
         }
@@ -2887,7 +2890,7 @@ class SourceTests(unittest.TestCase):
         with self.subTest("a sense of a form, in the form's body"):
             form = (
                 r"\Form{nìx}{nì-}{\Pronunciation{nI.x} \Grammar{adv.} \Sense{b.}"
-                r" \Sources{\SourceFor{b-y}{form}} \Sources[sense: b]{\SourceFor{b-y}{meaning}}} "
+                r" \Sources{\SourceFor{b-y}{}} \Sources[sense: b]{\SourceFor{b-y}{meaning}}} "
             )
             self.assertEqual(self.scope_errors(self.PLAIN, after_head=form), [])
         failing = {
@@ -2895,7 +2898,7 @@ class SourceTests(unittest.TestCase):
             "unknown kind 'gloss'": r"\Sources[gloss: a]{\SourceFor{b-y}{meaning}}",
             "names no sense": r"\Sources[sense: ]{\SourceFor{b-y}{meaning}}",
             "the same scope": r"\Sources[use: a  b]{\SourceFor{b-y}{usage}} \Sources[use: a b]{\SourceFor{b-x}{usage}}",
-            "which is about sense: a": r"\Sources[sense: a]{\SourceFor{b-y}{meaning: a}}",
+            "with a colon": r"\Sources[sense: a]{\SourceFor{b-y}{meaning: a}}",
             "the plain block stands first": r"\Sources[note: a]{\SourceFor{b-y}{usage}} \Sources{\SourceFor{b-x}{meaning}}",
         }
         for wanted, blocks in failing.items():
@@ -2908,19 +2911,70 @@ class SourceTests(unittest.TestCase):
             for kind in ("variant", "Reef", "phrase", "pronunciation", "sense", "use", "note"):
                 self.assertIn(kind, message)
 
+    # a block of every kind, LINES standing for the lines it holds: the
+    # headword's blocks, then a form after the headword's parts
+    EVERY_BLOCK = {
+        "plain": (r"\Sources{LINES}", ""),
+        "form": (PLAIN, r"\Form{nìx}{nì-}{\Pronunciation{nI.x} \Grammar{adv.} \Sense{b.} \Sources{LINES}} "),
+        "variant": (r"\Sources[variant: ya]{LINES}", ""),
+        "Reef": (r"\Sources[Reef: xr]{LINES}", ""),
+        "pronunciation": (r"\Sources[pronunciation: tsa.x]{LINES}", ""),
+        "phrase": (r"\Sources[phrase: x ma]{LINES}", ""),
+        "sense": (r"\Sources[sense: a]{LINES}", ""),
+        "use": (r"\Sources[use: idiom]{LINES}", ""),
+        "note": (r"\Sources[note: x too]{LINES}", ""),
+    }
+
+    def block_errors(self, kind: str, lines: str) -> list[str]:
+        """The errors of an entry whose block of that kind holds the lines."""
+        blocks, after_head = self.EVERY_BLOCK[kind]
+        return self.scope_errors(blocks.replace("LINES", lines), after_head=after_head.replace("LINES", lines))
+
+    def test_a_colon_reason_is_an_error_in_every_block(self) -> None:
+        for kind in self.EVERY_BLOCK:
+            with self.subTest(kind):
+                messages = self.block_errors(kind, r"\SourceFor{b-y}{stress: ya}")
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("'stress: ya' with a colon", messages[0])
+                self.assertIn("scoped block", messages[0])
+
+    def test_a_block_names_not_its_own_parts_kind(self) -> None:
+        for kind, word in {
+            "form": "form",
+            "variant": "variant",
+            "Reef": "Reef",
+            "pronunciation": "colloquial pronunciation",
+        }.items():
+            with self.subTest(kind):
+                messages = self.block_errors(kind, rf"\SourceFor{{b-y}}{{{word}, stress}}")
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(f"{word!r}", messages[0])
+                self.assertIn("the block already says", messages[0])
+        with self.subTest("another part's kind word stays"):
+            self.assertEqual(self.block_errors("variant", r"\SourceFor{b-y}{Reef}"), [])
+
+    def test_empty_reasons_only_where_the_block_gives_its_part(self) -> None:
+        for kind in self.EVERY_BLOCK:
+            with self.subTest(kind):
+                messages = self.block_errors(kind, r"\SourceFor{b-y}{}")
+                if kind in ("form", "variant", "Reef", "pronunciation"):
+                    self.assertEqual(messages, [])
+                else:
+                    self.assertEqual(len(messages), 1, messages)
+                    self.assertIn("\\SourceFor{b-y}{}: no reasons", messages[0])
+                    self.assertIn("form's, variant's, Reef form's or colloquial pronunciation's", messages[0])
+        with self.subTest("written with spaces"):
+            messages = self.block_errors("variant", r"\SourceFor{b-y}{ }")
+            self.assertEqual(len(messages), 1, messages)
+            self.assertIn("\\SourceFor{b-y}{ }: empty reasons are written {}", messages[0])
+
     def test_source_after_a_variant_in_its_block(self) -> None:
         head = (
             r"\Pronunciation{x} \Variant{y\cp{a}}{\Pronunciation{ya}} \Note{informal} \Source{b-y}"
             r" \Grammar{n.} \Sense{a.}"
         )
-        for name, blocks in {
-            "in the variant's block": self.PLAIN + r" \Sources[variant: ya]{\SourceFor{b-y}{variant}}",
-            # until the colon form is retired: a reason naming the variant in
-            # the headword's block
-            "named after a colon": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{variant: ya}}",
-        }.items():
-            with self.subTest(name):
-                self.assertEqual(self.scope_errors(blocks, head), [])
+        with self.subTest("in the variant's block"):
+            self.assertEqual(self.scope_errors(self.PLAIN + r" \Sources[variant: ya]{\SourceFor{b-y}{}}", head), [])
         for name, blocks in {
             "only in the plain block": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{meaning}}",
             "the variant's block without it": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{meaning}}"
@@ -2939,7 +2993,7 @@ class SourceTests(unittest.TestCase):
             self.assertEqual(len(messages), 1, messages)
             self.assertIn("right after the variant 'xma'", messages[0])
             self.assertEqual(
-                self.scope_errors(self.PLAIN + r" \Sources[variant: xma]{\SourceFor{b-y}{variant}}", in_use), []
+                self.scope_errors(self.PLAIN + r" \Sources[variant: xma]{\SourceFor{b-y}{}}", in_use), []
             )
         with self.subTest("text between: the source of the text"):
             text_between = (
@@ -2947,25 +3001,28 @@ class SourceTests(unittest.TestCase):
                 r" \Note{written}. \Source{b-y}}"
             )
             self.assertEqual(self.scope_errors(self.PLAIN, text_between), [])
-        with self.subTest("a variant in a form, named after a colon in the headword's block"):
+        with self.subTest("a variant in a form: in its block, ending the form's body"):
             form = (
                 r"\Form{nìx}{nì-}{\Pronunciation{nI.x} \Variant{nìy}{\Pronunciation{nI.y}} \Source{b-y}"
                 r" \Grammar{adv.} \Sense{b.}} "
             )
-            blocks = r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{variant: nìy}}"
-            self.assertEqual(self.scope_errors(blocks, after_head=form), [])
+            messages = self.scope_errors(self.PLAIN, after_head=form)
+            self.assertEqual(len(messages), 1, messages)
+            self.assertIn("right after the variant 'nìy'", messages[0])
+            in_block = form.replace(r"\Sense{b.}}", r"\Sense{b.} \Sources[variant: nìy]{\SourceFor{b-y}{}}}")
+            self.assertEqual(self.scope_errors(self.PLAIN, after_head=in_block), [])
 
     def test_a_variant_without_a_block_is_a_notice(self) -> None:
         source = CODES + self.SCOPE_DEFINITIONS + (
             r"\Headword{x}{\Pronunciation{x} \Variant{ya}{\Pronunciation{ya}} \Variant{yb}{\Pronunciation{yb}}"
             r" \Variant*[gen.]{xä}{\Pronunciation{x}} \Grammar{n.} \Sense{a.}"
             r" \Form{nìx}{nì-}{\Pronunciation{nI.x} \Variant{nìy}{\Pronunciation{nI.y}} \Grammar{adv.} \Sense{b.}}"
-            r" \Sources{\SourceFor{b-x}{first appearance, variant: yb}}"
+            r" \Sources{\SourceFor{b-x}{first appearance, variant}}"
             r" \Sources[variant: ya]{\SourceFor{b-y}{stress}}}"
         )
         macros = [macro for macro in walk(source, Path("t.tex"), 0, len(source)) if macro.complete]
         notices = [(kind, message) for _, kind, message in source_notices(macros)]
-        # a reason naming the variant after a colon is no block of its own
+        # a plain block's variant is no block of the variant's own
         self.assertEqual([kind for kind, _ in notices], ["variants without sources"] * 3, notices)
         self.assertIn("\\Sources[variant: yb]", notices[0][1])
         self.assertIn("\\Sources[variant: xä]", notices[1][1])
@@ -5480,7 +5537,7 @@ LAID_OUT = (
     r"    \SeeAlso{nume}",
     r"    \Sources{",
     r"      \SourceFor{k}{first appearance, meaning}",
-    r"      \SourceFor{k2}{colloquial pronunciation, variant: kam}",
+    r"      \SourceFor{k2}{colloquial pronunciation, variant}",
     r"    }",
     r"  }",
     "",

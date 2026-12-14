@@ -34,7 +34,7 @@ MESSY = (
     r"    \Etymology{ka, me}",
     r"    \Derivatives{",
     r"      \Derivative{tìkameie}{understanding}",
-    r"    } \SeeAlso{nume} \Sources{\SourceFor{k}{first appearance, meaning}  \SourceFor{k2}{colloquial pronunciation, variant: kam}}",
+    r"    } \SeeAlso{nume} \Sources{\SourceFor{k}{first appearance, meaning}  \SourceFor{k2}{colloquial pronunciation, variant}}",
     r"  }",
     "  % kan",
     r"  \Headword{kan}{\Pronunciation{x} \Grammar{vtr.}}",
@@ -126,6 +126,36 @@ class FormatTests(unittest.TestCase):
             r"  }",
             "",
         )
+        self.assertEqual(format_source(messy), laid_out)
+        self.assertEqual(format_source(laid_out), laid_out)
+        self.assertEqual(list(check_source_layout(Path("29_t.tex"), laid_out)), [])
+
+    def test_empty_reasons_stay_as_they_are(self) -> None:
+        laid_out = letter(
+            "",
+            "  % takrra",
+            r"  \Headword{ta\cp{krr}a}{",
+            r'    \Pronunciation{ta."k\s{r}.a} \Variant{a\cp{krr}ta}{\Pronunciation{a."k\s{r}.ta}} \Grammar{conj.}',
+            r"    \Sense{since.}",
+            r'    \Form{nì\cp{ta}krra}{nì-}{\Pronunciation{nI."ta.k\s{r}.a} \Grammar{adv.} \Sense{since then.}',
+            r"      \Sources{",
+            r"        \SourceFor{k}{}",
+            r"      }",
+            r"    }",
+            r"    \Sources{",
+            r"      \SourceFor{k}{first appearance, meaning}",
+            r"    }",
+            r"    \Sources[variant: akrrta]{",
+            r"      \SourceFor{k}{}",
+            r"      \SourceFor{k2}{stress}",
+            r"    }",
+            r"  }",
+            "",
+        )
+        messy = laid_out.replace("{\n        \\SourceFor{k}{}\n      }", r"{\SourceFor{k}{}}").replace(
+            "{\n      \\SourceFor{k}{}\n      \\SourceFor{k2}{stress}\n    }", r"{\SourceFor{k}{}  \SourceFor{k2}{stress}}"
+        )
+        self.assertNotEqual(messy, laid_out)
         self.assertEqual(format_source(messy), laid_out)
         self.assertEqual(format_source(laid_out), laid_out)
         self.assertEqual(list(check_source_layout(Path("29_t.tex"), laid_out)), [])
