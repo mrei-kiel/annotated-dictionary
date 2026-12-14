@@ -2812,6 +2812,8 @@ class SourceTests(unittest.TestCase):
             r" \Sources[phrase: x ma]{\SourceFor{b-y}{usage}}",
             "a variant's first appearance": self.PLAIN
             + r" \Sources[variant: ya]{\SourceFor{b-y}{first appearance, stress}}",
+            "a variant's meaning, word type and register": self.PLAIN
+            + r" \Sources[variant: ya]{\SourceFor{b-y}{meaning, word type, register}}",
             "scoped blocks without a plain one": r"\Sources[variant: ya]{\SourceFor{b-x}{stress}}",
             "spaces round the scope": self.PLAIN + r" \Sources[ variant:  ya ]{\SourceFor{b-y}{stress}}",
         }

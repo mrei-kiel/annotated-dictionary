@@ -168,11 +168,13 @@ LIST_SYMBOLS = {
 # Why a source stands in a \Sources block, one or more of these to a key, a
 # comma list, never a colon and a part after one: a form's reasons stand in a
 # block of the form's, a part's in a scoped block. The line naming first
-# appearance comes first.
+# appearance comes first. register: the page gives the register its block's
+# word or part is labelled with (coll., formal, slang, derog.); usage, how it
+# is used.
 SOURCE_REASONS = (
     "first appearance", "explained", "meaning", "word type", "pronunciation",
     "stress", "colloquial pronunciation", "Reef", "variant", "form", "usage",
-    "correction",
+    "register", "correction",
 )
 FIRST_APPEARANCE = "first appearance"
 
