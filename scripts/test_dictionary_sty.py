@@ -241,6 +241,9 @@ class DictionaryStyTest(unittest.TestCase):
             self.assertIn("n.i.seventhgloss.zz(ofit)usedso.ii.eighthgloss.", solid)
             self.assertNotIn("Unknown source", built.log_joined)
             self.assertNotIn("outside", built.log_joined)
+        with self.subTest("a form's own sources: none printed, the headword's first appearance still is"):
+            self.assertIn("adj.ninthgloss.zz", solid)
+            self.assertRegex(solid, r"formgloss\.(?!b|zz)")
         with self.subTest("scalable fonts and links without a border"):
             import check_build
 

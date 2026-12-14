@@ -49,7 +49,8 @@ SIGNATURES = {
     "Example": (TEXT, TEXT, KEY),
     "Example*": (TEXT, TEXT),
     "Source": (KEY,),
-    # \Sources{\SourceFor{key}{reasons} ..}: the entry's sources, not printed
+    # \Sources{\SourceFor{key}{reasons} ..}: a headword's or a form's sources,
+    # last in its body, not printed
     "Sources": (TEXT,),
     "SourceFor": (KEY, REASONS),
     "Literally": (TEXT,),
@@ -163,9 +164,10 @@ LIST_SYMBOLS = {
     "Opposite": r"\ding{214}",
 }
 
-# Why a source stands in an entry's \Sources, one or more of these to a key,
-# each followed, where it is about one variant, form or sense, by a colon and
-# that (variant: syìm). The line naming first appearance comes first.
+# Why a source stands in a \Sources block, one or more of these to a key, in
+# a headword's block each followed, where it is about one variant, form or
+# sense, by a colon and that (variant: syìm); never in a form's, which is
+# about the form. The line naming first appearance comes first.
 SOURCE_REASONS = (
     "first appearance", "explained", "meaning", "word type", "pronunciation",
     "stress", "colloquial pronunciation", "Reef", "variant", "form", "usage",
@@ -818,8 +820,8 @@ def check_derivatives_list(
         or macro.container is not entry.arguments[2]
     ):
         yield macro, "\\Derivatives must be inside a \\Headword body"
-    elif (rest := macro.source[macro.end : entry.arguments[2].end].strip()) and not re.match(r"\\Sources\s*\{", rest):
-        # only the entry's \Sources follows, itself checked to stand last
+    elif (rest := macro.source[macro.end : entry.arguments[2].end].strip()) and not re.match(r"\\Sources\s*[\[{]", rest):
+        # only the entry's \Sources blocks follow, themselves checked to stand last
         yield macro, "\\Derivatives must be last in its entry but for its \\Sources"
     yield from check_items_only(macro, children, "Derivative")
 
@@ -5149,27 +5151,34 @@ KEY_INDEX = {"Example": -1, "Source": -1, "SourceFor": 0}
 
 
 def check_entry_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """An entry's \\Sources: once, last in a headword's body, holding only
-    \\SourceFor lines, each key once, each reason from SOURCE_REASONS, first
-    appearance once and on the first line. The build prints the first
-    appearance's key after the first gloss of an entry without a cited
-    example where no \\Source prints it."""
+    """A \\Sources block: once, last in a headword's or a form's body, about
+    that body's own word, holding only \\SourceFor lines, each key once in it,
+    each reason from SOURCE_REASONS, first appearance once and on the first
+    line. A reason's ': what' only in a headword's block; a form's is about
+    the form. The build prints the headword's first appearance after the
+    first gloss of an entry without a cited example where no \\Source prints
+    it; a form's is not printed."""
     children = children_of(macros)
     for macro in macros:
         if macro.name == "SourceFor" and (macro.parent is None or macro.parent.name != "Sources"):
-            yield macro, "\\SourceFor outside \\Sources: an entry's sources stand together at its end"
+            yield macro, "\\SourceFor outside \\Sources: a body's sources stand together at its end"
         if macro.name != "Sources":
             continue
-        head = macro.parent
-        if head is None or head.name != "Headword" or macro.container is not head.arguments[-1]:
-            yield macro, "\\Sources stands in a headword's body, not in a part or a form"
+        owner = macro.parent
+        if (
+            owner is None
+            or owner.name not in ("Headword", FORM_MACRO)
+            or macro.container is not owner.arguments[-1]
+        ):
+            yield macro, "\\Sources stands in a headword's or a form's body, not in a part"
             continue
-        body = head.arguments[-1]
+        body = owner.arguments[-1]
         if macro.source[macro.end:body.end].strip():
-            yield macro, "\\Sources stands last in the entry: nothing follows it"
-        earlier = [c for c in children[head] if c.name == "Sources" and c.start < macro.start]
+            what = "entry" if owner.name == "Headword" else "form"
+            yield macro, f"\\Sources stands last in the {what}: nothing follows it"
+        earlier = [c for c in children[owner] if c.name == "Sources" and c.start < macro.start]
         if earlier:
-            yield macro, "a second \\Sources in the entry: one list holds all its sources"
+            yield macro, "a second \\Sources in the body: one block holds all its sources"
             continue
         inside = macro.arguments[0]
         lines = [c for c in children[macro] if c.name == "SourceFor"]
@@ -5185,7 +5194,7 @@ def check_entry_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         for line in lines:
             key = line.arguments[0].text.strip()
             if key in seen:
-                yield line, f"\\SourceFor{{{key}}} twice in the entry: one line, all its reasons"
+                yield line, f"\\SourceFor{{{key}}} twice in the block: one line, all its reasons"
             seen.add(key)
             items = [item.strip() for item in line.arguments[1].text.split(",")]
             if not all(items):
@@ -5198,6 +5207,11 @@ def check_entry_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                         f"\\SourceFor{{{key}}}: unknown reason {reason!r}; one of "
                         f"{', '.join(SOURCE_REASONS)}, with ': what' where it is about one variant, form or sense"
                     )
+                elif colon and owner.name == FORM_MACRO:
+                    yield line, (
+                        f"\\SourceFor{{{key}}}: {item!r} in a form's \\Sources, which is about the form: "
+                        f"{reason!r} with nothing after it"
+                    )
                 elif colon and not about:
                     yield line, f"\\SourceFor{{{key}}}: {reason!r} with a colon but nothing after it"
                 elif reason == FIRST_APPEARANCE and colon:
@@ -5208,7 +5222,7 @@ def check_entry_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             if FIRST_APPEARANCE in named:
                 first_lines.append(line)
         if len(first_lines) > 1:
-            yield first_lines[1], "a second first appearance in the entry: one source is the first"
+            yield first_lines[1], "a second first appearance in the block: one source is the first"
         if first_lines and first_lines[0] is not lines[0]:
             yield first_lines[0], "the first appearance's line stands first in \\Sources"
 

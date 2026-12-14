@@ -64,6 +64,39 @@ class FormatTests(unittest.TestCase):
             ),
         )
 
+    def test_a_forms_sources_are_laid_out_as_the_headwords(self) -> None:
+        laid_out = letter(
+            "",
+            "  % kakan",
+            r"  \Headword{\cp{ka}kan}{",
+            r'    \Pronunciation{"ka.kan} \Grammar{adj.}',
+            r"    \Sense{rough.}",
+            r'    \Form{nì\cp{ka}kan}{nì-}{\Pronunciation{nI."ka.kan} \Grammar{adv.} \Sense{roughly.}',
+            r"      \Sources{",
+            r"        \SourceFor{k}{form, meaning}",
+            r"      }",
+            r"    }",
+            r"    \Sources{",
+            r"      \SourceFor{k}{first appearance, meaning}",
+            r"    }",
+            r"  }",
+            "",
+        )
+        messy = letter(
+            "",
+            "  % kakan",
+            r"  \Headword{\cp{ka}kan}{",
+            r'    \Pronunciation{"ka.kan} \Grammar{adj.}',
+            r"    \Sense{rough.}",
+            r'    \Form{nì\cp{ka}kan}{nì-}{\Pronunciation{nI."ka.kan} \Grammar{adv.} \Sense{roughly.} \Sources{\SourceFor{k}{form, meaning}}}',
+            r"    \Sources{\SourceFor{k}{first appearance, meaning}}",
+            r"  }",
+            "",
+        )
+        self.assertEqual(format_source(messy), laid_out)
+        self.assertEqual(format_source(laid_out), laid_out)
+        self.assertEqual(list(check_source_layout(Path("18_k.tex"), laid_out)), [])
+
     def test_an_argument_spanning_lines_stays_whole(self) -> None:
         lines = list(LAID_OUT)
         lines[5:6] = [r"      \Example{Oel ngati", r"        kameie.}{I see you.}{k}"]

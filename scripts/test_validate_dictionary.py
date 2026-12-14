@@ -2701,7 +2701,7 @@ class SourceTests(unittest.TestCase):
                 self.assertEqual(source_errors(definition, entry), [])
         failing = {
             "unknown reason 'origin'": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{origin}}",
-            "twice in the entry": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-x}{stress} \SourceFor{b-y}{form: x}}",
+            "twice in the block": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-x}{stress} \SourceFor{b-y}{form: x}}",
             "stands first": r"\Sources{\SourceFor{b-y}{meaning} \SourceFor{b-x}{first appearance}}",
             "a second first appearance": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{first appearance}}",
             "colon but nothing": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{variant:}}",
@@ -2720,7 +2720,7 @@ class SourceTests(unittest.TestCase):
                 definition, r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \Sense{a. \Source{b-y} \Sources{\SourceFor{b-x}{meaning}}}}"
             )
             self.assertEqual(len(messages), 1, messages)
-            self.assertIn("headword's body", messages[0])
+            self.assertIn("headword's or a form's body", messages[0])
         with self.subTest("outside"):
             messages = source_errors(definition, r"\Headword{x}{" + head + r" \Source{b-y}} \SourceFor{b-x}{meaning}")
             self.assertEqual(len(messages), 1, messages)
@@ -2730,6 +2730,59 @@ class SourceTests(unittest.TestCase):
             self.assertEqual(len(messages), 2, messages)
             self.assertIn("'b-z' is not defined", messages[0])
             self.assertIn("'b-y' is never cited", messages[1])
+
+    def test_form_sources(self) -> None:
+        definition = r"\DefineSource{b-x}{b}{https://x/}\DefineSource{b-y}{b}{https://y/}"
+        head = r"\Pronunciation{x} \Grammar{adj.} \Sense{a.}"
+        form_head = r"\Pronunciation{nI.x} \Grammar{adv.} \Sense{b.}"
+        sources = r"\Sources{\SourceFor{b-x}{first appearance, meaning} \SourceFor{b-y}{stress}}"
+
+        def entry(form_body: str, after: str = "") -> str:
+            return r"\Headword{x}{" + head + r" \Form{nìx}{nì-}{" + form_head + " " + form_body + "} " + after + sources + "}"
+
+        # a form's own block, last in its body, may name the form's first
+        # appearance; a key may stand in both blocks
+        for form_body in (
+            r"\Sources{\SourceFor{b-y}{form, meaning, word type, stress}}",
+            r"\Sources{\SourceFor{b-y}{first appearance, form} \SourceFor{b-x}{meaning}}",
+        ):
+            with self.subTest(form_body=form_body):
+                self.assertEqual(source_errors(definition, entry(form_body)), [])
+        with self.subTest("the derivatives before the headword's block"):
+            self.assertEqual(
+                source_errors(
+                    definition,
+                    entry(r"\Sources{\SourceFor{b-y}{form}}", r"\Derivatives{\Derivative{y}{y}} "),
+                ),
+                [],
+            )
+        failing = {
+            "stands last in the form": r"\Sources{\SourceFor{b-y}{form}} \Note{x}",
+            "twice in the block": r"\Sources{\SourceFor{b-y}{form} \SourceFor{b-y}{stress}}",
+            "stands first": r"\Sources{\SourceFor{b-y}{form} \SourceFor{b-x}{first appearance}}",
+            "which is about the form": r"\Sources{\SourceFor{b-y}{form, meaning: nìx}}",
+            "unknown reason": r"\Sources{\SourceFor{b-y}{origin}}",
+        }
+        for wanted, form_body in failing.items():
+            with self.subTest(wanted):
+                messages = source_errors(definition, entry(form_body))
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(wanted, messages[0])
+        with self.subTest("two blocks in a form"):
+            messages = source_errors(
+                definition, entry(r"\Sources{\SourceFor{b-y}{form}} \Sources{\SourceFor{b-x}{meaning}}")
+            )
+            self.assertEqual(len(messages), 2, messages)
+            self.assertIn("stands last in the form", messages[0])
+            self.assertIn("a second \\Sources in the body", messages[1])
+        with self.subTest("in a form's sense"):
+            messages = source_errors(
+                definition,
+                r"\Headword{x}{" + head + r" \Form{nìx}{nì-}{\Pronunciation{nI.x} \Grammar{adv.} \Sense{b."
+                r" \Sources{\SourceFor{b-y}{form}}}} " + sources + "}",
+            )
+            self.assertEqual(len(messages), 1, messages)
+            self.assertIn("not in a part", messages[0])
 
     def test_cited_sources_pass(self) -> None:
         self.assertEqual(

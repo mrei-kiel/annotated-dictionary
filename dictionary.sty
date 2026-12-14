@@ -4121,14 +4121,14 @@
     \int_compare:nNnT { \g__dictionary_sense_int } = { 0 } { \__dictionary_close_head: }
     \nobreakspace \__dictionary_cite:nn {#1} {#2}
   }
-% \Sources{\SourceFor{key}{reasons} ..}: the sources of the whole entry, last
-% in a headword's body, each key once with why it was chosen (first
+% \Sources{\SourceFor{key}{reasons} ..}: the sources of a headword or a
+% form, last in its body, each key once with why it was chosen (first
 % appearance, meaning, stress, ..). Not printed: its keys are only checked
 % here, in a box that is thrown away, so the spaces between them set nothing.
 % Where the entry has no cited example and no \Source of that key, the gloss
 % of its first sense, or its head where it has none, ends with the key whose
-% reasons name first appearance
-% (\__dictionary_first_source:n).
+% reasons name first appearance in the headword's own block
+% (\__dictionary_first_source:n); a form's block prints nothing.
 \box_new:N \l__dictionary_sources_box
 \NewDocumentCommand \Sources { m }
   {
@@ -4150,6 +4150,10 @@
 % The key of the first appearance of the headword with body #1, into
 % \g__dictionary_first_source_tl, if the body cites no example; empty else.
 % The end of the first sense's gloss prints it, or the head's end if none.
+% Read from the headword's own block, the \Sources at the body's top level:
+% \tl_if_in:nn and the delimited argument of \__dictionary_first_source:w
+% look inside no braces, so a form's block, in the form's body, is passed
+% over though it stands first.
 \tl_new:N \g__dictionary_first_source_tl
 \tl_new:N \l__dictionary_detokenized_tl
 \clist_new:N \l__dictionary_reasons_clist
@@ -4346,17 +4350,28 @@
 %   \Ref{ki-}, last: \Ref{trram}, yesterday), a word with no entry plain bold
 %   (base: \B{'aw-}), never \ding{43} by hand; references alone after the
 %   gloss are a \SeeAlso
-% \Sources{\SourceFor{key}{reasons} ..}, last in a headword's body (never a
-%   part's or a form's), a line to each source: the sources of the whole entry,
-%   not printed, each key once with why it was chosen, a comma list of first
-%   appearance, explained, meaning, word type, pronunciation, stress,
-%   colloquial pronunciation, Reef, variant, form, usage, correction
-%   (SOURCE_REASONS in scripts/validate_dictionary.py), one about a single
-%   variant, form or sense followed by a colon and it (variant: syìm); the
-%   line naming first appearance first, the others by date; a key here may be
-%   an example's too; where the entry cites no example, a form's included,
-%   and no \Source of it prints that key already, the end of its first
-%   sense's gloss prints the first appearance's code (before the sense's first
+% \Sources{\SourceFor{key}{reasons} ..}, a block last in a headword's body,
+%   and last in a form's body where a page gives that form itself (never in a
+%   part), a line to each source: the sources of that body's own word, its
+%   spelling, pronunciation, word type and senses, not printed, each key once
+%   in the block with why it was chosen, a comma list of first appearance,
+%   explained, meaning, word type, pronunciation, stress, colloquial
+%   pronunciation, Reef, variant, form, usage, correction (SOURCE_REASONS in
+%   scripts/validate_dictionary.py); in the headword's block one about a
+%   single variant, form or sense followed by a colon and it (variant: syìm),
+%   never in a form's, which is about the form; the line naming first
+%   appearance first, the others by date; a key may stand in several blocks
+%   and be an example's too; a source
+%   covers only what its block is about, nothing falling back from one block
+%   to another; a regular form needs no block, its stress, word type and
+%   meaning following by rule from its headword and its affix, whose entry
+%   has the rule's source; a form's block may name first appearance, where
+%   the form was first given, not printed:
+%   \Form{nì\cp{ka}kan}{nì-}{\Pronunciation{nI."ka.kan} \Grammar{adv.}
+%   \Sense{roughly ..} \Sources{\SourceFor{key}{form, meaning, word type,
+%   stress}}}; where the entry cites no example, a form's included, and no
+%   \Source of it prints that key already, the end of its first sense's gloss
+%   prints the headword's first appearance's code (before the sense's first
 %   \Use or \Example*), or its head's end where it has no sense
 % \Derivatives{\Derivative{anchor}{gloss, no final period}}, last in the entry but for its \Sources; the
 %   gloss the target's gloss or a cut of it (whole items or brackets dropped,
