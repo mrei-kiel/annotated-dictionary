@@ -97,6 +97,35 @@ class FormatTests(unittest.TestCase):
         self.assertEqual(format_source(laid_out), laid_out)
         self.assertEqual(list(check_source_layout(Path("18_k.tex"), laid_out)), [])
 
+    def test_scoped_sources_are_laid_out_as_the_plain_block(self) -> None:
+        laid_out = letter(
+            "",
+            "  % takrra",
+            r"  \Headword{ta\cp{krr}a}{",
+            r'    \Pronunciation{ta."k\s{r}.a} \Variant{a\cp{krr}ta}{\Pronunciation{a."k\s{r}.ta}} \Grammar{conj.}',
+            r"    \Sense{since.}",
+            r"    \Sources{",
+            r"      \SourceFor{k}{first appearance, meaning}",
+            r"    }",
+            r"    \Sources[variant: akrrta]{",
+            r"      \SourceFor{k}{stress}",
+            r"    }",
+            r"  }",
+            "",
+        )
+        messy = letter(
+            "",
+            "  % takrra",
+            r"  \Headword{ta\cp{krr}a}{",
+            r'    \Pronunciation{ta."k\s{r}.a} \Variant{a\cp{krr}ta}{\Pronunciation{a."k\s{r}.ta}} \Grammar{conj.}',
+            r"    \Sense{since.} \Sources{\SourceFor{k}{first appearance, meaning}} \Sources[variant: akrrta]{\SourceFor{k}{stress}}",
+            r"  }",
+            "",
+        )
+        self.assertEqual(format_source(messy), laid_out)
+        self.assertEqual(format_source(laid_out), laid_out)
+        self.assertEqual(list(check_source_layout(Path("29_t.tex"), laid_out)), [])
+
     def test_an_argument_spanning_lines_stays_whole(self) -> None:
         lines = list(LAID_OUT)
         lines[5:6] = [r"      \Example{Oel ngati", r"        kameie.}{I see you.}{k}"]

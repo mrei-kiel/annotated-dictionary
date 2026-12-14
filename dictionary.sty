@@ -4123,18 +4123,20 @@
   }
 % \Sources{\SourceFor{key}{reasons} ..}: the sources of a headword or a
 % form, last in its body, each key once with why it was chosen (first
-% appearance, meaning, stress, ..). Not printed: its keys are only checked
-% here, in a box that is thrown away, so the spaces between them set nothing.
-% Where the entry has no cited example and no \Source of that key, the gloss
-% of its first sense, or its head where it has none, ends with the key whose
-% reasons name first appearance in the headword's own block
-% (\__dictionary_first_source:n); a form's block prints nothing.
+% appearance, meaning, stress, ..); \Sources[scope]{..}, after it, those of
+% one part of that body (variant: akrrta), the scope not read here. Not
+% printed: its keys are only checked here, in a box that is thrown away, so
+% the spaces between them set nothing. Where the entry has no cited example
+% and no \Source of that key, the gloss of its first sense, or its head where
+% it has none, ends with the key whose reasons name first appearance in the
+% headword's own plain block (\__dictionary_first_source:n); a form's block
+% and a scoped block print nothing.
 \box_new:N \l__dictionary_sources_box
-\NewDocumentCommand \Sources { m }
+\NewDocumentCommand \Sources { o m }
   {
     \unskip
     \hbox_set:Nn \l__dictionary_sources_box
-      { \cs_set_eq:NN \SourceFor \__dictionary_source_for:nn #1 }
+      { \cs_set_eq:NN \SourceFor \__dictionary_source_for:nn #2 }
     \ignorespaces
   }
 \NewDocumentCommand \SourceFor { m m }
@@ -4150,10 +4152,11 @@
 % The key of the first appearance of the headword with body #1, into
 % \g__dictionary_first_source_tl, if the body cites no example; empty else.
 % The end of the first sense's gloss prints it, or the head's end if none.
-% Read from the headword's own block, the \Sources at the body's top level:
-% \tl_if_in:nn and the delimited argument of \__dictionary_first_source:w
-% look inside no braces, so a form's block, in the form's body, is passed
-% over though it stands first.
+% Read from the headword's own block, the plain \Sources at the body's top
+% level: \tl_if_in:nn and the delimited argument of
+% \__dictionary_first_source:w look inside no braces, so a form's block, in
+% the form's body, is passed over though it stands first; a scoped block,
+% \Sources[scope]{..}, is passed over by \__dictionary_first_source:w.
 \tl_new:N \g__dictionary_first_source_tl
 \tl_new:N \l__dictionary_detokenized_tl
 \clist_new:N \l__dictionary_reasons_clist
@@ -4177,10 +4180,16 @@
           { \tl_gclear:N \g__dictionary_first_source_tl }
       }
   }
+% #2 the block after the first \Sources, or [ where that block is scoped:
+% then the scan goes on after it.
 \cs_new_protected:Npn \__dictionary_first_source:w #1 \Sources #2 #3 \q_stop
   {
-    \hbox_set:Nn \l__dictionary_sources_box
-      { \cs_set_eq:NN \SourceFor \__dictionary_first_source:nn #2 }
+    \tl_if_eq:nnTF {#2} { [ }
+      { \tl_if_in:nnT {#3} { \Sources } { \__dictionary_first_source:w #3 \q_stop } }
+      {
+        \hbox_set:Nn \l__dictionary_sources_box
+          { \cs_set_eq:NN \SourceFor \__dictionary_first_source:nn #2 }
+      }
   }
 \cs_new_protected:Npn \__dictionary_first_source:nn #1#2
   {
@@ -4359,17 +4368,32 @@
 %   pronunciation, Reef, variant, form, usage, correction (SOURCE_REASONS in
 %   scripts/validate_dictionary.py); in the headword's block one about a
 %   single variant, form or sense followed by a colon and it (variant: syìm),
-%   never in a form's, which is about the form; the line naming first
-%   appearance first, the others by date; a key may stand in several blocks
-%   and be an example's too; a source
+%   never in a form's, which is about the form, nor in a scoped one; the line
+%   naming first appearance first, the others by date; a key may stand in
+%   several blocks and be an example's too; a source
 %   covers only what its block is about, nothing falling back from one block
-%   to another; a regular form needs no block, its stress, word type and
+%   to another (the headword's stress does not cover its variants); a
+%   regular form needs no block, its stress, word type and
 %   meaning following by rule from its headword and its affix, whose entry
 %   has the rule's source; a form's block may name first appearance, where
 %   the form was first given, not printed:
 %   \Form{nì\cp{ka}kan}{nì-}{\Pronunciation{nI."ka.kan} \Grammar{adv.}
 %   \Sense{roughly ..} \Sources{\SourceFor{key}{form, meaning, word type,
-%   stress}}}; where the entry cites no example, a form's included, and no
+%   stress}}}; \Sources[scope]{..}, a scoped block, the sources of one part
+%   of the body it ends, after that body's plain block (if any), a part in a
+%   form getting its block at the end of the form's body; its scope a kind,
+%   a colon and the part's spelling, markup removed, matching exactly one
+%   part of that kind in the body: variant: (a \Variant or \Variant*), Reef:
+%   (a \Reef), phrase: (a \Phrase), pronunciation: (a
+%   \Pronunciation[coll.], its IPA without markup); the scoped blocks in the
+%   order of their parts, no scope twice; a variant's block may name first
+%   appearance, not printed; a variant is not regular, so one without a block
+%   is listed among the validator's notices; a \Source printed right after a
+%   variant, in a head, sense or use, a \Note between allowed, has its key in
+%   that variant's block (until the colon form goes, a reason naming the
+%   variant after a colon in the headword's block will do):
+%   \Sources[variant: akrrta]{\SourceFor{key}{stress}}; where the entry
+%   cites no example, a form's included, and no
 %   \Source of it prints that key already, the end of its first sense's gloss
 %   prints the headword's first appearance's code (before the sense's first
 %   \Use or \Example*), or its head's end where it has no sense

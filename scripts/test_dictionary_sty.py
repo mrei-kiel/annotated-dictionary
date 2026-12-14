@@ -244,6 +244,10 @@ class DictionaryStyTest(unittest.TestCase):
         with self.subTest("a form's own sources: none printed, the headword's first appearance still is"):
             self.assertIn("adj.ninthgloss.zz", solid)
             self.assertRegex(solid, r"formgloss\.(?!b|zz)")
+        with self.subTest("a scoped block: none printed, the headword's first appearance still is"):
+            self.assertIn("adj.tenthgloss.zz", solid)
+            self.assertRegex(solid, r"adj\.eleventhgloss\.(?!b|zz)")
+            self.assertNotIn("variant:", text)
         with self.subTest("scalable fonts and links without a border"):
             import check_build
 
@@ -361,6 +365,8 @@ class DictionaryStyTest(unittest.TestCase):
             r"Package dictionary Error: \Example without a source key": "eee",
             r"Package dictionary Error: \Sense inside a \Use": "fff",
             "Undefined control sequence": "ggg",
+            # a scoped block checks its keys as the plain one does
+            "Package dictionary Error: Unknown source nokey": "hhh",
         }
         self.assertEqual(sorted(message for message, _ in reported), sorted(expected))
         for message, line in reported:

@@ -50,7 +50,8 @@ SIGNATURES = {
     "Example*": (TEXT, TEXT),
     "Source": (KEY,),
     # \Sources{\SourceFor{key}{reasons} ..}: a headword's or a form's sources,
-    # last in its body, not printed
+    # last in its body, not printed; \Sources[scope]{..} after it, those of
+    # one part of that body (SPELLED_SCOPES)
     "Sources": (TEXT,),
     "SourceFor": (KEY, REASONS),
     "Literally": (TEXT,),
@@ -165,9 +166,10 @@ LIST_SYMBOLS = {
 }
 
 # Why a source stands in a \Sources block, one or more of these to a key, in
-# a headword's block each followed, where it is about one variant, form or
-# sense, by a colon and that (variant: syìm); never in a form's, which is
-# about the form. The line naming first appearance comes first.
+# a headword's plain block each followed, where it is about one variant, form
+# or sense, by a colon and that (variant: syìm); never in a form's, which is
+# about the form, nor in a scoped one, about its part. The line naming first
+# appearance comes first.
 SOURCE_REASONS = (
     "first appearance", "explained", "meaning", "word type", "pronunciation",
     "stress", "colloquial pronunciation", "Reef", "variant", "form", "usage",
@@ -241,6 +243,7 @@ OPTIONS = {
     "Variant*": None,
     "Spoken": (REEF_SPOKEN,),
     "Spoken*": (REEF_SPOKEN,),
+    "Sources": None,  # its scope, checked by check_entry_sources
 }
 # Macros with a starred form of their own signature.
 STARRED = ("Example", "Variant", "Spoken")
@@ -5146,19 +5149,68 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     yield from check_entry_sources(macros)
 
 
+# The kinds of a scoped block, \Sources[kind: spelling]{..}, that name a part
+# of their body by its spelling, each with the macros it matches against and
+# how a message names them. A part matches where its first argument, markup
+# removed, is the spelling; a pronunciation is a colloquial one's IPA so read.
+SPELLED_SCOPES = {
+    "variant": (VARIANTS, "\\Variant"),
+    "Reef": (("Reef",), "\\Reef"),
+    "phrase": (("Phrase",), "\\Phrase"),
+    "pronunciation": (("Pronunciation",), "colloquial \\Pronunciation"),
+}
+
 # The argument of each citing macro that holds its key.
 KEY_INDEX = {"Example": -1, "Source": -1, "SourceFor": 0}
 
 
+def source_owner(macro: Macro) -> Macro | None:
+    """The headword or form in whose body a macro stands."""
+    parent = macro.parent
+    while parent is not None and parent.name not in ("Headword", FORM_MACRO):
+        parent = parent.parent
+    return parent
+
+
+def block_scope(block: Macro) -> tuple[str, str] | None:
+    """A \\Sources block's scope, its kind and the spelling it names, markup
+    removed and spaces run together; None for a body's plain block."""
+    if block.option is None:
+        return None
+    kind, _, what = block.option.partition(":")
+    return kind.strip(), spelling(what)
+
+
+def spelled_parts(macros: Iterable[Macro]) -> defaultdict[tuple[Macro, str, str], list[Macro]]:
+    """The parts a spelled scope may name, by their owner, the headword or
+    form in whose body they stand, their kind and their spelling."""
+    parts: defaultdict[tuple[Macro, str, str], list[Macro]] = defaultdict(list)
+    for macro in macros:
+        owner = source_owner(macro)
+        if owner is None or not macro.arguments:
+            continue
+        for kind, (part_macros, _) in SPELLED_SCOPES.items():
+            if macro.name in part_macros and (kind != "pronunciation" or macro.option == COLLOQUIAL):
+                parts[owner, kind, spelling(macro.arguments[0].text)].append(macro)
+    return parts
+
+
 def check_entry_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """A \\Sources block: once, last in a headword's or a form's body, about
-    that body's own word, holding only \\SourceFor lines, each key once in it,
-    each reason from SOURCE_REASONS, first appearance once and on the first
-    line. A reason's ': what' only in a headword's block; a form's is about
-    the form. The build prints the headword's first appearance after the
-    first gloss of an entry without a cited example where no \\Source prints
-    it; a form's is not printed."""
+    """\\Sources blocks: last in a headword's or a form's body, its plain
+    block, about that body's own word, first and once, then its scoped blocks,
+    each about one part of the body named by its kind and spelling
+    (SPELLED_SCOPES), matching one part, in the order of their parts, no scope
+    twice. Each holds only \\SourceFor lines, each key once in it, each reason
+    from SOURCE_REASONS, first appearance once and on the first line. A
+    reason's ': what' only in a headword's plain block; a form's is about the
+    form, a scoped one about its part. A printed \\Source right after a
+    variant has its key in the variant's block, or, until the colon form is
+    retired, named after a colon in the headword's. The build prints the
+    headword's first appearance after the first gloss of an entry without a
+    cited example where no \\Source prints it; no other block's is printed."""
     children = children_of(macros)
+    parts = spelled_parts(macros)
+    blocks: defaultdict[Macro, list[Macro]] = defaultdict(list)
     for macro in macros:
         if macro.name == "SourceFor" and (macro.parent is None or macro.parent.name != "Sources"):
             yield macro, "\\SourceFor outside \\Sources: a body's sources stand together at its end"
@@ -5172,64 +5224,218 @@ def check_entry_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         ):
             yield macro, "\\Sources stands in a headword's or a form's body, not in a part"
             continue
+        blocks[owner].append(macro)
+    # the keys of each variant's block, by its owner and spelling
+    variant_keys: defaultdict[tuple[Macro, str], set[str]] = defaultdict(set)
+    for owner, owned in blocks.items():
         body = owner.arguments[-1]
-        if macro.source[macro.end:body.end].strip():
-            what = "entry" if owner.name == "Headword" else "form"
-            yield macro, f"\\Sources stands last in the {what}: nothing follows it"
-        earlier = [c for c in children[owner] if c.name == "Sources" and c.start < macro.start]
-        if earlier:
-            yield macro, "a second \\Sources in the body: one block holds all its sources"
+        what = "entry" if owner.name == "Headword" else "form"
+        scopes: set[tuple[str, str]] = set()
+        last_part: Macro | None = None  # the part of the last spelled block
+        for index, block in enumerate(owned):
+            following = owned[index + 1].start if index + 1 < len(owned) else body.end
+            if block.source[block.end:following].strip():
+                yield block, f"\\Sources stands last in the {what}: nothing follows it but its other blocks"
+            scope = block_scope(block)
+            if scope is None:
+                if any(block_scope(earlier) is None for earlier in owned[:index]):
+                    yield block, "a second \\Sources in the body without a scope: one block holds all its sources"
+                elif index:
+                    yield block, "\\Sources without a scope after a scoped one: the plain block stands first"
+                about = None if owner.name == "Headword" else "the form"
+            else:
+                about = f"{scope[0]}: {scope[1]}"
+                part = yield from check_scope(block, owner, scope, parts, scopes)
+                if part is not None:
+                    if last_part is not None and part.start < last_part.start:
+                        yield block, (
+                            f"\\Sources[{about}] after the block of a later part: spelled scopes stand "
+                            "in the order of their parts"
+                        )
+                    last_part = part
+                scopes.add(scope)
+            # generator's return: the block's lines
+            lines = yield from check_source_lines(block, children[block], about)
+            if scope is not None and scope[0] == "variant":
+                variant_keys[owner, scope[1]].update(line.arguments[0].text.strip() for line in lines)
+    yield from check_variant_sources(macros, children, blocks, variant_keys)
+
+
+def check_scope(
+    block: Macro,
+    owner: Macro,
+    scope: tuple[str, str],
+    parts: dict[tuple[Macro, str, str], list[Macro]],
+    scopes: set[tuple[str, str]],
+) -> Iterator[tuple[Macro, str]]:
+    """A scoped block's kind is known, and its spelling names one part of
+    that kind in its owner's body, in no earlier block of it (scopes);
+    returns that part, or None."""
+    kind, word = scope
+    if kind not in SPELLED_SCOPES:
+        yield block, (
+            f"\\Sources[{block.option}]: unknown kind {kind!r}; a scope is "
+            f"{', '.join(SPELLED_SCOPES)}, a colon and the part's spelling"
+        )
+        return None
+    if not word:
+        yield block, f"\\Sources[{block.option}] names no {kind}: write its spelling after the colon"
+        return None
+    if scope in scopes:
+        yield block, f"\\Sources[{kind}: {word}]: the same scope as an earlier block; one block to a part"
+        return None
+    found = parts.get((owner, kind, word), [])
+    label = SPELLED_SCOPES[kind][1]
+    where = "entry's" if owner.name == "Headword" else "form's"
+    if not found:
+        yield block, (
+            f"\\Sources[{kind}: {word}] matches no {label} of the {where} body"
+            + (": a part in a form has its block in the form's" if owner.name == "Headword" else "")
+        )
+        return None
+    if len(found) > 1:
+        yield block, f"\\Sources[{kind}: {word}] matches {len(found)} {label} of the {where} body, not one"
+        return None
+    return found[0]
+
+
+def check_source_lines(
+    block: Macro, inside_block: list[Macro], about: str | None
+) -> Iterator[tuple[Macro, str]]:
+    """A block's \\SourceFor lines, returned: each key once, each reason
+    known, with ': what' only where the block is about the headword (about
+    None), first appearance on the first line only."""
+    inside = block.arguments[0]
+    lines = [c for c in inside_block if c.name == "SourceFor"]
+    rest = block.source[inside.start:inside.end]
+    for line in reversed(lines):
+        rest = rest[:line.start - inside.start] + rest[line.end - inside.start:]
+    if rest.strip() or any(c.name != "SourceFor" for c in inside_block):
+        yield block, "\\Sources holds only \\SourceFor{key}{reasons} lines"
+    if not lines:
+        yield block, "an empty \\Sources: drop it or give it its sources"
+    seen: set[str] = set()
+    first_lines: list[Macro] = []
+    for line in lines:
+        key = line.arguments[0].text.strip()
+        if key in seen:
+            yield line, f"\\SourceFor{{{key}}} twice in the block: one line, all its reasons"
+        seen.add(key)
+        items = [item.strip() for item in line.arguments[1].text.split(",")]
+        if not all(items):
+            yield line, f"\\SourceFor{{{key}}}: an empty reason; reasons are a comma list"
+        named: set[str] = set()
+        for item in filter(None, items):
+            reason, colon, target = (part.strip() for part in item.partition(":"))
+            if reason not in SOURCE_REASONS:
+                yield line, (
+                    f"\\SourceFor{{{key}}}: unknown reason {reason!r}; one of "
+                    f"{', '.join(SOURCE_REASONS)}, with ': what' where it is about one variant, form or sense"
+                )
+            elif colon and about is not None:
+                yield line, (
+                    f"\\SourceFor{{{key}}}: {item!r} in a \\Sources which is about {about}: "
+                    f"{reason!r} with nothing after it"
+                )
+            elif colon and not target:
+                yield line, f"\\SourceFor{{{key}}}: {reason!r} with a colon but nothing after it"
+            elif reason == FIRST_APPEARANCE and colon:
+                yield line, f"\\SourceFor{{{key}}}: first appearance is the headword's, with nothing after it"
+            if item in named:
+                yield line, f"\\SourceFor{{{key}}} gives {item!r} twice"
+            named.add(item)
+        if FIRST_APPEARANCE in named:
+            first_lines.append(line)
+    if len(first_lines) > 1:
+        yield first_lines[1], "a second first appearance in the block: one source is the first"
+    if first_lines and first_lines[0] is not lines[0]:
+        yield first_lines[0], "the first appearance's line stands first in \\Sources"
+    return lines
+
+
+def variant_before(source: Macro, children: dict[Macro, list[Macro]]) -> Macro | None:
+    """The variant a \\Source stands right after, in a head, a sense or a
+    use, nothing between them but spaces and \\Note{..}s, if it does."""
+    if source.parent is None:
+        return None
+    earlier = [
+        child for child in children[source.parent]
+        if child.container is source.container and child.start < source.start
+    ]
+    notes = list(itertools.takewhile(lambda child: child.name == "Note", reversed(earlier)))
+    if len(notes) == len(earlier) or earlier[-1 - len(notes)].name not in VARIANTS:
+        return None
+    variant = earlier[-1 - len(notes)]
+    between = source.source[variant.end:source.start]
+    for note in notes:
+        between = between.replace(source.source[note.start:note.end], "")
+    return variant if not between.strip() else None
+
+
+def check_variant_sources(
+    macros: list[Macro],
+    children: dict[Macro, list[Macro]],
+    blocks: dict[Macro, list[Macro]],
+    variant_keys: dict[tuple[Macro, str], set[str]],
+) -> Iterator[tuple[Macro, str]]:
+    """A printed \\Source right after a variant has its key in that variant's
+    block; until the colon form is retired, a reason naming the variant after
+    a colon in its headword's plain block will do."""
+    for macro in macros:
+        if macro.name != "Source":
             continue
-        inside = macro.arguments[0]
-        lines = [c for c in children[macro] if c.name == "SourceFor"]
-        rest = macro.source[inside.start:inside.end]
-        for line in reversed(lines):
-            rest = rest[:line.start - inside.start] + rest[line.end - inside.start:]
-        if rest.strip() or any(c.name != "SourceFor" for c in children[macro]):
-            yield macro, "\\Sources holds only \\SourceFor{key}{reasons} lines"
-        if not lines:
-            yield macro, "an empty \\Sources: drop it or give it its sources"
-        seen: set[str] = set()
-        first_lines: list[Macro] = []
-        for line in lines:
-            key = line.arguments[0].text.strip()
-            if key in seen:
-                yield line, f"\\SourceFor{{{key}}} twice in the block: one line, all its reasons"
-            seen.add(key)
-            items = [item.strip() for item in line.arguments[1].text.split(",")]
-            if not all(items):
-                yield line, f"\\SourceFor{{{key}}}: an empty reason; reasons are a comma list"
-            named: set[str] = set()
-            for item in filter(None, items):
-                reason, colon, about = (part.strip() for part in item.partition(":"))
-                if reason not in SOURCE_REASONS:
-                    yield line, (
-                        f"\\SourceFor{{{key}}}: unknown reason {reason!r}; one of "
-                        f"{', '.join(SOURCE_REASONS)}, with ': what' where it is about one variant, form or sense"
-                    )
-                elif colon and owner.name == FORM_MACRO:
-                    yield line, (
-                        f"\\SourceFor{{{key}}}: {item!r} in a form's \\Sources, which is about the form: "
-                        f"{reason!r} with nothing after it"
-                    )
-                elif colon and not about:
-                    yield line, f"\\SourceFor{{{key}}}: {reason!r} with a colon but nothing after it"
-                elif reason == FIRST_APPEARANCE and colon:
-                    yield line, f"\\SourceFor{{{key}}}: first appearance is the headword's, with nothing after it"
-                if item in named:
-                    yield line, f"\\SourceFor{{{key}}} gives {item!r} twice"
-                named.add(item)
-            if FIRST_APPEARANCE in named:
-                first_lines.append(line)
-        if len(first_lines) > 1:
-            yield first_lines[1], "a second first appearance in the block: one source is the first"
-        if first_lines and first_lines[0] is not lines[0]:
-            yield first_lines[0], "the first appearance's line stands first in \\Sources"
+        variant = variant_before(macro, children)
+        if variant is None:
+            continue
+        owner = source_owner(variant)
+        word = spelling(variant.arguments[0].text)
+        key = macro.arguments[-1].text.strip()
+        if owner is None or key in variant_keys.get((owner, word), ()):
+            continue
+        # the colon form, until it is retired (and this with it)
+        headword = owner if owner.name == "Headword" else enclosing_headword(owner)
+        named = any(
+            line.arguments[0].text.strip() == key
+            and any(
+                colon and target.strip() == word
+                for _, colon, target in (item.partition(":") for item in line.arguments[1].text.split(","))
+            )
+            for block in blocks.get(headword, ())
+            if block_scope(block) is None
+            for line in children[block]
+            if line.name == "SourceFor"
+        )
+        if not named:
+            yield macro, (
+                f"\\Source{{{key}}} right after the variant {word!r}: its key stands in "
+                f"\\Sources[variant: {word}]"
+            )
+
+
+def variant_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+    """Each \\Variant or \\Variant* whose headword's or form's body has no
+    \\Sources[variant: ..] for it."""
+    scoped = {
+        (macro.parent, *scope)
+        for macro in macros
+        if macro.name == "Sources" and (scope := block_scope(macro)) is not None
+    }
+    for macro in macros:
+        if macro.name not in VARIANTS or not macro.arguments:
+            continue
+        owner = source_owner(macro)
+        word = spelling(macro.arguments[0].text)
+        if owner is not None and (owner, "variant", word) not in scoped:
+            yield macro, "variants without sources", (
+                f"{anchor_of(owner)}'s variant {word!r} has no \\Sources[variant: {word}]"
+            )
 
 
 def source_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
     """One Na'vi sentence cited from two keys: the reader is sent to two pages
-    for one line."""
+    for one line. A variant without a block of its own, a worklist: it is not
+    regular, so its sources say what they give of it."""
+    yield from variant_notices(macros)
     keys: dict[str, dict[str, Macro]] = defaultdict(dict)
     for macro in macros:
         if macro.name == "Example":
