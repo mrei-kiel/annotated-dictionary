@@ -326,7 +326,7 @@ CATEGORIES = (
     "prod.", "unprod.", "dual", "trial", "pl.",
     "flora", "fauna", "funga", "astr.", "text.", "military",
     "name", "male name", "female name", "family name", "clan name", "loan",
-    "coll.", "vulg.", "slang", "hon.", "fig.", "proverbial", "nfp.", "ofp.", "rn",
+    "coll.", "vulg.", "rude", "derog.", "slang", "hon.", "fig.", "proverbial", "nfp.", "ofp.", "rn",
 )
 # The number labels of a \Variant; only irregular number forms are given, so a
 # \Variant* (a regular form) prints under none of them.
