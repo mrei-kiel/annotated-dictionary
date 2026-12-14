@@ -110,6 +110,9 @@ class FormatTests(unittest.TestCase):
             r"    \Sources[variant: akrrta]{",
             r"      \SourceFor{k}{stress}",
             r"    }",
+            r"    \Sources[use: since, of time]{",
+            r"      \SourceFor{k}{usage}",
+            r"    }",
             r"  }",
             "",
         )
@@ -118,7 +121,8 @@ class FormatTests(unittest.TestCase):
             "  % takrra",
             r"  \Headword{ta\cp{krr}a}{",
             r'    \Pronunciation{ta."k\s{r}.a} \Variant{a\cp{krr}ta}{\Pronunciation{a."k\s{r}.ta}} \Grammar{conj.}',
-            r"    \Sense{since.} \Sources{\SourceFor{k}{first appearance, meaning}} \Sources[variant: akrrta]{\SourceFor{k}{stress}}",
+            r"    \Sense{since.} \Sources{\SourceFor{k}{first appearance, meaning}} \Sources[variant: akrrta]{\SourceFor{k}{stress}}"
+            r" \Sources[use: since, of time]{\SourceFor{k}{usage}}",
             r"  }",
             "",
         )

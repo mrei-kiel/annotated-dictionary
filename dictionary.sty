@@ -4124,9 +4124,9 @@
 % \Sources{\SourceFor{key}{reasons} ..}: the sources of a headword or a
 % form, last in its body, each key once with why it was chosen (first
 % appearance, meaning, stress, ..); \Sources[scope]{..}, after it, those of
-% one part of that body (variant: akrrta), the scope not read here. Not
-% printed: its keys are only checked here, in a box that is thrown away, so
-% the spaces between them set nothing. Where the entry has no cited example
+% one part of that body (variant: akrrta, sense: try), the scope not read
+% here. Not printed: its keys are only checked here, in a box that is thrown
+% away, so the spaces between them set nothing. Where the entry has no cited example
 % and no \Source of that key, the gloss of its first sense, or its head where
 % it has none, ends with the key whose reasons name first appearance in the
 % headword's own plain block (\__dictionary_first_source:n); a form's block
@@ -4392,7 +4392,13 @@
 %   variant, in a head, sense or use, a \Note between allowed, has its key in
 %   that variant's block (until the colon form goes, a reason naming the
 %   variant after a colon in the headword's block will do):
-%   \Sources[variant: akrrta]{\SourceFor{key}{stress}}; where the entry
+%   \Sources[variant: akrrta]{\SourceFor{key}{stress}}; or its scope a
+%   described one, sense:, use: (a subuse too) or note:, a colon and free
+%   text saying what the source shows, for a person to map to the entry, not
+%   checked but for its kind, commas allowed, standing anywhere among the
+%   scoped blocks: \Sources[use: partitive, sometimes interchangeable with
+%   the genitive]{\SourceFor{key}{usage}}; a printed \Source on a note has
+%   its key in a note: block by convention, not checked; where the entry
 %   cites no example, a form's included, and no
 %   \Source of it prints that key already, the end of its first sense's gloss
 %   prints the headword's first appearance's code (before the sense's first

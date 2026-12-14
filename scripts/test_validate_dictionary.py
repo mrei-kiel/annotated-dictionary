@@ -2865,6 +2865,49 @@ class SourceTests(unittest.TestCase):
             self.assertEqual(len(messages), 1, messages)
             self.assertIn("not in a part", messages[0])
 
+    def test_described_scopes(self) -> None:
+        passing = {
+            "a sense": self.PLAIN + r" \Sources[sense: a]{\SourceFor{b-y}{meaning, word type}}",
+            "a use, its text with commas": self.PLAIN
+            + r" \Sources[use: partitive, sometimes interchangeable with the genitive]{\SourceFor{b-y}{usage}}",
+            "a note": self.PLAIN + r" \Sources[note: x almost always pronounced in three syllables]{\SourceFor{b-y}{usage}}",
+            "text the spelled kinds would not match": self.PLAIN
+            + r" \Sources[sense: no such sense]{\SourceFor{b-y}{meaning}}",
+            "in any order among the spelled ones": self.PLAIN
+            + r" \Sources[note: last]{\SourceFor{b-y}{usage}}"
+            r" \Sources[variant: ya]{\SourceFor{b-y}{stress}}"
+            r" \Sources[sense: a]{\SourceFor{b-y}{meaning}}"
+            r" \Sources[Reef: xr]{\SourceFor{b-y}{Reef}}",
+            "two of a kind, of other texts": self.PLAIN
+            + r" \Sources[use: one]{\SourceFor{b-y}{usage}} \Sources[use: two]{\SourceFor{b-y}{usage}}",
+        }
+        for name, blocks in passing.items():
+            with self.subTest(name):
+                self.assertEqual(self.scope_errors(blocks), [])
+        with self.subTest("a sense of a form, in the form's body"):
+            form = (
+                r"\Form{nìx}{nì-}{\Pronunciation{nI.x} \Grammar{adv.} \Sense{b.}"
+                r" \Sources{\SourceFor{b-y}{form}} \Sources[sense: b]{\SourceFor{b-y}{meaning}}} "
+            )
+            self.assertEqual(self.scope_errors(self.PLAIN, after_head=form), [])
+        failing = {
+            "unknown kind 'subuse'": r"\Sources[subuse: x]{\SourceFor{b-y}{usage}}",
+            "unknown kind 'gloss'": r"\Sources[gloss: a]{\SourceFor{b-y}{meaning}}",
+            "names no sense": r"\Sources[sense: ]{\SourceFor{b-y}{meaning}}",
+            "the same scope": r"\Sources[use: a  b]{\SourceFor{b-y}{usage}} \Sources[use: a b]{\SourceFor{b-x}{usage}}",
+            "which is about sense: a": r"\Sources[sense: a]{\SourceFor{b-y}{meaning: a}}",
+            "the plain block stands first": r"\Sources[note: a]{\SourceFor{b-y}{usage}} \Sources{\SourceFor{b-x}{meaning}}",
+        }
+        for wanted, blocks in failing.items():
+            with self.subTest(wanted):
+                messages = self.scope_errors(blocks)
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn(wanted, messages[0])
+        with self.subTest("the unknown kind's message names every kind"):
+            message = self.scope_errors(r"\Sources[gloss: a]{\SourceFor{b-y}{meaning}}")[0]
+            for kind in ("variant", "Reef", "phrase", "pronunciation", "sense", "use", "note"):
+                self.assertIn(kind, message)
+
     def test_source_after_a_variant_in_its_block(self) -> None:
         head = (
             r"\Pronunciation{x} \Variant{y\cp{a}}{\Pronunciation{ya}} \Note{informal} \Source{b-y}"

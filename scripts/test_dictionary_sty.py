@@ -248,6 +248,7 @@ class DictionaryStyTest(unittest.TestCase):
             self.assertIn("adj.tenthgloss.zz", solid)
             self.assertRegex(solid, r"adj\.eleventhgloss\.(?!b|zz)")
             self.assertNotIn("variant:", text)
+            self.assertNotIn("said so", text)
         with self.subTest("scalable fonts and links without a border"):
             import check_build
 

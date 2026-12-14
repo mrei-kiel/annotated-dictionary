@@ -51,7 +51,7 @@ SIGNATURES = {
     "Source": (KEY,),
     # \Sources{\SourceFor{key}{reasons} ..}: a headword's or a form's sources,
     # last in its body, not printed; \Sources[scope]{..} after it, those of
-    # one part of that body (SPELLED_SCOPES)
+    # one part of that body (SPELLED_SCOPES, DESCRIBED_SCOPES)
     "Sources": (TEXT,),
     "SourceFor": (KEY, REASONS),
     "Literally": (TEXT,),
@@ -5160,6 +5160,11 @@ SPELLED_SCOPES = {
     "pronunciation": (("Pronunciation",), "colloquial \\Pronunciation"),
 }
 
+# The kinds of a scoped block, \Sources[kind: text]{..}, whose text says what
+# the source shows of the part it is about, for a person to map to the entry:
+# only the kind is checked, and the text may hold commas. A subuse is a use.
+DESCRIBED_SCOPES = ("sense", "use", "note")
+
 # The argument of each citing macro that holds its key.
 KEY_INDEX = {"Example": -1, "Source": -1, "SourceFor": 0}
 
@@ -5174,11 +5179,13 @@ def source_owner(macro: Macro) -> Macro | None:
 
 def block_scope(block: Macro) -> tuple[str, str] | None:
     """A \\Sources block's scope, its kind and the spelling it names, markup
-    removed and spaces run together; None for a body's plain block."""
+    removed and spaces run together, or for a described kind its text, spaces
+    run together; None for a body's plain block."""
     if block.option is None:
         return None
     kind, _, what = block.option.partition(":")
-    return kind.strip(), spelling(what)
+    kind = kind.strip()
+    return kind, " ".join(what.split()) if kind in DESCRIBED_SCOPES else spelling(what)
 
 
 def spelled_parts(macros: Iterable[Macro]) -> defaultdict[tuple[Macro, str, str], list[Macro]]:
@@ -5199,9 +5206,11 @@ def check_entry_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """\\Sources blocks: last in a headword's or a form's body, its plain
     block, about that body's own word, first and once, then its scoped blocks,
     each about one part of the body named by its kind and spelling
-    (SPELLED_SCOPES), matching one part, in the order of their parts, no scope
-    twice. Each holds only \\SourceFor lines, each key once in it, each reason
-    from SOURCE_REASONS, first appearance once and on the first line. A
+    (SPELLED_SCOPES), matching one part, in the order of their parts, or by
+    its kind and what the source shows (DESCRIBED_SCOPES), anywhere among
+    them, no scope twice. Each holds only \\SourceFor lines, each key once
+    in it, each reason from SOURCE_REASONS, first appearance once and on the
+    first line. A
     reason's ': what' only in a headword's plain block; a form's is about the
     form, a scoped one about its part. A printed \\Source right after a
     variant has its key in the variant's block, or, until the colon form is
@@ -5268,21 +5277,26 @@ def check_scope(
     parts: dict[tuple[Macro, str, str], list[Macro]],
     scopes: set[tuple[str, str]],
 ) -> Iterator[tuple[Macro, str]]:
-    """A scoped block's kind is known, and its spelling names one part of
-    that kind in its owner's body, in no earlier block of it (scopes);
-    returns that part, or None."""
+    """A scoped block's kind is known, it names something, in no earlier
+    block of its owner (scopes), and a spelled kind's spelling names one part
+    of that kind in its owner's body; returns that part, or None, always for
+    a described kind."""
     kind, word = scope
-    if kind not in SPELLED_SCOPES:
+    if kind not in SPELLED_SCOPES and kind not in DESCRIBED_SCOPES:
         yield block, (
             f"\\Sources[{block.option}]: unknown kind {kind!r}; a scope is "
-            f"{', '.join(SPELLED_SCOPES)}, a colon and the part's spelling"
+            f"{', '.join(SPELLED_SCOPES)}, a colon and the part's spelling, or "
+            f"{', '.join(DESCRIBED_SCOPES)}, a colon and what the source shows"
         )
         return None
     if not word:
-        yield block, f"\\Sources[{block.option}] names no {kind}: write its spelling after the colon"
+        what = "its spelling" if kind in SPELLED_SCOPES else "what the source shows"
+        yield block, f"\\Sources[{block.option}] names no {kind}: write {what} after the colon"
         return None
     if scope in scopes:
-        yield block, f"\\Sources[{kind}: {word}]: the same scope as an earlier block; one block to a part"
+        yield block, f"\\Sources[{kind}: {word}]: the same scope as an earlier block; one block to a scope"
+        return None
+    if kind in DESCRIBED_SCOPES:
         return None
     found = parts.get((owner, kind, word), [])
     label = SPELLED_SCOPES[kind][1]
