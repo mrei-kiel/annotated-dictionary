@@ -232,11 +232,13 @@ class DictionaryStyTest(unittest.TestCase):
         with self.subTest("the origin named at the citation"):
             self.assertIn(".a3/b", solid)
         with self.subTest("an entry's sources: only a first appearance, without a cited example"):
-            self.assertIn("n.zzfirstsourcedgloss.", solid)
-            self.assertIn("n.zzsecondgloss.", solid)
+            self.assertIn("n.firstsourcedgloss.zz", solid)
+            self.assertIn("n.secondgloss.zzPpb.", solid)
             self.assertIn("n.thirdgloss.Ppc.Citedline.bppd", solid)
             self.assertIn("n.zz", solid.split("ppd", 1)[1][:12])
-            self.assertIn("n.fifthgloss.zz", solid)
+            self.assertIn("n.fifthgloss.zzppf", solid)
+            self.assertIn("n.sixthgloss.a3/zzppg", solid)
+            self.assertIn("n.i.seventhgloss.zz(ofit)usedso.ii.eighthgloss.", solid)
             self.assertNotIn("Unknown source", built.log_joined)
             self.assertNotIn("outside", built.log_joined)
         with self.subTest("scalable fonts and links without a border"):

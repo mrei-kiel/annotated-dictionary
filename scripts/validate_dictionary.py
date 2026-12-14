@@ -5152,8 +5152,8 @@ def check_entry_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """An entry's \\Sources: once, last in a headword's body, holding only
     \\SourceFor lines, each key once, each reason from SOURCE_REASONS, first
     appearance once and on the first line. The build prints the first
-    appearance's key in the head of an entry without a cited example where
-    no \\Source prints it."""
+    appearance's key after the first gloss of an entry without a cited
+    example where no \\Source prints it."""
     children = children_of(macros)
     for macro in macros:
         if macro.name == "SourceFor" and (macro.parent is None or macro.parent.name != "Sources"):

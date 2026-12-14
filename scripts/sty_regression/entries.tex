@@ -65,8 +65,10 @@
 % an unknown anchor is reported and printed as text, not as bytes
 \Headword{ggg}{\Pronunciation{g} \Grammar{n.} \Sense{see \Ref{nosuchword} and \Ref{tìnä}.}}
 
-% an entry's sources print nothing, but for its first appearance in the head
-% of an entry without a cited example; the line naming it need not be first
+% an entry's sources print nothing, but for its first appearance after the
+% first gloss of an entry without a cited example (before a \Use or an
+% \Example* there), or in the head of one without a sense; the line naming it
+% need not be first
 \Headword{ppa}{
   \Pronunciation{p} \Grammar{n.}
   \Sense{first sourced gloss.}
@@ -95,6 +97,20 @@
 \Headword{ppe}{
   \Pronunciation{p} \Grammar{n.}
   \Sense{fifth gloss. \Source{zz-x}}
+  \Sources{\SourceFor{zz-x}{first appearance}}
+}
+% nor where that \Source names the line's origin
+\Headword{ppf}{
+  \Pronunciation{p} \Grammar{n.}
+  \Sense{sixth gloss. \Source[a3]{zz-x}}
+  \Sources{\SourceFor{zz-x}{first appearance}}
+}
+\Headword{ppg}{
+  \Pronunciation{p} \Grammar{n.}
+  \Sense{seventh gloss.
+    \Use[of it]{used so.}
+  }
+  \Sense{eighth gloss.}
   \Sources{\SourceFor{zz-x}{first appearance}}
 }
 
