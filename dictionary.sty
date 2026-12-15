@@ -1039,7 +1039,6 @@
     \bool_gset_false:N \g__dictionary_after_part_bool
     \tl_gset:Nn \g__dictionary_headword_tl {#1}
     \__dictionary_count:NnN \Sense {#3} \g__dictionary_senses_int
-    \__dictionary_first_source:n {#3}
     \__dictionary_word:nn {#1} {#2}
     \group_begin:
       \hangindent = 0.3cm \scan_stop:
@@ -1048,7 +1047,6 @@
       \__dictionary_hyphens:Nn \l__dictionary_body_tl {#3}
       \unskip \c_space_tl \exp_after:wN \ignorespaces \l__dictionary_body_tl
       \unskip
-      \__dictionary_print_first_source:
       \int_compare:nNnT { \g__dictionary_senses_int } = { 0 } { \__dictionary_close_head: }
       \par
     \group_end:
@@ -1912,8 +1910,7 @@
 % the space before it when it prints the comma. \Pronunciation and \Headword
 % clear the flag that says a label came before.
 % A head no gloss follows closes with a period after its last label, unless
-% the label ends in one: n. [example], n. dh (a \Source),
-% n. at the entry's end.
+% the label ends in one: n. [example], n. at the entry's end.
 \tl_new:N \l__dictionary_labels_tl
 \tl_new:N \g__dictionary_form_affixes_tl
 % Whether the last label set ends in a period.
@@ -2250,19 +2247,12 @@
   {
     % the space after the head is the sense's own, whatever the source has;
     % a body opening with a comma runs on without one; a first sense opening
-    % without a gloss closes the head
+    % with an example closes the head
     \unskip
     \bool_lazy_and:nnT
       { \int_compare_p:nNn { \g__dictionary_sense_int } = { 0 } }
-      {
-        \bool_lazy_or_p:nn
-          { \tl_if_head_eq_meaning_p:nN {#1} \Example }
-          { \tl_if_head_eq_meaning_p:nN {#1} \Source }
-      }
+      { \tl_if_head_eq_meaning_p:nN {#1} \Example }
       { \__dictionary_close_head: }
-    % an entry without a cited example: its first appearance after the
-    % gloss of its first sense (\__dictionary_gloss_source:)
-    \__dictionary_if_part:nT { } { \bool_gset_true:N \g__dictionary_gloss_source_bool }
     \tl_if_head_eq_charcode:nNF {#1} , { \c_space_tl }
     \__dictionary_if_part:nTF { }
       {
@@ -2289,33 +2279,11 @@
         \__dictionary_body:nn { Sense } {#1}
       }
       { \__dictionary_lone_body:nn { Sense } {#1} }
-    \__dictionary_gloss_source:
-  }
-% The first appearance of an entry without a cited example, where its first
-% sense's gloss ends: before the sense's first \Use or \Example*, else at the
-% sense's end. Held from the first sense's start; once there, set or not, no
-% later part prints it.
-\bool_new:N \g__dictionary_gloss_source_bool
-\cs_new_protected:Npn \__dictionary_gloss_source:
-  {
-    \bool_if:NT \g__dictionary_gloss_source_bool
-      {
-        \bool_gset_false:N \g__dictionary_gloss_source_bool
-        \unskip \__dictionary_print_first_source:
-      }
-  }
-% The same before a part opening in the gloss's place, with the space the
-% gloss source took back.
-\cs_new_protected:Npn \__dictionary_gloss_source_before:
-  {
-    \bool_if:NT \g__dictionary_gloss_source_bool
-      { \__dictionary_gloss_source: \c_space_tl }
   }
 \NewDocumentCommand{\Use}{O{} m}
   {
     \__dictionary_if_part:nF { Sense }
       { \__dictionary_part_error:nn { Use } { outside~a~\iow_char:N \\Sense } }
-    \__dictionary_gloss_source_before:
     \int_gincr:N \g__dictionary_use_int
     \int_gzero:N \g__dictionary_subuse_int
     \__dictionary_count:NnN \SubUse {#2} \g__dictionary_subuses_int
@@ -3853,13 +3821,16 @@
 % Codes, sources and examples. \DefineSite{b}{b}{description} and
 % \DefineOrigin{a3}{a\on{3}}{description} define a code: where a URL points,
 % or the work a line first appeared in. Each adds a row to \Codes, which the
-% Abbreviations chapter sets in a table of its own. \DefineSource{key}{site}{url}
-% defines a source once, one per URL; a citation names the origin of its line,
-% \Example{..}{..}[ac]{key}, \Source[ac]{key}. Print and film without a URL
-% give theirs in the definition, with an empty site: \DefineSource[dh]{dh}{}{}.
-% The URL is read as it stands, # % _ & ~ unescaped (it is no argument of
-% another command: 05_sources.tex is read in the preamble). An unknown code,
-% key or a key defined twice stops the build.
+% Abbreviations chapter sets in a table of its own.
+% \DefineSource{key}{site}{url}{date} defines a source once, one per URL, its
+% date kept, never printed, and checked by the validator (2010-01-30,
+% 2010-01, 2010, c. or by before any; empty during the changeover); a
+% citation names the origin of its line, \Example{..}{..}[ac]{key}. Print and
+% film without a URL give theirs in the definition, with an empty site:
+% \DefineSource[dh]{dh}{}{}{date}. The URL is read as it stands,
+% # % _ & ~ unescaped (it is no argument of another command: 05_sources.tex
+% is read in the preamble), the date as an argument after it. An unknown
+% code, key or a key defined twice stops the build.
 \tl_new:N \g__dictionary_code_rows_tl
 \cs_new_protected:Npn \__dictionary_define_code:nnnn #1#2#3#4
   {
@@ -3931,7 +3902,7 @@
           { \__dictionary_error:nn { Unknown~code~#2 } { } }
       }
   }
-\NewDocumentCommand { \DefineSource } { O{} m m v }
+\NewDocumentCommand { \DefineSource } { O{} m m v m }
   {
     \cs_if_exist:cTF { c__dictionary_url_#2_tl }
       { \__dictionary_error:nn { Source~#2~is~defined~twice } { } }
@@ -3941,6 +3912,7 @@
         \tl_const:cn { c__dictionary_url_#2_tl } {#4}
         \tl_const:ce { c__dictionary_origin_#2_tl } { \tl_trim_spaces:n {#1} }
         \tl_const:ce { c__dictionary_site_#2_tl } { \tl_trim_spaces:n {#3} }
+        \tl_const:ce { c__dictionary_date_#2_tl } { \tl_trim_spaces:n {#5} }
       }
   }
 % A code's printed form, or nothing for an empty or unknown code.
@@ -4069,7 +4041,6 @@
 % reading in brackets straight after the last brace.
 \NewDocumentCommand { \Example } { s m m }
   {
-    \__dictionary_gloss_source_before:
     \IfBooleanTF {#1}
       {
         \peek_charcode:NTF [
@@ -4113,24 +4084,25 @@
     \nobreakspace
     \__dictionary_cite:nn {#3} {#4}
   }
-% \Source[origin]{key}: a source that attests the word or a note, not an
-% example. Straight after the head's labels it closes the head (n. dh).
+% \Source[origin]{key}: a source cited in the text, left from before the
+% sources became each entry's history; it moves to the \Sources block of
+% the part it is a source of. Until then it prints nothing and closes no
+% head, set as if it were not there, the space before it taken back; its
+% origin and key are checked.
 \NewDocumentCommand { \Source } { O{} m }
   {
     \unskip
-    \int_compare:nNnT { \g__dictionary_sense_int } = { 0 } { \__dictionary_close_head: }
-    \nobreakspace \__dictionary_cite:nn {#1} {#2}
+    \__dictionary_check_code:nn { origin } {#1}
+    \cs_if_exist:cF { c__dictionary_url_ \tl_trim_spaces:n {#2} _tl }
+      { \__dictionary_error:nn { Unknown~source~\tl_trim_spaces:n {#2} } { } }
   }
 % \Sources{\SourceFor{key}{reasons} ..}: the sources of a headword or a
-% form, last in its body, each key once with why it was chosen (first
-% appearance, meaning, stress, ..); \Sources[scope]{..}, after it, those of
-% one part of that body (variant: akrrta, sense: try), the scope not read
-% here. Not printed: its keys are only checked here, in a box that is thrown
-% away, so the spaces between them set nothing. Where the entry has no cited example
-% and no \Source of that key, the gloss of its first sense, or its head where
-% it has none, ends with the key whose reasons name first appearance in the
-% headword's own plain block (\__dictionary_first_source:n); a form's block
-% and a scoped block print nothing.
+% form, last in its body, each key once with what its page gives (spelling,
+% meaning, stress changed, ..); \Sources[scope]{..}, after it, those of one
+% part of that body (variant: akrrta, sense: try), the scope not read here.
+% Not printed: its keys are only checked here, in a box that is thrown
+% away, so the spaces between them set nothing. No source is printed in an
+% entry but an example's code.
 \box_new:N \l__dictionary_sources_box
 \NewDocumentCommand \Sources { o m }
   {
@@ -4148,67 +4120,6 @@
   {
     \cs_if_exist:cF { c__dictionary_url_ \tl_trim_spaces:n {#1} _tl }
       { \__dictionary_error:nn { Unknown~source~\tl_trim_spaces:n {#1} } { } }
-  }
-% The key of the first appearance of the headword with body #1, into
-% \g__dictionary_first_source_tl, if the body cites no example; empty else.
-% The end of the first sense's gloss prints it, or the head's end if none.
-% Read from the headword's own block, the plain \Sources at the body's top
-% level: \tl_if_in:nn and the delimited argument of
-% \__dictionary_first_source:w look inside no braces, so a form's block, in
-% the form's body, is passed over though it stands first; a scoped block,
-% \Sources[scope]{..}, is passed over by \__dictionary_first_source:w.
-\tl_new:N \g__dictionary_first_source_tl
-\tl_new:N \l__dictionary_detokenized_tl
-\clist_new:N \l__dictionary_reasons_clist
-\cs_new_protected:Npn \__dictionary_first_source:n #1
-  {
-    \tl_gclear:N \g__dictionary_first_source_tl
-    \tl_set:Ne \l__dictionary_detokenized_tl { \tl_to_str:n {#1} }
-    \exp_args:NNe \tl_if_in:NnF \l__dictionary_detokenized_tl
-      { \tl_to_str:n { \Example } \c_left_brace_str }
-      { \tl_if_in:nnT {#1} { \Sources } { \__dictionary_first_source:w #1 \q_stop } }
-    % none where a \Source of the entry prints that key already, with an
-    % origin or without (\Source[g]{key})
-    \tl_if_empty:NF \g__dictionary_first_source_tl
-      {
-        \regex_match:nnT
-          {
-            \c{Source} \s* (\[ [^\]]* \] \s*)?
-            \cB. \u{g__dictionary_first_source_tl} \cE.
-          }
-          {#1}
-          { \tl_gclear:N \g__dictionary_first_source_tl }
-      }
-  }
-% #2 the block after the first \Sources, or [ where that block is scoped:
-% then the scan goes on after it.
-\cs_new_protected:Npn \__dictionary_first_source:w #1 \Sources #2 #3 \q_stop
-  {
-    \tl_if_eq:nnTF {#2} { [ }
-      { \tl_if_in:nnT {#3} { \Sources } { \__dictionary_first_source:w #3 \q_stop } }
-      {
-        \hbox_set:Nn \l__dictionary_sources_box
-          { \cs_set_eq:NN \SourceFor \__dictionary_first_source:nn #2 }
-      }
-  }
-\cs_new_protected:Npn \__dictionary_first_source:nn #1#2
-  {
-    \clist_set:Nn \l__dictionary_reasons_clist {#2}
-    \tl_if_empty:NT \g__dictionary_first_source_tl
-      {
-        \clist_if_in:NnT \l__dictionary_reasons_clist { first~appearance }
-          { \tl_gset:Ne \g__dictionary_first_source_tl { \tl_trim_spaces:n {#1} } }
-      }
-  }
-% The first appearance's key, set as a \Source would be.
-\cs_new_protected:Npn \__dictionary_print_first_source:
-  {
-    \tl_if_empty:NF \g__dictionary_first_source_tl
-      {
-        \__dictionary_close_head:
-        \nobreakspace \exp_args:NnV \__dictionary_cite:nn { } \g__dictionary_first_source_tl
-        \tl_gclear:N \g__dictionary_first_source_tl
-      }
   }
 % Whether the Na'vi ends a sentence: in . ? or !, also before a closing
 % quote. An ellipsis does not, so a comma follows it.
@@ -4278,10 +4189,9 @@
 %   inside a sentence (nulkrr--txew lok), never ---; no tie (~) in an entry, a
 %   space after an abbreviation too (s.t. else, cf. French);
 %   \Example*{..}{..} when deliberately unsourced, never for Na'vi an \Example cites elsewhere (it takes
-%   that key); \Source[origin]{key} for a source of the word or a note, in a head
-%   after its last label or right after the variant it sources, its \Note between
-%   them (\Variant[coll.]{syìm}{..} \Source{..}), in a sentence after its period,
-%   never in a sense whose examples cite its key; a sentence once in an
+%   that key); no \Source in the text, a source of the word or a part a line of
+%   a \Sources block (an old \Source, after a head's last label, a variant or a
+%   sentence's period, prints nothing during the changeover); a sentence once in an
 %   entry's head and senses and once in each of its forms, where it illustrates;
 %   every copy of a sentence (the same words, case and marks aside) carries one
 %   Na'vi text, one translation and one key, the source's own where it gives one;
@@ -4361,57 +4271,74 @@
 %   gloss are a \SeeAlso
 % \Sources{\SourceFor{key}{reasons} ..}, a block last in a headword's body,
 %   and last in a form's body where a page gives that form itself (never in a
-%   part), a line to each source: the sources of that body's own word, its
-%   spelling, pronunciation, word type and senses, not printed, each key once
-%   in the block with why it was chosen, a comma list of first appearance,
-%   explained, meaning, word type, pronunciation, stress, colloquial
-%   pronunciation, Reef, variant, form, usage, register, correction
-%   (SOURCE_REASONS in scripts/validate_dictionary.py; register where the
-%   page gives the label coll., formal, slang, derog. or the like, usage how
-%   the word is used, a page saying a variant is short for the word
-%   explained), never a colon and a part after one: a
-%   form's reasons stand in the form's own block, a part's in a scoped one;
-%   the line naming first appearance first, the others by date; a key may
-%   stand in several blocks and be an example's too; a source
-%   covers only what its block is about, nothing falling back from one block
-%   to another (the headword's stress does not cover its variants); a
-%   regular form needs no block, its stress, word type and
-%   meaning following by rule from its headword and its affix, whose entry
-%   has the rule's source; a form's block may name first appearance, where
-%   the form was first given, not printed; it never names form, the block
-%   saying already that the page gives the form, a line whose page gives it
-%   and nothing more having empty reasons, \SourceFor{key}{}:
-%   \Form{nì\cp{ka}kan}{nì-}{\Pronunciation{nI."ka.kan} \Grammar{adv.}
-%   \Sense{roughly ..} \Sources{\SourceFor{key}{meaning, word type,
-%   stress}}}; \Sources[scope]{..}, a scoped block, the sources of one part
-%   of the body it ends, after that body's plain block (if any), a part in a
-%   form getting its block at the end of the form's body; its scope a kind,
-%   a colon and the part's spelling, markup removed, matching exactly one
-%   part of that kind in the body: variant: (a \Variant or \Variant*), Reef:
-%   (a \Reef), phrase: (a \Phrase), pronunciation: (a
+%   part): the canon history of that body's own word, a line to each source
+%   that first gave something about it, not printed, each key once in the
+%   block; canon only (Frommer's posts, comments and forum messages, his mails
+%   as members passed them on, his talks and recordings; the films, the games,
+%   the ASG, other official texts), never a member's chart, guess, usage or
+%   proposal, nor a reader's comment, but that a word with no canon source
+%   keeps its earliest member source as its only line; the lines in date
+%   order by their sources' dates (\DefineSource in 05_sources.tex), a line
+%   out of order only where its earliest day comes after the latest day of a
+%   line below it (a month or a year is all of it, c. widens it by one step,
+%   by runs from the beginning of time), so the earliest line naming spelling
+%   is where the word was first seen; its reasons a comma list of the parts
+%   the page gives, in this order: spelling, explained (beyond its gloss: a
+%   nuance, a contrast, what it covers), etymology, meaning, word type,
+%   pronunciation (the sounds spelled out), stress, colloquial
+%   pronunciation, Reef, variant, form, usage (how it is used), register
+%   (coll., formal, slang, derog. and the like), then the same with changed
+%   (none for explained), then confirmed (SOURCE_REASONS in
+%   scripts/validate_dictionary.py); a plain reason adds to its part, the
+%   first plain line its first statement, a later one another sense,
+%   register, use or explanation; X changed replaces or corrects an earlier
+%   statement of the part (a new gloss, faheu to fahew, a stress shifted, a
+%   typo corrected), after a line with plain X in the block or an unchecked
+%   one; spelling, stress and pronunciation plain on one line of a block at
+%   most; confirmed where Frommer confirms a word resting on an official
+%   source not his own (the ASG, a game, a film line heard by ear) or makes
+%   his own proposal official; unchecked alone on its line, audio or video no
+%   one could read, listed among the validator's notices for the owner to
+%   check; a stress rule the page states (-ve is never stressed ..) gives
+%   stress for every word it covers; a source only repeating an earlier line
+%   has none; never a colon and a part after one: a form's reasons stand in
+%   the form's own block, a part's in a scoped one; a key may stand in
+%   several blocks and be an example's too; a source covers only what its
+%   block is about, nothing falling back from one block to another (the
+%   headword's stress does not cover its variants); a regular form needs no
+%   block, its stress, word type and meaning following by rule from its
+%   headword and its affix, whose entry has the rule's source; a form's
+%   block never names form, plain or changed, the block saying already that
+%   the page gives the form: \Form{nì\cp{ka}kan}{nì-}{\Pronunciation{nI."ka.kan}
+%   \Grammar{adv.} \Sense{roughly ..} \Sources{\SourceFor{key}{spelling,
+%   meaning, word type, stress}}}; \Sources[scope]{..}, a scoped block, the
+%   sources of one part of the body it ends, after that body's plain block
+%   (if any), a part in a form getting its block at the end of the form's
+%   body; its scope a kind, a colon and the part's spelling, markup removed,
+%   matching exactly one part of that kind in the body: variant: (a \Variant
+%   or \Variant*), Reef: (a \Reef), phrase: (a \Phrase), pronunciation: (a
 %   \Pronunciation[coll.], its IPA without markup); the scoped blocks in the
-%   order of their parts, no scope twice; a variant's block may name first
-%   appearance, not printed; a variant's, Reef form's or pronunciation's
-%   block never names its own part's kind (variant, Reef, colloquial
-%   pronunciation), empty reasons, \SourceFor{key}{}, where the page gives
-%   the part and nothing more, as in a form's block and in no other; a
-%   variant is not regular, so one without a block is listed among the
-%   validator's notices; a \Source printed right after a variant, in a head,
-%   sense or use, a \Note between allowed, has its key in that variant's
-%   block: \Sources[variant: akrrta]{\SourceFor{key}{stress}}; or its scope a
-%   described one, sense:, use: (a subuse too) or note:, a colon and free
-%   text saying what the source shows, for a person to map to the entry, not
-%   checked but for its kind, commas allowed, standing anywhere among the
-%   scoped blocks: \Sources[use: partitive, sometimes interchangeable with
-%   the genitive]{\SourceFor{key}{usage}}; a printed \Source on a note has
-%   its key in a note: block by convention, not checked; a usage or
-%   correction in a plain block moves to a use: or note: block when the
-%   entry is touched and its page shows it gives that part only, with no
-%   pass of its own; where the entry
-%   cites no example, a form's included, and no
-%   \Source of it prints that key already, the end of its first sense's gloss
-%   prints the headword's first appearance's code (before the sense's first
-%   \Use or \Example*), or its head's end where it has no sense
+%   order of their parts, no scope twice; a variant's, Reef form's or
+%   pronunciation's block never names its own part's kind (variant, Reef,
+%   colloquial pronunciation), plain or changed:
+%   \Sources[variant: akrrta]{\SourceFor{key}{spelling, stress}}; a variant
+%   is not regular, so one without a block is listed among the validator's
+%   notices; or its scope a described one, sense:, use: (a subuse too) or
+%   note:, a colon and free text saying what the source shows, for a person
+%   to map to the entry, not checked but for its kind, commas allowed,
+%   standing anywhere among the scoped blocks: \Sources[use: partitive,
+%   sometimes interchangeable with the genitive]{\SourceFor{key}{usage}}; a
+%   line stands in the scoped block of the sense, use or note the entry
+%   prints and the source clearly speaks to, else, the source explaining the
+%   word as a whole, in the plain block, never in a sense, use or note made
+%   for it; no source printed in an entry but an example's code; during the
+%   changeover only, the old forms accepted, each a notice listed by entry
+%   (validate_dictionary.py --notices): the reasons first appearance (one
+%   line, the block's first) and correction, empty reasons, \SourceFor{key}{},
+%   in a form's, variant's, Reef form's or colloquial pronunciation's block
+%   only, a \Source in the text, which prints nothing, and a source's empty
+%   date; an entry holding one is held to none of the rules its old lines
+%   cannot meet (plain once, changed after plain, date order)
 % \Derivatives{\Derivative{anchor}{gloss, no final period}}, last in the entry but for its \Sources; the
 %   gloss the target's gloss or a cut of it (whole items or brackets dropped,
 %   a merged \Note{a; b} cut to its leading part a, as tsala's line under a;
@@ -4528,8 +4455,8 @@
 %   below and above ('aw .. kinä, vol, zam, vozam, zazam), so each number from
 %   \Numeral{9} to \Numeral{63} (volaw .. kivohin, kivohin and zam each other),
 %   none to a word their \Etymology or \Derivatives already name; each number from \Numeral{9} to \Numeral{63} a headword
-%   (volaw, mevol, mevolaw .. kivohin), \Source the counting table
-%   (b-4-tables), its ordinal a \Form with -ve; the factor and rest forms each with its
+%   (volaw, mevol, mevolaw .. kivohin), its sources in its \Sources blocks as
+%   any entry's, its ordinal a \Form with -ve; the factor and rest forms each with its
 %   redirect, ki- too, spelled like the headword ki, another word;
 %   none beside its number (mrr-, -mrr); a factor with
 %   a meaning of its own (me+, dual; pxe+, trial) and an affix used with every

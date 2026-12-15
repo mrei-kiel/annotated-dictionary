@@ -231,24 +231,34 @@ class DictionaryStyTest(unittest.TestCase):
             self.assertNotIn("Font Warning", built.log_joined)
         with self.subTest("the origin named at the citation"):
             self.assertIn(".a3/b", solid)
-        with self.subTest("an entry's sources: only a first appearance, without a cited example"):
-            self.assertIn("n.firstsourcedgloss.zz", solid)
-            self.assertIn("n.secondgloss.zzPpb.", solid)
+        with self.subTest("no source printed but an example's: no first appearance, no \\Source in the text"):
+            # zz is the site of every source no example cites
+            self.assertNotIn("zz", solid)
+            self.assertIn("n.firstsourcedgloss.ppb", solid)
+            self.assertIn("n.secondgloss.Ppb.Ourownline.ppc", solid)
             self.assertIn("n.thirdgloss.Ppc.Citedline.bppd", solid)
-            self.assertIn("n.zz", solid.split("ppd", 1)[1][:12])
-            self.assertIn("n.fifthgloss.zzppf", solid)
-            self.assertIn("n.sixthgloss.a3/zzppg", solid)
-            self.assertIn("n.i.seventhgloss.zz(ofit)usedso.ii.eighthgloss.", solid)
+            self.assertIn("ppd[p]n.ppe", solid)
+            self.assertIn("n.fifthgloss.ppf", solid)
+            self.assertIn("n.sixthgloss.ppg", solid)
+            self.assertIn("n.i.seventhgloss.(ofit)usedso.ii.eighthgloss.pph", solid)
             self.assertNotIn("Unknown source", built.log_joined)
             self.assertNotIn("outside", built.log_joined)
-        with self.subTest("a form's own sources: none printed, the headword's first appearance still is"):
-            self.assertIn("adj.ninthgloss.zz", solid)
-            self.assertRegex(solid, r"formgloss\.(?!b|zz)")
-        with self.subTest("a scoped block: none printed, the headword's first appearance still is"):
-            self.assertIn("adj.tenthgloss.zz", solid)
-            self.assertRegex(solid, r"adj\.eleventhgloss\.(?!b|zz)")
+        with self.subTest("a form's own sources: none printed"):
+            self.assertIn("adj.ninthgloss.", solid)
+            self.assertRegex(solid, r"formgloss\.ppi")
+        with self.subTest("a scoped block: none printed"):
+            self.assertIn("adj.tenthgloss.ppj", solid)
+            self.assertRegex(solid, r"adj\.eleventhgloss\.ppk")
             self.assertNotIn("variant:", text)
             self.assertNotIn("said so", text)
+        with self.subTest("a converted entry and one not yet converted: none printed"):
+            self.assertIn("n.twelfthgloss.(soused)assaid.ppl", solid)
+            self.assertNotIn("use:", text)
+            self.assertRegex(solid, r"n\.thirteenthgloss\.ppm")
+        with self.subTest("a \\Source after a label closes no head"):
+            twin = solid.split("ppm", 1)[1].split("ppn", 1)[0]
+            self.assertIn("malename", twin)
+            self.assertTrue(solid.split("ppn", 1)[1].startswith(twin), twin)
         with self.subTest("scalable fonts and links without a border"):
             import check_build
 
@@ -399,7 +409,7 @@ class DictionaryStyTest(unittest.TestCase):
         ):
             with self.subTest(case):
                 self.assertIn(printed.replace(" ", ""), solid)
-        with self.subTest("a URL read as it stands"):
+        with self.subTest("a URL read as it stands, the date after it"):
             reader = pypdf.PdfReader(built.base.with_suffix(".pdf"))
             uris = {
                 a.get_object()["/A"]["/URI"]
@@ -407,7 +417,8 @@ class DictionaryStyTest(unittest.TestCase):
                 for a in page.get("/Annots", [])
                 if "/URI" in a.get_object().get("/A", {})
             }
-            self.assertEqual(uris, {"https://example.org/a_b%20c#d"})
+            self.assertEqual(uris, {"https://example.org/~a_b%20c#d"})
+            self.assertNotIn("2010", text)
         with self.subTest("a letter's bookmark as printed"):
             self.assertEqual([item.title for item in reader.outline], ["Ä"])
 
