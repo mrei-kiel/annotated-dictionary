@@ -2602,7 +2602,7 @@ def source_errors(definitions: str, entries: str = "", codes: str = CODES) -> li
 
 
 def example_errors(body: str) -> list[str]:
-    source = r"\DefineSource{b-x}{b}{https://x/}{}" + entry(body)
+    source = r"\DefineSource{b-x}{b}{https://x/}{2010}" + entry(body)
     macros = [
         macro
         for macro in walk(source, Path("t.tex"), 0, len(source))
@@ -2677,7 +2677,7 @@ class NameTests(unittest.TestCase):
 
 class SourceTests(unittest.TestCase):
     def test_source_in_a_head_follows_its_variant_or_the_last_label(self) -> None:
-        definition = r"\DefineSource{b-x}{b}{https://x/}{}"
+        definition = r"\DefineSource{b-x}{b}{https://x/}{2010}"
         for entry in (
             r"\Headword{x}{\Pronunciation{x} \Variant[coll.]{y}{\Pronunciation{j}} \Note{informal} \Source{b-x} \Grammar{n.} \Sense{a.}"
             r" \Sources[variant: y]{\SourceFor{b-x}{}}}",
@@ -2691,7 +2691,7 @@ class SourceTests(unittest.TestCase):
         self.assertIn("variant", messages[0])
 
     def test_entry_sources(self) -> None:
-        definition = r"\DefineSource{b-x}{b}{https://x/}{}\DefineSource{b-y}{b}{https://y/}{}"
+        definition = r"\DefineSource{b-x}{b}{https://x/}{2010}\DefineSource{b-y}{b}{https://y/}{2010}"
         head = r"\Pronunciation{x} \Grammar{n.} \Sense{a.}"
         passing = (
             r"\Headword{x}{" + head + r" \Sources{\SourceFor{b-x}{first appearance, meaning}"
@@ -2738,7 +2738,7 @@ class SourceTests(unittest.TestCase):
             self.assertIn("'b-y' is never cited", messages[1])
 
     def test_form_sources(self) -> None:
-        definition = r"\DefineSource{b-x}{b}{https://x/}{}\DefineSource{b-y}{b}{https://y/}{}"
+        definition = r"\DefineSource{b-x}{b}{https://x/}{2010}\DefineSource{b-y}{b}{https://y/}{2010}"
         head = r"\Pronunciation{x} \Grammar{adj.} \Sense{a.}"
         form_head = r"\Pronunciation{nI.x} \Grammar{adv.} \Sense{b.}"
         sources = r"\Sources{\SourceFor{b-x}{first appearance, meaning} \SourceFor{b-y}{stress}}"
@@ -2792,7 +2792,7 @@ class SourceTests(unittest.TestCase):
             self.assertEqual(len(messages), 1, messages)
             self.assertIn("not in a part", messages[0])
 
-    SCOPE_DEFINITIONS = r"\DefineSource{b-x}{b}{https://x/}{}\DefineSource{b-y}{b}{https://y/}{}"
+    SCOPE_DEFINITIONS = r"\DefineSource{b-x}{b}{https://x/}{2010}\DefineSource{b-y}{b}{https://y/}{2010}"
     # a variant, a Reef form, a colloquial pronunciation and a phrase, in
     # that order
     SCOPE_HEAD = (
@@ -3026,8 +3026,8 @@ class SourceTests(unittest.TestCase):
     def test_cited_sources_pass(self) -> None:
         self.assertEqual(
             source_errors(
-                r"\DefineSource{b-x}{b}{https://x/}{}"
-                r"\DefineSource[dh]{dh}{}{}{}",
+                r"\DefineSource{b-x}{b}{https://x/}{2010}"
+                r"\DefineSource[dh]{dh}{}{}{2010}",
                 r"\Example{Kaltxì.}{Hello.}{b-x} \Example{Kaltxì ma tsmukan.}{Hello brother.} [a]{b-x}"
                 r" \Source[a]{b-x} \Source{dh} \Example*{Kaltxì ma tsmuke.}{Hello sister.}",
             ),
@@ -3036,7 +3036,7 @@ class SourceTests(unittest.TestCase):
 
     def test_unknown_or_empty_key_is_an_error(self) -> None:
         messages = source_errors(
-            r"\DefineSource{b-x}{b}{https://x/}{}",
+            r"\DefineSource{b-x}{b}{https://x/}{2010}",
             r"\Example{Kaltxì.}{Hello.}{b-x} \Example{Kaltxì.}{Hello.}{b-y} \Source{ }",
         )
         self.assertEqual(len(messages), 2)
@@ -3044,14 +3044,14 @@ class SourceTests(unittest.TestCase):
         self.assertIn("empty", messages[1])
 
     def test_source_never_cited_is_an_error(self) -> None:
-        messages = source_errors(r"\DefineSource{b-x}{b}{https://x/}{}")
+        messages = source_errors(r"\DefineSource{b-x}{b}{https://x/}{2010}")
         self.assertEqual(len(messages), 1)
         self.assertIn("never cited", messages[0])
 
     def test_same_url_and_origin_twice_is_an_error(self) -> None:
         messages = source_errors(
-            r"\DefineSource{b-x}{b}{https://x/}{}\DefineSource{b-y}{b}{https://x/}{}"
-            r"\DefineSource[dh]{dh}{}{}{}\DefineSource[dh]{dh2}{}{}{}",
+            r"\DefineSource{b-x}{b}{https://x/}{2010}\DefineSource{b-y}{b}{https://x/}{2010}"
+            r"\DefineSource[dh]{dh}{}{}{2010}\DefineSource[dh]{dh2}{}{}{2010}",
             r"\Source{b-x}\Source{b-y}\Source{dh}\Source{dh2}",
         )
         self.assertEqual(len(messages), 2)
@@ -3060,7 +3060,7 @@ class SourceTests(unittest.TestCase):
 
     def test_key_defined_twice_is_an_error(self) -> None:
         messages = source_errors(
-            r"\DefineSource{b-x}{b}{https://x/}{}\DefineSource[a]{b-x}{b}{https://x/}{}",
+            r"\DefineSource{b-x}{b}{https://x/}{2010}\DefineSource[a]{b-x}{b}{https://x/}{2010}",
             r"\Source{b-x}",
         )
         self.assertEqual(len(messages), 1)
@@ -3068,9 +3068,9 @@ class SourceTests(unittest.TestCase):
 
     def test_unknown_or_misplaced_code_is_an_error(self) -> None:
         messages = source_errors(
-            r"\DefineSource{b-x}{b}{https://x/}{}"
-            r"\DefineSource{a-y}{a}{https://y/}{}"
-            r"\DefineSource{q-z}{q}{https://z/}{}",
+            r"\DefineSource{b-x}{b}{https://x/}{2010}"
+            r"\DefineSource{a-y}{a}{https://y/}{2010}"
+            r"\DefineSource{q-z}{q}{https://z/}{2010}",
             r"\Source[b]{b-x}\Source{a-y}\Source{q-z}\Example{Kaltxì.}{Hello.}[q]{b-x}",
         )
         self.assertEqual(len(messages), 4, messages)
@@ -3087,7 +3087,7 @@ class SourceTests(unittest.TestCase):
         ]
         self.assertEqual([(m.option, m.arguments[-1].text) for m in macros], [("a", "b-x")])
         messages = source_errors(
-            r"\DefineSource[a]{b-x}{b}{https://x/}{}\DefineSource[dh]{dh}{}{}{}",
+            r"\DefineSource[a]{b-x}{b}{https://x/}{2010}\DefineSource[dh]{dh}{}{}{2010}",
             r"\Source{b-x}\Source[a]{dh}",
         )
         self.assertEqual(len(messages), 2, messages)
@@ -3095,7 +3095,7 @@ class SourceTests(unittest.TestCase):
         self.assertIn("gives its own", messages[1])
 
     def test_a_line_has_one_origin_wherever_it_is_quoted(self) -> None:
-        definition = r"\DefineSource{b-x}{b}{https://x/}{}\DefineSource{b-y}{b}{https://y/}{}"
+        definition = r"\DefineSource{b-x}{b}{https://x/}{2010}\DefineSource{b-y}{b}{https://y/}{2010}"
         self.assertEqual(
             source_errors(definition, r"\Example{Tsun tivam.}{Fine.}[a]{b-x} \Example{Tsun tivam!}{Fine.}[a]{b-y}"),
             [],
@@ -3108,8 +3108,8 @@ class SourceTests(unittest.TestCase):
     def test_a_sources_url_lies_on_its_sites_host(self) -> None:
         messages = source_errors(
             r"\DefineSite{yt}{yt}{link to a \href{https://www.youtube.com/}{video}}"
-            r"\DefineSource{yt-a}{yt}{https://www.youtube.com/watch?v=a}{}"
-            r"\DefineSource{yt-b}{yt}{https://vimeo.com/b}{}",
+            r"\DefineSource{yt-a}{yt}{https://www.youtube.com/watch?v=a}{2010}"
+            r"\DefineSource{yt-b}{yt}{https://vimeo.com/b}{2010}",
             r"\Source{yt-a}\Source{yt-b}",
         )
         self.assertEqual(len(messages), 1, messages)
@@ -3118,13 +3118,13 @@ class SourceTests(unittest.TestCase):
 
     def test_ln_takes_all_of_learnnavi_org_but_the_hosts_other_sites_link(self) -> None:
         messages = source_errors(
-            r"\DefineSource{ln-a}{ln}{https://forum.learnnavi.org/language-updates/a/}{}"
-            r"\DefineSource{ln-b}{ln}{https://files.learnnavi.org/docs/b.pdf}{}"
-            r"\DefineSource{ln-c}{ln}{https://learnnavi.org/c/}{}"
-            r"\DefineSource{ln-d}{ln}{https://wiki.learnnavi.org/D}{}"
-            r"\DefineSource{ln-e}{ln}{https://tirea.learnnavi.org/e.html}{}"
-            r"\DefineSource{ln-f}{ln}{https://notlearnnavi.org/f/}{}"
-            r"\DefineSource{wiki-g}{wiki}{https://wiki.learnnavi.org/G}{}",
+            r"\DefineSource{ln-a}{ln}{https://forum.learnnavi.org/language-updates/a/}{2010}"
+            r"\DefineSource{ln-b}{ln}{https://files.learnnavi.org/docs/b.pdf}{2010}"
+            r"\DefineSource{ln-c}{ln}{https://learnnavi.org/c/}{2010}"
+            r"\DefineSource{ln-d}{ln}{https://wiki.learnnavi.org/D}{2010}"
+            r"\DefineSource{ln-e}{ln}{https://tirea.learnnavi.org/e.html}{2010}"
+            r"\DefineSource{ln-f}{ln}{https://notlearnnavi.org/f/}{2010}"
+            r"\DefineSource{wiki-g}{wiki}{https://wiki.learnnavi.org/G}{2010}",
             r"\Source{ln-a}\Source{ln-b}\Source{ln-c}\Source{ln-d}\Source{ln-e}\Source{ln-f}\Source{wiki-g}",
             LINKED_CODES,
         )
@@ -3138,12 +3138,12 @@ class SourceTests(unittest.TestCase):
 
     def test_web_takes_no_page_on_a_host_another_site_links(self) -> None:
         messages = source_errors(
-            r"\DefineSource{web-example-a}{web}{https://www.example.org/a}{}"
-            r"\DefineSource{web-lemondrop-b}{web}{https://web.archive.org/web/2010/http://www.lemondrop.com/b}{}"
-            r"\DefineSource{web-naviteri-c}{web}{https://naviteri.org/2011/01/c/}{}"
-            r"\DefineSource{web-naviteri-d}{web}{https://web.archive.org/web/2011/https://naviteri.org/d/}{}"
-            r"\DefineSource{web-forum-e}{web}{https://forum.learnnavi.org/language-updates/e/}{}"
-            r"\DefineSource{web-avatar-f}{web}{https://web.archive.org/web/2020/https://www.avatar.com/f}{}",
+            r"\DefineSource{web-example-a}{web}{https://www.example.org/a}{2010}"
+            r"\DefineSource{web-lemondrop-b}{web}{https://web.archive.org/web/2010/http://www.lemondrop.com/b}{2010}"
+            r"\DefineSource{web-naviteri-c}{web}{https://naviteri.org/2011/01/c/}{2010}"
+            r"\DefineSource{web-naviteri-d}{web}{https://web.archive.org/web/2011/https://naviteri.org/d/}{2010}"
+            r"\DefineSource{web-forum-e}{web}{https://forum.learnnavi.org/language-updates/e/}{2010}"
+            r"\DefineSource{web-avatar-f}{web}{https://web.archive.org/web/2020/https://www.avatar.com/f}{2010}",
             r"\Source{web-example-a}\Source{web-lemondrop-b}\Source{web-naviteri-c}"
             r"\Source{web-naviteri-d}\Source{web-forum-e}\Source{web-avatar-f}",
             LINKED_CODES,
@@ -3157,15 +3157,15 @@ class SourceTests(unittest.TestCase):
 
     def test_brackets_and_apostrophes_in_a_forum_url_are_escaped(self) -> None:
         messages = source_errors(
-            r"\DefineSource{ln-a}{ln}{https://forum.learnnavi.org/language-updates/%27a%27-%28b%29/}{}"
-            r"\DefineSource{ln-c}{ln}{https://forum.learnnavi.org/language-updates/'c'-(d)/}{}",
+            r"\DefineSource{ln-a}{ln}{https://forum.learnnavi.org/language-updates/%27a%27-%28b%29/}{2010}"
+            r"\DefineSource{ln-c}{ln}{https://forum.learnnavi.org/language-updates/'c'-(d)/}{2010}",
             r"\Source{ln-a}\Source{ln-c}",
         )
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("'ln-c'", messages[0])
 
     def test_source_repeating_its_senses_example_key_is_an_error(self) -> None:
-        definition = r"\DefineSource{b-x}{b}{https://x/}{}\DefineSource{b-y}{b}{https://y/}{}"
+        definition = r"\DefineSource{b-x}{b}{https://x/}{2010}\DefineSource{b-y}{b}{https://y/}{2010}"
         self.assertEqual(
             source_errors(definition, r"\Sense{a. \Source{b-x} \Example{Kaltxì.}{Hello.}{b-y}}"),
             [],
@@ -3176,7 +3176,7 @@ class SourceTests(unittest.TestCase):
 
     def test_one_sentence_under_two_keys_is_a_notice(self) -> None:
         source = (
-            CODES + r"\DefineSource{b-x}{b}{https://x/}{}\DefineSource{b-y}{b}{https://y/}{}"
+            CODES + r"\DefineSource{b-x}{b}{https://x/}{2010}\DefineSource{b-y}{b}{https://y/}{2010}"
             r"\Example{Kaltxì.}{Hello.}{b-x} \Example{Kaltxì!}{Hello.}{b-y} \Example{Oe.}{Me.}{b-x}"
         )
         macros = [macro for macro in walk(source, Path("t.tex"), 0, len(source)) if macro.complete]
@@ -3191,7 +3191,7 @@ class SourceTests(unittest.TestCase):
 
     def test_site_without_url_or_neither_code_is_an_error(self) -> None:
         messages = source_errors(
-            r"\DefineSource{b-x}{b}{}{}\DefineSource{x}{}{}{}\DefineSource{y}{}{https://y/}{}",
+            r"\DefineSource{b-x}{b}{}{2010}\DefineSource{x}{}{}{2010}\DefineSource{y}{}{https://y/}{2010}",
             r"\Source{b-x}\Source{x}\Source{y}",
         )
         self.assertEqual(len(messages), 3)
@@ -3208,9 +3208,9 @@ class SourceTests(unittest.TestCase):
 
     def test_key_not_starting_with_its_site_is_an_error(self) -> None:
         messages = source_errors(
-            r"\DefineSource{ln-x}{b}{https://naviteri.org/2011/01/x/}{}"
-            r"\DefineSource{b-y}{b}{https://naviteri.org/2011/01/y/}{}"
-            r"\DefineSource[dh]{dh}{}{}{}",
+            r"\DefineSource{ln-x}{b}{https://naviteri.org/2011/01/x/}{2010}"
+            r"\DefineSource{b-y}{b}{https://naviteri.org/2011/01/y/}{2010}"
+            r"\DefineSource[dh]{dh}{}{}{2010}",
             r"\Source{ln-x}\Source{b-y}\Source{dh}",
         )
         self.assertEqual(len(messages), 1, messages)
@@ -3218,27 +3218,27 @@ class SourceTests(unittest.TestCase):
         self.assertIn("b-", messages[0])
 
     def test_comment_key_is_its_posts_key_with_the_id(self) -> None:
-        post = r"\DefineSource{b-x}{b}{https://naviteri.org/2011/05/x/}{}"
-        other = r"\DefineSource{b-x-2}{b}{https://naviteri.org/2011/09/x/}{}"
-        thread = r"\DefineSource{ln-t}{ln}{https://forum.learnnavi.org/language-updates/t/}{}"
+        post = r"\DefineSource{b-x}{b}{https://naviteri.org/2011/05/x/}{2010}"
+        other = r"\DefineSource{b-x-2}{b}{https://naviteri.org/2011/09/x/}{2010}"
+        thread = r"\DefineSource{ln-t}{ln}{https://forum.learnnavi.org/language-updates/t/}{2010}"
         cited = r"\Source{b-x}\Source{b-x-2}\Source{ln-t}"
         self.assertEqual(
             source_errors(
                 post + other + thread
-                + r"\DefineSource{b-x-2-1143}{b}{https://naviteri.org/2011/09/x/comment-page-1/#comment-1143}{}"
-                + r"\DefineSource{b-x-2-1144}{b}{https://naviteri.org/2011/09/x/comment-page-1/#comment-1144}{}"
-                + r"\DefineSource{ln-t-56}{ln}{https://forum.learnnavi.org/language-updates/t/msg56/#msg56}{}"
-                + r"\DefineSource{ln-u-57}{ln}{https://forum.learnnavi.org/language-updates/u/msg57/#msg57}{}",
+                + r"\DefineSource{b-x-2-1143}{b}{https://naviteri.org/2011/09/x/comment-page-1/#comment-1143}{2010}"
+                + r"\DefineSource{b-x-2-1144}{b}{https://naviteri.org/2011/09/x/comment-page-1/#comment-1144}{2010}"
+                + r"\DefineSource{ln-t-56}{ln}{https://forum.learnnavi.org/language-updates/t/msg56/#msg56}{2010}"
+                + r"\DefineSource{ln-u-57}{ln}{https://forum.learnnavi.org/language-updates/u/msg57/#msg57}{2010}",
                 cited + r"\Source{b-x-2-1143}\Source[a]{b-x-2-1144}\Source{ln-t-56}\Source{ln-u-57}",
             ),
             [],
         )
         messages = source_errors(
             post + other + thread
-            + r"\DefineSource{b-w}{b}{https://naviteri.org/2026/01/w/}{}"
-            + r"\DefineSource{b-x-1143}{b}{https://naviteri.org/2011/09/x/comment-page-1/#comment-1143}{}"
-            + r"\DefineSource{ln-t-msg56}{ln}{https://forum.learnnavi.org/language-updates/t/msg56/#msg56}{}"
-            + r"\DefineSource{b-x-9}{b}{https://naviteri.org/2026/01/w/#comment-9}{}",
+            + r"\DefineSource{b-w}{b}{https://naviteri.org/2026/01/w/}{2010}"
+            + r"\DefineSource{b-x-1143}{b}{https://naviteri.org/2011/09/x/comment-page-1/#comment-1143}{2010}"
+            + r"\DefineSource{ln-t-msg56}{ln}{https://forum.learnnavi.org/language-updates/t/msg56/#msg56}{2010}"
+            + r"\DefineSource{b-x-9}{b}{https://naviteri.org/2026/01/w/#comment-9}{2010}",
             cited + r"\Source{b-w}\Source{b-x-1143}\Source{ln-t-msg56}\Source{b-x-9}",
         )
         self.assertEqual(len(messages), 3, messages)
@@ -3249,24 +3249,24 @@ class SourceTests(unittest.TestCase):
     def test_urls_not_shaped_as_their_sites_are_an_error(self) -> None:
         self.assertEqual(
             source_errors(
-                r"\DefineSource{ln-t}{ln}{https://forum.learnnavi.org/language-updates/t/}{}"
-                r"\DefineSource{ln-t-56}{ln}{https://forum.learnnavi.org/language-updates/t/msg56/#msg56}{}"
-                r"\DefineSource{b-x}{b}{https://naviteri.org/2016/05/x/}{}"
-                r"\DefineSource{b-x-7}{b}{https://naviteri.org/2016/05/x/comment-page-1/#comment-7}{}"
-                r"\DefineSource{b-y}{b}{https://naviteri.org/2017/05/y/}{}"
-                r"\DefineSource{b-y-8}{b}{https://naviteri.org/2017/05/y/#comment-8}{}"
-                r"\DefineSource{b-z}{b}{https://web.archive.org/web/2010/http://x.com/a}{}",
+                r"\DefineSource{ln-t}{ln}{https://forum.learnnavi.org/language-updates/t/}{2010}"
+                r"\DefineSource{ln-t-56}{ln}{https://forum.learnnavi.org/language-updates/t/msg56/#msg56}{2010}"
+                r"\DefineSource{b-x}{b}{https://naviteri.org/2016/05/x/}{2010}"
+                r"\DefineSource{b-x-7}{b}{https://naviteri.org/2016/05/x/comment-page-1/#comment-7}{2010}"
+                r"\DefineSource{b-y}{b}{https://naviteri.org/2017/05/y/}{2010}"
+                r"\DefineSource{b-y-8}{b}{https://naviteri.org/2017/05/y/#comment-8}{2010}"
+                r"\DefineSource{b-z}{b}{https://web.archive.org/web/2010/http://x.com/a}{2010}",
                 r"\Source{ln-t}\Source{ln-t-56}\Source{b-x}\Source{b-x-7}\Source{b-y}\Source{b-y-8}\Source{b-z}",
             ),
             [],
         )
         messages = source_errors(
-            r"\DefineSource{ln-t}{ln}{https://forum.learnnavi.org/language-updates/t}{}"
-            r"\DefineSource{ln-u-56}{ln}{https://forum.learnnavi.org/language-updates/u/msg56}{}"
-            r"\DefineSource{b-x}{b}{https://naviteri.org/2013/04/x/}{}"
-            r"\DefineSource{b-x-7}{b}{https://naviteri.org/2013/04/x/#comment-7}{}"
-            r"\DefineSource{b-z}{b}{https://web.archive.org/web/2010/http://x.com:80/a}{}"
-            r"\DefineSource{ln-v-57}{ln}{https://forum.learnnavi.org/language-updates/v/msg57/#msg578}{}",
+            r"\DefineSource{ln-t}{ln}{https://forum.learnnavi.org/language-updates/t}{2010}"
+            r"\DefineSource{ln-u-56}{ln}{https://forum.learnnavi.org/language-updates/u/msg56}{2010}"
+            r"\DefineSource{b-x}{b}{https://naviteri.org/2013/04/x/}{2010}"
+            r"\DefineSource{b-x-7}{b}{https://naviteri.org/2013/04/x/#comment-7}{2010}"
+            r"\DefineSource{b-z}{b}{https://web.archive.org/web/2010/http://x.com:80/a}{2010}"
+            r"\DefineSource{ln-v-57}{ln}{https://forum.learnnavi.org/language-updates/v/msg57/#msg578}{2010}",
             r"\Source{ln-t}\Source{ln-u-56}\Source{b-x}\Source{b-x-7}\Source{b-z}\Source{ln-v-57}",
         )
         self.assertEqual(len(messages), 5, messages)
@@ -3277,7 +3277,7 @@ class SourceTests(unittest.TestCase):
         self.assertIn("msg57/#msg57", messages[4])
 
     def test_unsourced_copy_of_a_sourced_example_is_an_error(self) -> None:
-        definition = r"\DefineSource{b-x}{b}{https://x/}{}"
+        definition = r"\DefineSource{b-x}{b}{https://x/}{2010}"
         self.assertEqual(
             source_errors(definition, r"\Example{Kaltxì.}{Hello.}{b-x} \Example*{Kaltxì ma tsmuke.}{Hello sister.}"),
             [],
@@ -3293,7 +3293,7 @@ class SourceTests(unittest.TestCase):
             self.assertIn("'b-x'", message)
 
     def test_source_before_its_sentences_period_is_an_error(self) -> None:
-        definition = r"\DefineSource{b-x}{b}{https://x/}{}"
+        definition = r"\DefineSource{b-x}{b}{https://x/}{2010}"
         self.assertEqual(source_errors(definition, r"\Sense{every, all of. \Source{b-x}}"), [])
         for body in (r"\Sense{every, all of \Source{b-x}.}", r"\Sense{every, all of \Source{b-x} .}"):
             with self.subTest(body=body):
@@ -3341,7 +3341,7 @@ class SourceDateTests(unittest.TestCase):
                     date_interval(text)
 
     def test_a_definitions_date_is_checked(self) -> None:
-        for written in ("2010-01-30", "c. 2010-05", "by 2010", "", " 2010 "):
+        for written in ("2010-01-30", "c. 2010-05", "by 2010", " 2010 "):
             with self.subTest(written):
                 self.assertEqual(
                     source_errors(rf"\DefineSource{{b-x}}{{b}}{{https://x/}}{{{written}}}", r"\Source{b-x}"), []
@@ -3353,6 +3353,21 @@ class SourceDateTests(unittest.TestCase):
                 self.assertIn(f"source 'b-x': date {written!r}", messages[0])
                 self.assertIn(wanted, messages[0])
 
+    def test_every_definition_is_dated(self) -> None:
+        # an empty date is an error, no longer a notice of the changeover
+        for definition in (r"\DefineSource{b-x}{b}{https://x/}{}", r"\DefineSource{b-x}{b}{https://x/}{ }"):
+            with self.subTest(definition):
+                messages = source_errors(definition, r"\Source{b-x}")
+                self.assertEqual(len(messages), 1, messages)
+                self.assertIn("source 'b-x' has no date", messages[0])
+        with self.subTest("print and film without a URL too"):
+            messages = source_errors(r"\DefineSource[dh]{dh}{}{}{}", r"\Source{dh}")
+            self.assertEqual(len(messages), 1, messages)
+            self.assertIn("source 'dh' has no date", messages[0])
+        with self.subTest("no notice of the changeover"):
+            macros = history_macros(r"\DefineSource{b-q}{b}{https://x/q}{}")
+            self.assertEqual([kind for _, _, kind, _ in changeover_notices(macros)], [])
+
     def test_a_definition_without_its_date_is_missing_an_argument(self) -> None:
         macros = [m for m in walk(r"\DefineSource{b-x}{b}{https://x/}", Path("t.tex"), 0, 33)]
         self.assertEqual([m.complete for m in macros], [False])
@@ -3360,11 +3375,11 @@ class SourceDateTests(unittest.TestCase):
 
 # Sources of every date form, each line's key named by its date in a test:
 # w 2010-01-30, x 2011, y c. 2012-05 (April to June 2012), z by 2013-03-04,
-# u undated, v 2012-06-15, s 2014-02-01.
+# v 2012-06-15, s 2014-02-01.
 HISTORY_DEFINITIONS = "".join(
     rf"\DefineSource{{b-{name}}}{{b}}{{https://x/{name}}}{{{written}}}"
     for name, written in (
-        ("w", "2010-01-30"), ("x", "2011"), ("y", "c. 2012-05"), ("z", "by 2013-03-04"), ("u", ""), ("v", "2012-06-15"), ("s", "2014-02-01"),
+        ("w", "2010-01-30"), ("x", "2011"), ("y", "c. 2012-05"), ("z", "by 2013-03-04"), ("v", "2012-06-15"), ("s", "2014-02-01"),
     )
 )
 HISTORY_HEAD = (
@@ -3495,8 +3510,6 @@ class SourceHistoryTests(unittest.TestCase):
             "overlapping, either way: c. 2012-05 and 2012-06-15": r"\Sources{\SourceFor{b-v}{spelling}"
             r" \SourceFor{b-y}{meaning}}",
             "by a date, before an earlier one": r"\Sources{\SourceFor{b-z}{spelling} \SourceFor{b-w}{meaning}}",
-            "an undated key left out": r"\Sources{\SourceFor{b-x}{spelling} \SourceFor{b-u}{meaning}"
-            r" \SourceFor{b-v}{usage}} \Sources[variant: ya]{\SourceFor{b-u}{spelling} \SourceFor{b-w}{stress}}",
             "each block on its own": r"\Sources{\SourceFor{b-x}{spelling}} \Sources[variant: ya]{\SourceFor{b-w}{spelling}}",
         }.items():
             with self.subTest(name):
@@ -3579,13 +3592,9 @@ class ChangeoverNoticeTests(unittest.TestCase):
                 ("x", "correction"): 1,
                 ("x", "{}"): 2,
                 ("x", "printed \\Source"): 1,
-                # a definition is no entry's
-                (None, "empty date"): 1,
             }),
         )
-        self.assertEqual(
-            CHANGEOVER_KINDS, ("first appearance", "correction", "{}", "printed \\Source", "empty date")
-        )
+        self.assertEqual(CHANGEOVER_KINDS, ("first appearance", "correction", "{}", "printed \\Source"))
         self.assertTrue(all(kind in CHANGEOVER_KINDS for _, _, kind, _ in notices))
 
     def test_each_unchecked_line_is_a_notice(self) -> None:
@@ -5444,13 +5453,13 @@ class SignatureTests(unittest.TestCase):
                 )
 
     def test_escaped_url_is_an_error(self) -> None:
-        messages = source_errors(r"\DefineSource{b-x}{b}{https://x/a\_b\#c}{}" + entry(r"\Source{b-x}"))
+        messages = source_errors(r"\DefineSource{b-x}{b}{https://x/a\_b\#c}{2010}" + entry(r"\Source{b-x}"))
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("write _ for \\_", messages[0])
 
     def test_percent_in_a_url_starts_no_comment(self) -> None:
-        line = r"\DefineSource{b-x}{b}{https://x/a%20b}{} % a comment"
-        self.assertEqual(strip_comments(line), r"\DefineSource{b-x}{b}{https://x/a%20b}{} ")
+        line = r"\DefineSource{b-x}{b}{https://x/a%20b}{2010} % a comment"
+        self.assertEqual(strip_comments(line), r"\DefineSource{b-x}{b}{https://x/a%20b}{2010} ")
         self.assertEqual(strip_comments(r"\Source{b-x} % a comment"), "\\Source{b-x} ")
 
     def test_period_typed_after_a_label_is_an_error(self) -> None:
@@ -6026,7 +6035,7 @@ class MainTests(unittest.TestCase):
 
     SOURCES = "\n".join((
         r"\DefineSite{b}{b}{blog}",
-        r"\DefineSource{b-x}{b}{https://x/}{}",
+        r"\DefineSource{b-x}{b}{https://x/}{2010}",
         r"\DefineSource{b-y}{b}{https://y/}{2010-01-30}",
         "",
     ))
@@ -6063,11 +6072,18 @@ class MainTests(unittest.TestCase):
         status, output = self.run_main(self.SOURCED_ENTRY, files={"05_sources.tex": self.SOURCES})
         self.assertEqual(status, 0, output)
         self.assertIn(
-            "Changeover: 1 first appearance, 1 correction, 0 {}, 1 printed \\Source, 1 empty date"
+            "Changeover: 1 first appearance, 1 correction, 0 {}, 1 printed \\Source"
             "; run with --notices to list them by entry.",
             output,
         )
         self.assertNotIn("notice: ", output)
+
+    def test_an_undated_definition_fails_the_run(self) -> None:
+        sources = self.SOURCES.replace(r"{https://x/}{2010}", r"{https://x/}{}")
+        status, output = self.run_main(self.SOURCED_ENTRY, files={"05_sources.tex": sources})
+        self.assertEqual(status, 1, output)
+        self.assertIn("05_sources.tex:2: error: source 'b-x' has no date", output)
+        self.assertIn("Dictionary validation failed with 1 error(s)", output)
 
     def test_notices_switch_lists_the_changeover_by_entry(self) -> None:
         status, output = self.run_main(self.SOURCED_ENTRY, "--notices", files={"05_sources.tex": self.SOURCES})
@@ -6075,10 +6091,8 @@ class MainTests(unittest.TestCase):
         lines = output.splitlines()
         start = lines.index("Changeover notices by entry:")
         self.assertEqual(
-            lines[start + 1:start + 8],
+            lines[start + 1:start + 6],
             [
-                "source definitions: 1 empty date",
-                "05_sources.tex:2: notice: source 'b-x' has no date",
                 "kxu (10_t.tex:4): 1 first appearance, 1 correction",
                 r"10_t.tex:8: notice: \SourceFor{b-x}: first appearance, an old reason",
                 r"10_t.tex:9: notice: \SourceFor{b-y}: correction, an old reason",
@@ -6086,7 +6100,7 @@ class MainTests(unittest.TestCase):
                 r"10_t.tex:16: notice: \Source{b-y} printed in the text",
             ],
         )
-        self.assertIn("Changeover: 1 first appearance, 1 correction, 0 {}, 1 printed \\Source, 1 empty date.\n", output)
+        self.assertIn("Changeover: 1 first appearance, 1 correction, 0 {}, 1 printed \\Source.\n", output)
         # fo is converted: no line of its own
         self.assertNotIn("fo (", output)
 

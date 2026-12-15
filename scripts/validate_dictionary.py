@@ -198,7 +198,7 @@ SOURCE_REASONS = (
 # again repeats them or changes them.
 PLAIN_ONCE = ("spelling", "stress", "pronunciation")
 # The changeover's notices, by kind: the old forms, each to be converted.
-CHANGEOVER_KINDS = (FIRST_APPEARANCE, CORRECTION, "{}", "printed \\Source", "empty date")
+CHANGEOVER_KINDS = (FIRST_APPEARANCE, CORRECTION, "{}", "printed \\Source")
 
 # The parts of an entry, and those taking a [label] of free text, which may
 # hold braces and is walked like a text argument.
@@ -5122,7 +5122,9 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         defined[key] = macro
         urls[key] = url
         written = macro.arguments[3].text.strip()
-        if written:
+        if not written:
+            yield macro, f"source {key!r} has no date: write {DATE_FORMS}"
+        else:
             try:
                 date_interval(written)
             except ValueError as error:
@@ -5299,8 +5301,9 @@ def spelled_parts(macros: Iterable[Macro]) -> defaultdict[tuple[Macro, str, str]
 
 
 def source_dates(macros: Iterable[Macro]) -> dict[str, tuple[str, tuple[date, date]]]:
-    """Each dated source's date as written and the interval it stands for;
-    a source without a date, or with one that is none, is left out."""
+    """Each source's date as written and the interval it stands for; a
+    source without a date, or with one that is none, an error at its
+    definition, is left out."""
     dates: dict[str, tuple[str, tuple[date, date]]] = {}
     for macro in macros:
         if macro.name != "DefineSource":
@@ -5309,7 +5312,7 @@ def source_dates(macros: Iterable[Macro]) -> dict[str, tuple[str, tuple[date, da
         try:
             dates.setdefault(macro.arguments[0].text.strip(), (written, date_interval(written)))
         except ValueError:
-            pass  # empty, a notice; else reported by check_sources
+            pass  # reported by check_sources
     return dates
 
 
@@ -5530,7 +5533,8 @@ def check_history(
     pronunciation plain on one line at most, X changed after a line giving
     plain X (or an unchecked one), and the lines in date order: a line out of
     place only where its earliest day comes after the latest of a line below
-    it, a line whose source has no date left out. The block's own part is
+    it, a line whose source's date is an error at its definition left out.
+    The block's own part is
     check_source_lines' to report."""
     given: dict[str, Macro] = {}  # each part given plain, at its first line
     unchecked = False
@@ -5593,14 +5597,11 @@ def variant_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
 
 def changeover_notices(macros: list[Macro]) -> Iterator[tuple[Macro, Macro | None, str, str]]:
     """The old forms left to convert, each with the headword it stands in
-    (None for a definition) and its kind (CHANGEOVER_KINDS): a line naming
-    first appearance or correction, empty reasons, a \\Source printed in the
-    text, which prints nothing, and a source without a date."""
+    and its kind (CHANGEOVER_KINDS): a line naming first appearance or
+    correction, empty reasons, and a \\Source printed in the text, which
+    prints nothing. A source without a date is an error (check_sources)."""
     for macro in macros:
-        if macro.name == "DefineSource":
-            if not macro.arguments[3].text.strip():
-                yield macro, None, "empty date", f"source {macro.arguments[0].text.strip()!r} has no date"
-        elif macro.name == "Source":
+        if macro.name == "Source":
             key = macro.arguments[-1].text.strip()
             yield macro, enclosing_headword(macro), "printed \\Source", f"\\Source{{{key}}} printed in the text"
         elif macro.name == "SourceFor":
@@ -7230,7 +7231,7 @@ def report_error(reference: Reference | Macro | Location, message: str) -> None:
 def report_changeover(macros: list[Macro], show: bool) -> Counter[str]:
     """The changeover's notices counted by kind; shown, grouped by entry, each
     entry's counts heading its notices, the entries in the order they stand,
-    the definitions' first."""
+    any old form outside an entry first."""
     groups: dict[Macro | None, list[tuple[Macro, str, str]]] = defaultdict(list)
     for macro, headword, kind, message in changeover_notices(macros):
         groups[headword].append((macro, kind, message))
@@ -7242,7 +7243,7 @@ def report_changeover(macros: list[Macro], show: bool) -> Counter[str]:
         groups.items(), key=lambda group: (group[0] is not None, min((m.path.as_posix(), m.line) for m, _, _ in group[1]))
     ):
         kinds = Counter(kind for _, kind, _ in found)
-        name = "source definitions" if headword is None else (
+        name = "outside an entry" if headword is None else (
             f"{anchor_of(headword)} ({headword.path.as_posix()}:{headword.line})"
         )
         print(f"{name}: {', '.join(f'{kinds[kind]} {kind}' for kind in CHANGEOVER_KINDS if kinds[kind])}")
