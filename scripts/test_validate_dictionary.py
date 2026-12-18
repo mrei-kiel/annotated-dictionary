@@ -2582,7 +2582,7 @@ CODES = r"""
 
 
 LINKED_CODES = r"""
-\DefineSite{asg}{asg}{link to the \href{https://tirea.learnnavi.org/dictionarydata/ASG.html}{list}}
+\DefineSite{asgw}{asg\textsuperscript{w}}{link to the \href{https://tirea.learnnavi.org/dictionarydata/ASG.html}{list}}
 \DefineSite{b}{b}{link to \href{https://naviteri.org/}{blog}}
 \DefineSite{ln}{ln}{link to \href{https://learnnavi.org/}{LearnNa'vi}}
 \DefineSite{pp}{pp}{link to the archived \href{https://web.archive.org/web/20261015034855/https://www.avatar.com/pandorapedia}{Pandorapedia}}
@@ -3132,7 +3132,7 @@ class SourceTests(unittest.TestCase):
         self.assertIn("'ln-d'", messages[0])
         self.assertIn("'wiki'", messages[0])
         self.assertIn("'ln-e'", messages[1])
-        self.assertIn("'asg'", messages[1])
+        self.assertIn("'asgw'", messages[1])
         self.assertIn("'ln-f'", messages[2])
         self.assertIn("learnnavi.org", messages[2])
 
