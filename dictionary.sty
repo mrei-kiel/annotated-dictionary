@@ -198,7 +198,7 @@
 \tl_const:Nn \c__dictionary_navi_opaque_tl
   {
     \I \Ref \on \textsuperscript \Placeholder
-    \HL \SectionRef \href \LINK \label \Source \color \textcolor \hspace
+    \HL \SectionRef \href \LINK \label \color \textcolor \hspace
   }
 % #1 set with its Na'vi words hyphenated. Text without commands or braces,
 % the most, goes word by word, each word
@@ -2761,8 +2761,7 @@
           { \__dictionary_dry_example:nnn { \__dictionary_dry_opt:n { } } }
           { \__dictionary_dry_example:nnn { \__dictionary_dry_opt:n { \__dictionary_dry_cited:n } } }
       }
-    \cs_set_protected:Npn \Source { \__dictionary_dry_opt:n { \use_none:n } }
-    \cs_set_eq:NN \Ref \Source
+    \cs_set_protected:Npn \Ref { \__dictionary_dry_opt:n { \use_none:n } }
     \cs_set_protected:Npn \Spoken
       { \__dictionary_dry_star:n { \__dictionary_dry_opt:n { \use_none:nn } } }
     \cs_set_protected:Npn \N { \__dictionary_dry_star:n { \use_none:n } }
@@ -4084,18 +4083,6 @@
     \nobreakspace
     \__dictionary_cite:nn {#3} {#4}
   }
-% \Source[origin]{key}: a source cited in the text, left from before the
-% sources became each entry's history; it moves to the \Sources block of
-% the part it is a source of. Until then it prints nothing and closes no
-% head, set as if it were not there, the space before it taken back; its
-% origin and key are checked.
-\NewDocumentCommand { \Source } { O{} m }
-  {
-    \unskip
-    \__dictionary_check_code:nn { origin } {#1}
-    \cs_if_exist:cF { c__dictionary_url_ \tl_trim_spaces:n {#2} _tl }
-      { \__dictionary_error:nn { Unknown~source~\tl_trim_spaces:n {#2} } { } }
-  }
 % \Sources{\SourceFor{key}{reasons} ..}: the sources of a headword or a
 % form, last in its body, each key once with what its page gives (spelling,
 % meaning, stress changed, ..); \Sources[scope]{..}, after it, those of one
@@ -4189,9 +4176,8 @@
 %   inside a sentence (nulkrr--txew lok), never ---; no tie (~) in an entry, a
 %   space after an abbreviation too (s.t. else, cf. French);
 %   \Example*{..}{..} when deliberately unsourced, never for Na'vi an \Example cites elsewhere (it takes
-%   that key); no \Source in the text, a source of the word or a part a line of
-%   a \Sources block (an old \Source, after a head's last label, a variant or a
-%   sentence's period, prints nothing during the changeover); a sentence once in an
+%   that key); no source cited in the text, a source of the word or a part a
+%   line of a \Sources block; a sentence once in an
 %   entry's head and senses and once in each of its forms, where it illustrates;
 %   every copy of a sentence (the same words, case and marks aside) carries one
 %   Na'vi text, one translation and one key, the source's own where it gives one;
@@ -4337,14 +4323,9 @@
 %   line stands in the scoped block of the sense, use or note the entry
 %   prints and the source clearly speaks to, else, the source explaining the
 %   word as a whole, in the plain block, never in a sense, use or note made
-%   for it; no source printed in an entry but an example's code; during the
-%   changeover only, the old forms accepted, each a notice listed by entry
-%   (validate_dictionary.py --notices): the reasons first appearance (one
-%   line, the block's first) and correction, empty reasons, \SourceFor{key}{},
-%   in a form's, variant's, Reef form's or colloquial pronunciation's block
-%   only, a \Source in the text, which prints nothing, and a source's empty
-%   date; an entry holding one is held to none of the rules its old lines
-%   cannot meet (plain once, changed after plain, date order)
+%   for it; no source printed in an entry but an example's code; every line
+%   names at least one reason, in every block, a page giving nothing first
+%   being no line
 % \Derivatives{\Derivative{anchor}{gloss, no final period}}, last in the entry but for its \Sources; the
 %   gloss the target's gloss or a cut of it (whole items or brackets dropped,
 %   a merged \Note{a; b} cut to its leading part a, as tsala's line under a;

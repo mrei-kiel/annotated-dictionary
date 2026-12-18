@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import re
 import tempfile
 import unittest
 from collections import Counter
@@ -14,10 +15,10 @@ from unittest import mock
 
 from validate_dictionary import (
     CATEGORIES,
-    CHANGEOVER_KINDS,
     GRAMMAR,
     LIST_SYMBOLS,
     MARK_ROWS,
+    SOURCE_REASONS,
     USE_LABELS,
     VARIANT_LABELS,
     abbreviation_notices,
@@ -66,7 +67,6 @@ from validate_dictionary import (
     check_sources,
     check_stress_colour,
     check_variants,
-    changeover_notices,
     date_interval,
     headword_displays,
     headword_keys,
@@ -1949,14 +1949,14 @@ class PartTests(unittest.TestCase):
     def test_a_name_is_glossed_with_its_name(self) -> None:
         self.assertEqual(
             part_errors(
-                kxu(r"\Grammar{n.} \Category{male name} \Source{dh} \Sense{\N{kxu}.}"),
+                kxu(r"\Grammar{n.} \Category{male name} \Sense{\N{kxu}.}"),
                 kxu(r"\Grammar{n.} \Category{male name} \Sense{\N{kxu}.} \Etymology{\Ref{kxu}{kxu}}"),
                 kxu(r"\Grammar{n.} \Category{male name} \Sense{\N{kxu}. \Example*{x}{y}}"),
             ),
             [],
         )
         messages = part_errors(
-            kxu(r"\Grammar{n.} \Category{male name} \Source{dh}"),
+            kxu(r"\Grammar{n.} \Category{male name}"),
             kxu(r"\Grammar{n.} \Category{clan name} \Etymology{\Ref{kxu}{kxu}}"),
         )
         self.assertEqual(len(messages), 2, messages)
@@ -1972,17 +1972,17 @@ class PartTests(unittest.TestCase):
         )
         self.assertEqual(
             part_errors(
-                kxu(r"\Grammar{n.} \Category{name} \Sense{\N{kxu} \Note{a valley}. \Source{k}}"),
+                kxu(r"\Grammar{n.} \Category{name} \Sense{\N{kxu} \Note{a valley}.}"),
                 seze,
                 # a loan, or a name ruled so, keeps its English name as gloss
-                kxu(r"\Grammar{n.} \Category{name, loan} \Sense{Berlin. \Source{k}}"),
+                kxu(r"\Grammar{n.} \Category{name, loan} \Sense{Berlin.}"),
                 kxu(r"\Grammar{n.} \Category{male name, loan} \Sense{Jake.}"),
                 r"\Headword{\B{Uniltaron}}{\Pronunciation{x} \Grammar{n.} \Category{name} \Sense{Dreamhunt.}}",
             ),
             [],
         )
         for entry in (
-            kxu(r"\Grammar{n.} \Category{name} \Sense{Berlin. \Source{k}}"),
+            kxu(r"\Grammar{n.} \Category{name} \Sense{Berlin.}"),
             kxu(r"\Grammar{n.} \Category{clan name} \Sense{\N{Kxa} \Note{a \N{Na'vi} clan}.}"),
             seze.replace(r"\N{Seze} \Note{a banshee}", "a banshee"),
         ):
@@ -2601,6 +2601,13 @@ def source_errors(definitions: str, entries: str = "", codes: str = CODES) -> li
     return [message for _, message in check_sources(macros)]
 
 
+def citing(*keys: str) -> str:
+    """An entry whose block cites each key on a line of its own, so that no
+    source is left uncited."""
+    lines = " ".join(rf"\SourceFor{{{key}}}{{meaning}}" for key in keys)
+    return r"\Headword{zz}{\Pronunciation{z} \Grammar{n.} \Sense{z.} \Sources{" + lines + "}}"
+
+
 def example_errors(body: str) -> list[str]:
     source = r"\DefineSource{b-x}{b}{https://x/}{2010}" + entry(body)
     macros = [
@@ -2676,45 +2683,29 @@ class NameTests(unittest.TestCase):
 
 
 class SourceTests(unittest.TestCase):
-    def test_source_in_a_head_follows_its_variant_or_the_last_label(self) -> None:
-        definition = r"\DefineSource{b-x}{b}{https://x/}{2010}"
-        for entry in (
-            r"\Headword{x}{\Pronunciation{x} \Variant[coll.]{y}{\Pronunciation{j}} \Note{informal} \Source{b-x} \Grammar{n.} \Sense{a.}"
-            r" \Sources[variant: y]{\SourceFor{b-x}{}}}",
-            r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \Category{male name} \Source{b-x}}",
-            r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \Sense{a. \Source{b-x}}}",
-        ):
-            with self.subTest(entry=entry):
-                self.assertEqual(source_errors(definition, entry), [])
-        messages = source_errors(definition, r"\Headword{x}{\Pronunciation{x} \Source{b-x} \Grammar{n.} \Sense{a.}}")
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("variant", messages[0])
-
     def test_entry_sources(self) -> None:
         definition = r"\DefineSource{b-x}{b}{https://x/}{2010}\DefineSource{b-y}{b}{https://y/}{2010}"
         head = r"\Pronunciation{x} \Grammar{n.} \Sense{a.}"
         passing = (
-            r"\Headword{x}{" + head + r" \Sources{\SourceFor{b-x}{first appearance, meaning}"
+            r"\Headword{x}{" + head + r" \Sources{\SourceFor{b-x}{spelling, meaning}"
             r" \SourceFor{b-y}{stress, Reef, variant}}}",
-            # a head \Source of the first appearance, with an example or without
-            r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \Source{b-x} \Sense{a.}"
-            r" \Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{meaning}}}",
-            r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \Source{b-x} \Sense{a. \Example{Kaltxì.}{Hello.}{b-y}}"
-            r" \Sources{\SourceFor{b-x}{first appearance}}}",
+            # a key both an example's and a line's, or an example's only
+            r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \Sense{a. \Example{Kaltxì.}{Hello.}{b-y}}"
+            r" \Sources{\SourceFor{b-x}{spelling} \SourceFor{b-y}{meaning}}}",
+            r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \Sense{a. \Example{Kaltxì.}{Hello.}{b-y}}"
+            r" \Sources{\SourceFor{b-x}{spelling}}}",
         )
         for entry in passing:
             with self.subTest(entry=entry):
                 self.assertEqual(source_errors(definition, entry), [])
         failing = {
-            "unknown reason 'origin'": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{origin}}",
-            "twice in the block": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-x}{stress} \SourceFor{b-y}{form}}",
-            "stands first": r"\Sources{\SourceFor{b-y}{meaning} \SourceFor{b-x}{first appearance}}",
-            "a second first appearance": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{first appearance}}",
-            "with a colon": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{variant: syìm}}",
-            "no reasons": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{}}",
-            "an empty reason": r"\Sources{\SourceFor{b-x}{first appearance,} \SourceFor{b-y}{stress}}",
-            "holds only": r"\Sources{\SourceFor{b-x}{first appearance} text \SourceFor{b-y}{stress}}",
-            "stands last": r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{stress}} \SeeAlso{y}",
+            "unknown reason 'origin'": r"\Sources{\SourceFor{b-x}{spelling} \SourceFor{b-y}{origin}}",
+            "twice in the block": r"\Sources{\SourceFor{b-x}{spelling} \SourceFor{b-x}{stress} \SourceFor{b-y}{form}}",
+            "with a colon": r"\Sources{\SourceFor{b-x}{spelling} \SourceFor{b-y}{variant: syìm}}",
+            "no reasons": r"\Sources{\SourceFor{b-x}{spelling} \SourceFor{b-y}{}}",
+            "an empty reason": r"\Sources{\SourceFor{b-x}{spelling,} \SourceFor{b-y}{stress}}",
+            "holds only": r"\Sources{\SourceFor{b-x}{spelling} text \SourceFor{b-y}{stress}}",
+            "stands last": r"\Sources{\SourceFor{b-x}{spelling} \SourceFor{b-y}{stress}} \SeeAlso{y}",
         }
         for wanted, sources in failing.items():
             with self.subTest(wanted):
@@ -2723,12 +2714,15 @@ class SourceTests(unittest.TestCase):
                 self.assertIn(wanted, messages[0])
         with self.subTest("in a part"):
             messages = source_errors(
-                definition, r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \Sense{a. \Source{b-y} \Sources{\SourceFor{b-x}{meaning}}}}"
+                definition, r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \Sense{a. \Example{Kaltxì.}{Hello.}{b-y} \Sources{\SourceFor{b-x}{meaning}}}}"
             )
             self.assertEqual(len(messages), 1, messages)
             self.assertIn("headword's or a form's body", messages[0])
         with self.subTest("outside"):
-            messages = source_errors(definition, r"\Headword{x}{" + head + r" \Source{b-y}} \SourceFor{b-x}{meaning}")
+            messages = source_errors(
+                definition,
+                r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \Sense{a. \Example{Kaltxì.}{Hello.}{b-y}}} \SourceFor{b-x}{meaning}",
+            )
             self.assertEqual(len(messages), 1, messages)
             self.assertIn("outside", messages[0])
         with self.subTest("a key only \\SourceFor cites is cited; an unknown one is not defined"):
@@ -2741,7 +2735,7 @@ class SourceTests(unittest.TestCase):
         definition = r"\DefineSource{b-x}{b}{https://x/}{2010}\DefineSource{b-y}{b}{https://y/}{2010}"
         head = r"\Pronunciation{x} \Grammar{adj.} \Sense{a.}"
         form_head = r"\Pronunciation{nI.x} \Grammar{adv.} \Sense{b.}"
-        sources = r"\Sources{\SourceFor{b-x}{first appearance, meaning} \SourceFor{b-y}{stress}}"
+        sources = r"\Sources{\SourceFor{b-x}{spelling, meaning} \SourceFor{b-y}{stress}}"
 
         def entry(form_body: str, after: str = "") -> str:
             return r"\Headword{x}{" + head + r" \Form{nìx}{nì-}{" + form_head + " " + form_body + "} " + after + sources + "}"
@@ -2750,9 +2744,9 @@ class SourceTests(unittest.TestCase):
         # appearance; a key may stand in both blocks
         for form_body in (
             r"\Sources{\SourceFor{b-y}{meaning, word type, stress}}",
-            r"\Sources{\SourceFor{b-y}{first appearance} \SourceFor{b-x}{meaning}}",
+            r"\Sources{\SourceFor{b-y}{spelling} \SourceFor{b-x}{meaning}}",
             # the page gives the form and nothing more
-            r"\Sources{\SourceFor{b-y}{}}",
+            r"\Sources{\SourceFor{b-y}{spelling}}",
         ):
             with self.subTest(form_body=form_body):
                 self.assertEqual(source_errors(definition, entry(form_body)), [])
@@ -2760,14 +2754,13 @@ class SourceTests(unittest.TestCase):
             self.assertEqual(
                 source_errors(
                     definition,
-                    entry(r"\Sources{\SourceFor{b-y}{}}", r"\Derivatives{\Derivative{y}{y}} "),
+                    entry(r"\Sources{\SourceFor{b-y}{spelling}}", r"\Derivatives{\Derivative{y}{y}} "),
                 ),
                 [],
             )
         failing = {
-            "stands last in the form": r"\Sources{\SourceFor{b-y}{}} \Note{x}",
-            "twice in the block": r"\Sources{\SourceFor{b-y}{} \SourceFor{b-y}{stress}}",
-            "stands first": r"\Sources{\SourceFor{b-y}{} \SourceFor{b-x}{first appearance}}",
+            "stands last in the form": r"\Sources{\SourceFor{b-y}{spelling}} \Note{x}",
+            "twice in the block": r"\Sources{\SourceFor{b-y}{spelling} \SourceFor{b-y}{stress}}",
             "with a colon": r"\Sources{\SourceFor{b-y}{meaning: nìx}}",
             "the block already says": r"\Sources{\SourceFor{b-y}{meaning, form}}",
             "unknown reason": r"\Sources{\SourceFor{b-y}{origin}}",
@@ -2779,7 +2772,7 @@ class SourceTests(unittest.TestCase):
                 self.assertIn(wanted, messages[0])
         with self.subTest("two blocks in a form"):
             messages = source_errors(
-                definition, entry(r"\Sources{\SourceFor{b-y}{}} \Sources{\SourceFor{b-x}{meaning}}")
+                definition, entry(r"\Sources{\SourceFor{b-y}{spelling}} \Sources{\SourceFor{b-x}{meaning}}")
             )
             self.assertEqual(len(messages), 1, messages)
             self.assertIn("a second \\Sources in the body", messages[0])
@@ -2787,7 +2780,7 @@ class SourceTests(unittest.TestCase):
             messages = source_errors(
                 definition,
                 r"\Headword{x}{" + head + r" \Form{nìx}{nì-}{\Pronunciation{nI.x} \Grammar{adv.} \Sense{b."
-                r" \Sources{\SourceFor{b-y}{}}}} " + sources + "}",
+                r" \Sources{\SourceFor{b-y}{spelling}}}} " + sources + "}",
             )
             self.assertEqual(len(messages), 1, messages)
             self.assertIn("not in a part", messages[0])
@@ -2799,7 +2792,7 @@ class SourceTests(unittest.TestCase):
         r"\Pronunciation{x} \Pronunciation[coll.]{\t{ts}a.x} \Variant{y\cp{a}}{\Pronunciation{ya}}"
         r" \Reef{xr}{x} \Grammar{n.} \Sense{a. \Use[idiom]{\Phrase{x ma}{x too}.}}"
     )
-    PLAIN = r"\Sources{\SourceFor{b-x}{first appearance, meaning}}"
+    PLAIN = r"\Sources{\SourceFor{b-x}{spelling, meaning}}"
 
     def scope_errors(self, blocks: str, head: str = SCOPE_HEAD, after_head: str = "") -> list[str]:
         """The errors of an entry's blocks, but for a key left uncited."""
@@ -2811,12 +2804,12 @@ class SourceTests(unittest.TestCase):
     def test_spelled_scopes(self) -> None:
         passing = {
             "each spelled kind, in the order of its part": self.PLAIN
-            + r" \Sources[pronunciation: tsa.x]{\SourceFor{b-y}{}}"
+            + r" \Sources[pronunciation: tsa.x]{\SourceFor{b-y}{spelling}}"
             r" \Sources[variant: ya]{\SourceFor{b-y}{stress}}"
-            r" \Sources[Reef: xr]{\SourceFor{b-y}{}}"
+            r" \Sources[Reef: xr]{\SourceFor{b-y}{spelling}}"
             r" \Sources[phrase: x ma]{\SourceFor{b-y}{usage}}",
-            "a variant's first appearance": self.PLAIN
-            + r" \Sources[variant: ya]{\SourceFor{b-y}{first appearance, stress}}",
+            "a variant's first spelling": self.PLAIN
+            + r" \Sources[variant: ya]{\SourceFor{b-y}{spelling, stress}}",
             "a variant's meaning, word type and register": self.PLAIN
             + r" \Sources[variant: ya]{\SourceFor{b-y}{meaning, word type, register}}",
             "scoped blocks without a plain one": r"\Sources[variant: ya]{\SourceFor{b-x}{stress}}",
@@ -2833,7 +2826,7 @@ class SourceTests(unittest.TestCase):
         with self.subTest("a variant in a form: its block ends the form's body"):
             form = (
                 r"\Form{nìx}{nì-}{\Pronunciation{nI.x} \Variant{nìy}{\Pronunciation{nI.y}} \Grammar{adv.} \Sense{b.}"
-                r" \Sources{\SourceFor{b-y}{}} \Sources[variant: nìy]{\SourceFor{b-y}{stress}}} "
+                r" \Sources{\SourceFor{b-y}{spelling}} \Sources[variant: nìy]{\SourceFor{b-y}{stress}}} "
             )
             self.assertEqual(self.scope_errors(self.PLAIN, after_head=form), [])
             moved = form.replace(r" \Sources[variant: nìy]{\SourceFor{b-y}{stress}}", "")
@@ -2848,13 +2841,12 @@ class SourceTests(unittest.TestCase):
             "matches no \\Reef": r"\Sources[Reef: ya]{\SourceFor{b-y}{stress}}",
             "matches no \\Phrase": r"\Sources[phrase: x]{\SourceFor{b-y}{usage}}",
             "matches no colloquial \\Pronunciation": r"\Sources[pronunciation: x]{\SourceFor{b-y}{stress}}",
-            "in the order of their parts": r"\Sources[Reef: xr]{\SourceFor{b-y}{}} \Sources[variant: ya]{\SourceFor{b-y}{stress}}",
+            "in the order of their parts": r"\Sources[Reef: xr]{\SourceFor{b-y}{spelling}} \Sources[variant: ya]{\SourceFor{b-y}{stress}}",
             "the same scope": r"\Sources[variant: ya]{\SourceFor{b-y}{stress}} \Sources[variant:ya]{\SourceFor{b-x}{stress}}",
             "the plain block stands first": r"\Sources[variant: ya]{\SourceFor{b-y}{stress}} \Sources{\SourceFor{b-x}{meaning}}",
             "stands last in the entry": r"\Sources[variant: ya]{\SourceFor{b-y}{stress}} \SeeAlso{y}",
             "with a colon": r"\Sources[variant: ya]{\SourceFor{b-y}{stress: ya}}",
             "twice in the block": r"\Sources[variant: ya]{\SourceFor{b-y}{stress} \SourceFor{b-y}{meaning}}",
-            "stands first": r"\Sources[variant: ya]{\SourceFor{b-y}{stress} \SourceFor{b-x}{first appearance}}",
         }
         for wanted, blocks in failing.items():
             with self.subTest(wanted):
@@ -2870,7 +2862,7 @@ class SourceTests(unittest.TestCase):
             self.assertEqual(len(messages), 1, messages)
             self.assertIn("matches 2 \\Variant", messages[0])
         with self.subTest("in a part"):
-            head = r"\Pronunciation{x} \Grammar{n.} \Sense{a. \Source{b-x} \Sources[variant: ya]{\SourceFor{b-y}{stress}}}"
+            head = r"\Pronunciation{x} \Grammar{n.} \Sense{a. \Example{Kaltxì.}{Hello.}{b-x} \Sources[variant: ya]{\SourceFor{b-y}{stress}}}"
             messages = self.scope_errors("", head)
             self.assertEqual(len(messages), 1, messages)
             self.assertIn("not in a part", messages[0])
@@ -2887,7 +2879,7 @@ class SourceTests(unittest.TestCase):
             + r" \Sources[note: last]{\SourceFor{b-y}{usage}}"
             r" \Sources[variant: ya]{\SourceFor{b-y}{stress}}"
             r" \Sources[sense: a]{\SourceFor{b-y}{meaning}}"
-            r" \Sources[Reef: xr]{\SourceFor{b-y}{}}",
+            r" \Sources[Reef: xr]{\SourceFor{b-y}{spelling}}",
             "two of a kind, of other texts": self.PLAIN
             + r" \Sources[use: one]{\SourceFor{b-y}{usage}} \Sources[use: two]{\SourceFor{b-y}{usage}}",
         }
@@ -2897,7 +2889,7 @@ class SourceTests(unittest.TestCase):
         with self.subTest("a sense of a form, in the form's body"):
             form = (
                 r"\Form{nìx}{nì-}{\Pronunciation{nI.x} \Grammar{adv.} \Sense{b.}"
-                r" \Sources{\SourceFor{b-y}{}} \Sources[sense: b]{\SourceFor{b-y}{meaning}}} "
+                r" \Sources{\SourceFor{b-y}{spelling}} \Sources[sense: b]{\SourceFor{b-y}{meaning}}} "
             )
             self.assertEqual(self.scope_errors(self.PLAIN, after_head=form), [])
         failing = {
@@ -2960,58 +2952,32 @@ class SourceTests(unittest.TestCase):
         with self.subTest("another part's kind word stays"):
             self.assertEqual(self.block_errors("variant", r"\SourceFor{b-y}{Reef}"), [])
 
-    def test_empty_reasons_only_where_the_block_gives_its_part(self) -> None:
+    def test_empty_reasons_are_an_error_in_every_block(self) -> None:
         for kind in self.EVERY_BLOCK:
-            with self.subTest(kind):
-                messages = self.block_errors(kind, r"\SourceFor{b-y}{}")
-                if kind in ("form", "variant", "Reef", "pronunciation"):
-                    self.assertEqual(messages, [])
-                else:
+            for lines, shown in ((r"\SourceFor{b-y}{}", "{}"), (r"\SourceFor{b-y}{ }", "{ }")):
+                with self.subTest(kind=kind, written=shown):
+                    messages = self.block_errors(kind, lines)
                     self.assertEqual(len(messages), 1, messages)
-                    self.assertIn("\\SourceFor{b-y}{}: no reasons", messages[0])
-                    self.assertIn("form's, variant's, Reef form's or colloquial pronunciation's", messages[0])
-        with self.subTest("written with spaces"):
-            messages = self.block_errors("variant", r"\SourceFor{b-y}{ }")
-            self.assertEqual(len(messages), 1, messages)
-            self.assertIn("\\SourceFor{b-y}{ }: empty reasons are written {}", messages[0])
+                    self.assertIn(f"\\SourceFor{{b-y}}{shown}: no reasons", messages[0])
+                    self.assertIn("is dropped", messages[0])
 
-    def test_a_printed_source_after_a_variant_needs_no_line_in_its_block(self) -> None:
-        # the rule is retired: a printed \Source prints nothing, and its key
-        # moves to the block of its part when its entry is converted
-        head = (
-            r"\Pronunciation{x} \Variant{y\cp{a}}{\Pronunciation{ya}} \Note{informal} \Source{b-y}"
-            r" \Grammar{n.} \Sense{a.}"
-        )
-        in_use = (
-            r"\Pronunciation{x} \Grammar{n.} \Sense{a. \Use[conv.]{\Phrase{x ma}{x too}"
-            r" \Variant[short]{xma}{\Pronunciation{xma}} \Source{b-y} so.}}"
-        )
-        form = (
-            r"\Form{nìx}{nì-}{\Pronunciation{nI.x} \Variant{nìy}{\Pronunciation{nI.y}} \Source{b-y}"
-            r" \Grammar{adv.} \Sense{b.}} "
-        )
-        for name, (blocks, entry_head, after_head) in {
-            "only in the plain block": (
-                r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{meaning}}", head, ""
-            ),
-            "the variant's block without it": (
-                r"\Sources{\SourceFor{b-x}{first appearance} \SourceFor{b-y}{meaning}}"
-                r" \Sources[variant: ya]{\SourceFor{b-x}{stress}}",
-                head,
-                "",
-            ),
-            "a variant in a use": (self.PLAIN, in_use, ""),
-            "a variant in a form": (self.PLAIN, self.SCOPE_HEAD, form),
-        }.items():
-            with self.subTest(name):
-                self.assertEqual(self.scope_errors(blocks, entry_head, after_head), [])
+    def test_the_old_reasons_are_unknown_in_every_block(self) -> None:
+        self.assertNotIn("first appearance", SOURCE_REASONS)
+        self.assertNotIn("correction", SOURCE_REASONS)
+        for kind in self.EVERY_BLOCK:
+            for reasons, old in (("first appearance", "first appearance"), ("stress, correction", "correction")):
+                with self.subTest(kind=kind, reason=old):
+                    messages = self.block_errors(kind, rf"\SourceFor{{b-y}}{{{reasons}}}")
+                    self.assertEqual(len(messages), 1, messages)
+                    self.assertIn(f"unknown reason {old!r}", messages[0])
+                    self.assertNotIn(old, messages[0].split(";", 1)[1])
 
     def test_a_variant_without_a_block_is_a_notice(self) -> None:
         source = CODES + self.SCOPE_DEFINITIONS + (
             r"\Headword{x}{\Pronunciation{x} \Variant{ya}{\Pronunciation{ya}} \Variant{yb}{\Pronunciation{yb}}"
             r" \Variant*[gen.]{xä}{\Pronunciation{x}} \Grammar{n.} \Sense{a.}"
             r" \Form{nìx}{nì-}{\Pronunciation{nI.x} \Variant{nìy}{\Pronunciation{nI.y}} \Grammar{adv.} \Sense{b.}}"
-            r" \Sources{\SourceFor{b-x}{first appearance, variant}}"
+            r" \Sources{\SourceFor{b-x}{spelling, variant}}"
             r" \Sources[variant: ya]{\SourceFor{b-y}{stress}}}"
         )
         macros = [macro for macro in walk(source, Path("t.tex"), 0, len(source)) if macro.complete]
@@ -3029,7 +2995,7 @@ class SourceTests(unittest.TestCase):
                 r"\DefineSource{b-x}{b}{https://x/}{2010}"
                 r"\DefineSource[dh]{dh}{}{}{2010}",
                 r"\Example{Kaltxì.}{Hello.}{b-x} \Example{Kaltxì ma tsmukan.}{Hello brother.} [a]{b-x}"
-                r" \Source[a]{b-x} \Source{dh} \Example*{Kaltxì ma tsmuke.}{Hello sister.}",
+                r" \Example*{Kaltxì ma tsmuke.}{Hello sister.}" + citing("dh"),
             ),
             [],
         )
@@ -3037,7 +3003,7 @@ class SourceTests(unittest.TestCase):
     def test_unknown_or_empty_key_is_an_error(self) -> None:
         messages = source_errors(
             r"\DefineSource{b-x}{b}{https://x/}{2010}",
-            r"\Example{Kaltxì.}{Hello.}{b-x} \Example{Kaltxì.}{Hello.}{b-y} \Source{ }",
+            r"\Example{Kaltxì.}{Hello.}{b-x} \Example{Kaltxì.}{Hello.}{b-y}" + citing(" "),
         )
         self.assertEqual(len(messages), 2)
         self.assertIn("'b-y'", messages[0])
@@ -3052,7 +3018,7 @@ class SourceTests(unittest.TestCase):
         messages = source_errors(
             r"\DefineSource{b-x}{b}{https://x/}{2010}\DefineSource{b-y}{b}{https://x/}{2010}"
             r"\DefineSource[dh]{dh}{}{}{2010}\DefineSource[dh]{dh2}{}{}{2010}",
-            r"\Source{b-x}\Source{b-y}\Source{dh}\Source{dh2}",
+            citing("b-x", "b-y", "dh", "dh2"),
         )
         self.assertEqual(len(messages), 2)
         for message in messages:
@@ -3061,7 +3027,7 @@ class SourceTests(unittest.TestCase):
     def test_key_defined_twice_is_an_error(self) -> None:
         messages = source_errors(
             r"\DefineSource{b-x}{b}{https://x/}{2010}\DefineSource[a]{b-x}{b}{https://x/}{2010}",
-            r"\Source{b-x}",
+            citing("b-x"),
         )
         self.assertEqual(len(messages), 1)
         self.assertIn("twice", messages[0])
@@ -3071,7 +3037,7 @@ class SourceTests(unittest.TestCase):
             r"\DefineSource{b-x}{b}{https://x/}{2010}"
             r"\DefineSource{a-y}{a}{https://y/}{2010}"
             r"\DefineSource{q-z}{q}{https://z/}{2010}",
-            r"\Source[b]{b-x}\Source{a-y}\Source{q-z}\Example{Kaltxì.}{Hello.}[q]{b-x}",
+            r"\Example{Oe.}{Me.}[b]{b-x} \Example{Kaltxì.}{Hello.}[q]{b-x}" + citing("a-y", "q-z"),
         )
         self.assertEqual(len(messages), 4, messages)
         self.assertIn("origin 'a' used as a site", messages[0])
@@ -3088,7 +3054,7 @@ class SourceTests(unittest.TestCase):
         self.assertEqual([(m.option, m.arguments[-1].text) for m in macros], [("a", "b-x")])
         messages = source_errors(
             r"\DefineSource[a]{b-x}{b}{https://x/}{2010}\DefineSource[dh]{dh}{}{}{2010}",
-            r"\Source{b-x}\Source[a]{dh}",
+            citing("b-x") + r"\Example{Oe.}{Me.}[a]{dh}",
         )
         self.assertEqual(len(messages), 2, messages)
         self.assertIn("a citation names the origin", messages[0])
@@ -3110,7 +3076,7 @@ class SourceTests(unittest.TestCase):
             r"\DefineSite{yt}{yt}{link to a \href{https://www.youtube.com/}{video}}"
             r"\DefineSource{yt-a}{yt}{https://www.youtube.com/watch?v=a}{2010}"
             r"\DefineSource{yt-b}{yt}{https://vimeo.com/b}{2010}",
-            r"\Source{yt-a}\Source{yt-b}",
+            citing("yt-a", "yt-b"),
         )
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("'yt-b'", messages[0])
@@ -3125,7 +3091,7 @@ class SourceTests(unittest.TestCase):
             r"\DefineSource{ln-e}{ln}{https://tirea.learnnavi.org/e.html}{2010}"
             r"\DefineSource{ln-f}{ln}{https://notlearnnavi.org/f/}{2010}"
             r"\DefineSource{wiki-g}{wiki}{https://wiki.learnnavi.org/G}{2010}",
-            r"\Source{ln-a}\Source{ln-b}\Source{ln-c}\Source{ln-d}\Source{ln-e}\Source{ln-f}\Source{wiki-g}",
+            citing("ln-a", "ln-b", "ln-c", "ln-d", "ln-e", "ln-f", "wiki-g"),
             LINKED_CODES,
         )
         self.assertEqual(len(messages), 3, messages)
@@ -3144,8 +3110,7 @@ class SourceTests(unittest.TestCase):
             r"\DefineSource{web-naviteri-d}{web}{https://web.archive.org/web/2011/https://naviteri.org/d/}{2010}"
             r"\DefineSource{web-forum-e}{web}{https://forum.learnnavi.org/language-updates/e/}{2010}"
             r"\DefineSource{web-avatar-f}{web}{https://web.archive.org/web/2020/https://www.avatar.com/f}{2010}",
-            r"\Source{web-example-a}\Source{web-lemondrop-b}\Source{web-naviteri-c}"
-            r"\Source{web-naviteri-d}\Source{web-forum-e}\Source{web-avatar-f}",
+            citing("web-example-a", "web-lemondrop-b", "web-naviteri-c", "web-naviteri-d", "web-forum-e", "web-avatar-f"),
             LINKED_CODES,
         )
         self.assertEqual(len(messages), 4, messages)
@@ -3159,20 +3124,10 @@ class SourceTests(unittest.TestCase):
         messages = source_errors(
             r"\DefineSource{ln-a}{ln}{https://forum.learnnavi.org/language-updates/%27a%27-%28b%29/}{2010}"
             r"\DefineSource{ln-c}{ln}{https://forum.learnnavi.org/language-updates/'c'-(d)/}{2010}",
-            r"\Source{ln-a}\Source{ln-c}",
+            citing("ln-a", "ln-c"),
         )
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("'ln-c'", messages[0])
-
-    def test_source_repeating_its_senses_example_key_is_an_error(self) -> None:
-        definition = r"\DefineSource{b-x}{b}{https://x/}{2010}\DefineSource{b-y}{b}{https://y/}{2010}"
-        self.assertEqual(
-            source_errors(definition, r"\Sense{a. \Source{b-x} \Example{Kaltxì.}{Hello.}{b-y}}"),
-            [],
-        )
-        messages = source_errors(definition, r"\Sense{a. \Source{b-x} \Example{Kaltxì.}{Hello.}{b-x}} \Source{b-y} \Example{Oe.}{Me.}{b-y}")
-        self.assertEqual(len(messages), 1, messages)
-        self.assertIn("repeats", messages[0])
 
     def test_one_sentence_under_two_keys_is_a_notice(self) -> None:
         source = (
@@ -3192,7 +3147,7 @@ class SourceTests(unittest.TestCase):
     def test_site_without_url_or_neither_code_is_an_error(self) -> None:
         messages = source_errors(
             r"\DefineSource{b-x}{b}{}{2010}\DefineSource{x}{}{}{2010}\DefineSource{y}{}{https://y/}{2010}",
-            r"\Source{b-x}\Source{x}\Source{y}",
+            citing("b-x", "x", "y"),
         )
         self.assertEqual(len(messages), 3)
         self.assertIn("no URL", messages[0])
@@ -3211,7 +3166,7 @@ class SourceTests(unittest.TestCase):
             r"\DefineSource{ln-x}{b}{https://naviteri.org/2011/01/x/}{2010}"
             r"\DefineSource{b-y}{b}{https://naviteri.org/2011/01/y/}{2010}"
             r"\DefineSource[dh]{dh}{}{}{2010}",
-            r"\Source{ln-x}\Source{b-y}\Source{dh}",
+            citing("ln-x", "b-y", "dh"),
         )
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("'ln-x'", messages[0])
@@ -3221,7 +3176,7 @@ class SourceTests(unittest.TestCase):
         post = r"\DefineSource{b-x}{b}{https://naviteri.org/2011/05/x/}{2010}"
         other = r"\DefineSource{b-x-2}{b}{https://naviteri.org/2011/09/x/}{2010}"
         thread = r"\DefineSource{ln-t}{ln}{https://forum.learnnavi.org/language-updates/t/}{2010}"
-        cited = r"\Source{b-x}\Source{b-x-2}\Source{ln-t}"
+        cited = ("b-x", "b-x-2", "ln-t")
         self.assertEqual(
             source_errors(
                 post + other + thread
@@ -3229,7 +3184,7 @@ class SourceTests(unittest.TestCase):
                 + r"\DefineSource{b-x-2-1144}{b}{https://naviteri.org/2011/09/x/comment-page-1/#comment-1144}{2010}"
                 + r"\DefineSource{ln-t-56}{ln}{https://forum.learnnavi.org/language-updates/t/msg56/#msg56}{2010}"
                 + r"\DefineSource{ln-u-57}{ln}{https://forum.learnnavi.org/language-updates/u/msg57/#msg57}{2010}",
-                cited + r"\Source{b-x-2-1143}\Source[a]{b-x-2-1144}\Source{ln-t-56}\Source{ln-u-57}",
+                citing(*cited, "b-x-2-1143", "b-x-2-1144", "ln-t-56", "ln-u-57"),
             ),
             [],
         )
@@ -3239,7 +3194,7 @@ class SourceTests(unittest.TestCase):
             + r"\DefineSource{b-x-1143}{b}{https://naviteri.org/2011/09/x/comment-page-1/#comment-1143}{2010}"
             + r"\DefineSource{ln-t-msg56}{ln}{https://forum.learnnavi.org/language-updates/t/msg56/#msg56}{2010}"
             + r"\DefineSource{b-x-9}{b}{https://naviteri.org/2026/01/w/#comment-9}{2010}",
-            cited + r"\Source{b-w}\Source{b-x-1143}\Source{ln-t-msg56}\Source{b-x-9}",
+            citing(*cited, "b-w", "b-x-1143", "ln-t-msg56", "b-x-9"),
         )
         self.assertEqual(len(messages), 3, messages)
         self.assertIn("'b-x-2-1143'", messages[0])
@@ -3256,7 +3211,7 @@ class SourceTests(unittest.TestCase):
                 r"\DefineSource{b-y}{b}{https://naviteri.org/2017/05/y/}{2010}"
                 r"\DefineSource{b-y-8}{b}{https://naviteri.org/2017/05/y/#comment-8}{2010}"
                 r"\DefineSource{b-z}{b}{https://web.archive.org/web/2010/http://x.com/a}{2010}",
-                r"\Source{ln-t}\Source{ln-t-56}\Source{b-x}\Source{b-x-7}\Source{b-y}\Source{b-y-8}\Source{b-z}",
+                citing("ln-t", "ln-t-56", "b-x", "b-x-7", "b-y", "b-y-8", "b-z"),
             ),
             [],
         )
@@ -3267,7 +3222,7 @@ class SourceTests(unittest.TestCase):
             r"\DefineSource{b-x-7}{b}{https://naviteri.org/2013/04/x/#comment-7}{2010}"
             r"\DefineSource{b-z}{b}{https://web.archive.org/web/2010/http://x.com:80/a}{2010}"
             r"\DefineSource{ln-v-57}{ln}{https://forum.learnnavi.org/language-updates/v/msg57/#msg578}{2010}",
-            r"\Source{ln-t}\Source{ln-u-56}\Source{b-x}\Source{b-x-7}\Source{b-z}\Source{ln-v-57}",
+            citing("ln-t", "ln-u-56", "b-x", "b-x-7", "b-z", "ln-v-57"),
         )
         self.assertEqual(len(messages), 5, messages)
         self.assertIn("ends in /", messages[0])
@@ -3291,15 +3246,6 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(len(messages), 2, messages)
         for message in messages:
             self.assertIn("'b-x'", message)
-
-    def test_source_before_its_sentences_period_is_an_error(self) -> None:
-        definition = r"\DefineSource{b-x}{b}{https://x/}{2010}"
-        self.assertEqual(source_errors(definition, r"\Sense{every, all of. \Source{b-x}}"), [])
-        for body in (r"\Sense{every, all of \Source{b-x}.}", r"\Sense{every, all of \Source{b-x} .}"):
-            with self.subTest(body=body):
-                messages = source_errors(definition, body)
-                self.assertEqual(len(messages), 1, messages)
-                self.assertIn("period", messages[0])
 
 
 class SourceDateTests(unittest.TestCase):
@@ -3344,11 +3290,11 @@ class SourceDateTests(unittest.TestCase):
         for written in ("2010-01-30", "c. 2010-05", "by 2010", " 2010 "):
             with self.subTest(written):
                 self.assertEqual(
-                    source_errors(rf"\DefineSource{{b-x}}{{b}}{{https://x/}}{{{written}}}", r"\Source{b-x}"), []
+                    source_errors(rf"\DefineSource{{b-x}}{{b}}{{https://x/}}{{{written}}}", citing("b-x")), []
                 )
         for written, wanted in (("2010-1", "not a date"), ("2010-02-30", "no such date"), ("circa 2010", "not a date")):
             with self.subTest(written):
-                messages = source_errors(rf"\DefineSource{{b-x}}{{b}}{{https://x/}}{{{written}}}", r"\Source{b-x}")
+                messages = source_errors(rf"\DefineSource{{b-x}}{{b}}{{https://x/}}{{{written}}}", citing("b-x"))
                 self.assertEqual(len(messages), 1, messages)
                 self.assertIn(f"source 'b-x': date {written!r}", messages[0])
                 self.assertIn(wanted, messages[0])
@@ -3357,16 +3303,13 @@ class SourceDateTests(unittest.TestCase):
         # an empty date is an error, no longer a notice of the changeover
         for definition in (r"\DefineSource{b-x}{b}{https://x/}{}", r"\DefineSource{b-x}{b}{https://x/}{ }"):
             with self.subTest(definition):
-                messages = source_errors(definition, r"\Source{b-x}")
+                messages = source_errors(definition, citing("b-x"))
                 self.assertEqual(len(messages), 1, messages)
                 self.assertIn("source 'b-x' has no date", messages[0])
         with self.subTest("print and film without a URL too"):
-            messages = source_errors(r"\DefineSource[dh]{dh}{}{}{}", r"\Source{dh}")
+            messages = source_errors(r"\DefineSource[dh]{dh}{}{}{}", citing("dh"))
             self.assertEqual(len(messages), 1, messages)
             self.assertIn("source 'dh' has no date", messages[0])
-        with self.subTest("no notice of the changeover"):
-            macros = history_macros(r"\DefineSource{b-q}{b}{https://x/q}{}")
-            self.assertEqual([kind for _, _, kind, _ in changeover_notices(macros)], [])
 
     def test_a_definition_without_its_date_is_missing_an_argument(self) -> None:
         macros = [m for m in walk(r"\DefineSource{b-x}{b}{https://x/}", Path("t.tex"), 0, 33)]
@@ -3581,70 +3524,65 @@ class SourceHistoryTests(unittest.TestCase):
             self.assertIn(r"\SourceFor{b-v} (2012-06-15) stands before \SourceFor{b-x} (2011)", messages[0])
             self.assertIn(r"\SourceFor{b-x} (2011) stands before \SourceFor{b-w} (2010-01-30)", messages[1])
 
-    def test_an_entry_in_the_changeover_is_held_only_to_the_rules_it_can_meet(self) -> None:
+    def test_every_entry_is_held_to_the_history_rules(self) -> None:
         # plain stress twice, a change without its plain line, lines out of
-        # date order: errors in a converted entry, let be in one not yet
-        # converted, which an old form anywhere in it shows
+        # date order: errors in every entry, an old form anywhere in it
+        # exempting none, itself an error
         breaking = (
             r"\Sources{\SourceFor{b-x}{spelling, stress} \SourceFor{b-w}{stress, meaning changed}}"
         )
-        self.assertEqual(len(history_errors(breaking)), 3, history_errors(breaking))
-        for name, (blocks, head) in {
-            "first appearance": (breaking + r" \Sources[variant: ya]{\SourceFor{b-v}{first appearance}}", HISTORY_HEAD),
-            "correction": (breaking + r" \Sources[sense: a]{\SourceFor{b-v}{correction}}", HISTORY_HEAD),
-            "empty reasons": (breaking + r" \Sources[variant: ya]{\SourceFor{b-v}{}}", HISTORY_HEAD),
-            "a printed \\Source": (breaking, HISTORY_HEAD.replace("a. ", r"a. \Source{b-v} ")),
+        history = ("a second plain 'stress'", "'meaning changed' with no line before it", "date order")
+
+        def found(messages: list[str]) -> list[str]:
+            return [wanted for wanted in history for message in messages if wanted in message]
+
+        self.assertEqual(found(history_errors(breaking)), list(history), history_errors(breaking))
+        for name, (blocks, head, old) in {
+            "first appearance": (
+                breaking + r" \Sources[variant: ya]{\SourceFor{b-v}{first appearance}}", HISTORY_HEAD,
+                "unknown reason 'first appearance'",
+            ),
+            "correction": (
+                breaking + r" \Sources[sense: a]{\SourceFor{b-v}{correction}}", HISTORY_HEAD,
+                "unknown reason 'correction'",
+            ),
+            "empty reasons": (
+                breaking + r" \Sources[variant: ya]{\SourceFor{b-v}{}}", HISTORY_HEAD, "no reasons",
+            ),
             "in a form of the entry": (
                 breaking,
                 HISTORY_HEAD + r" \Form{nìx}{nì-}{\Pronunciation{nI.x} \Grammar{adv.} \Sense{b.}"
                 r" \Sources{\SourceFor{b-v}{first appearance}}}",
+                "unknown reason 'first appearance'",
             ),
         }.items():
             with self.subTest(name):
-                self.assertEqual(history_errors(blocks, head), [])
-        with self.subTest("its lines still known and in order"):
+                messages = history_errors(blocks, head)
+                self.assertEqual(found(messages), list(history), messages)
+                self.assertEqual(len([message for message in messages if old in message]), 1, messages)
+                self.assertEqual(len(messages), 4, messages)
+        with self.subTest("a block of first appearance and correction"):
             messages = history_errors(
-                r"\Sources{\SourceFor{b-x}{first appearance, meaning, spelling} \SourceFor{b-w}{unchecked, stress}}"
+                r"\Sources{\SourceFor{b-w}{first appearance, meaning, stress} \SourceFor{b-x}{stress, correction}}"
             )
-            self.assertEqual(len(messages), 2, messages)
-            self.assertIn("in the table's order", messages[0])
-            self.assertIn("'unchecked' stands alone", messages[1])
-        with self.subTest("another entry's old form does not count"):
-            messages = source_errors(
-                HISTORY_DEFINITIONS,
-                r"\Headword{x}{" + HISTORY_HEAD + " " + breaking + "}"
-                r" \Headword{y}{\Pronunciation{y} \Grammar{n.} \Sense{b. \Source{b-v}}"
-                r" \Sources{\SourceFor{b-y}{first appearance}}}",
-            )
-            self.assertEqual(len([m for m in messages if "never cited" not in m]), 3, messages)
+            self.assertEqual(len(messages), 3, messages)
+            self.assertIn("unknown reason 'first appearance'", messages[0])
+            self.assertIn("unknown reason 'correction'", messages[1])
+            self.assertIn("a second plain 'stress'", messages[2])
 
 
-class ChangeoverNoticeTests(unittest.TestCase):
-    """The old forms each a notice, by entry: what is left to convert."""
+class SourceNoticeTests(unittest.TestCase):
+    """The notices of a source line: each unchecked line, the owner's
+    worklist."""
 
     ENTRIES = (
-        r"\Headword{x}{\Pronunciation{x} \Variant{ya}{\Pronunciation{ya}} \Grammar{n.} \Sense{a. \Source{b-w}}"
-        r" \Form{nìx}{nì-}{\Pronunciation{nI.x} \Grammar{adv.} \Sense{b.} \Sources{\SourceFor{b-x}{}}}"
-        r" \Sources{\SourceFor{b-w}{first appearance, meaning} \SourceFor{b-x}{correction}}"
-        r" \Sources[variant: ya]{\SourceFor{b-x}{}}}"
+        r"\Headword{x}{\Pronunciation{x} \Variant{ya}{\Pronunciation{ya}} \Grammar{n.} \Sense{a.}"
+        r" \Form{nìx}{nì-}{\Pronunciation{nI.x} \Grammar{adv.} \Sense{b.} \Sources{\SourceFor{b-x}{spelling}}}"
+        r" \Sources{\SourceFor{b-w}{spelling, meaning} \SourceFor{b-x}{stress}}"
+        r" \Sources[variant: ya]{\SourceFor{b-x}{spelling}}}"
         r" \Headword{y}{\Pronunciation{y} \Grammar{n.} \Sense{b.}"
         r" \Sources{\SourceFor{b-w}{spelling, meaning} \SourceFor{b-x}{unchecked}}}"
     )
-
-    def test_each_old_form_is_a_notice_of_its_entry(self) -> None:
-        notices = list(changeover_notices(history_macros(self.ENTRIES)))
-        found = Counter((entry if entry is None else anchor_of(entry), kind) for _, entry, kind, _ in notices)
-        self.assertEqual(
-            found,
-            Counter({
-                ("x", "first appearance"): 1,
-                ("x", "correction"): 1,
-                ("x", "{}"): 2,
-                ("x", "printed \\Source"): 1,
-            }),
-        )
-        self.assertEqual(CHANGEOVER_KINDS, ("first appearance", "correction", "{}", "printed \\Source"))
-        self.assertTrue(all(kind in CHANGEOVER_KINDS for _, _, kind, _ in notices))
 
     def test_each_unchecked_line_is_a_notice(self) -> None:
         notices = [
@@ -3660,34 +3598,57 @@ class ChangeoverNoticeTests(unittest.TestCase):
             r"\Headword{y}{\Pronunciation{y} \Grammar{n.} \Sense{b.}"
             r" \Sources{\SourceFor{b-w}{spelling, meaning} \SourceFor{b-x}{copy} \SourceFor{b-y}{usage, copy}}}"
         )
-        self.assertEqual(list(changeover_notices(macros)), [])
         self.assertEqual([message for _, _, message in source_notices(macros)], [])
 
 
 class RegressionEntrySourceTests(unittest.TestCase):
-    """The sty regression document's converted entry and its entry not yet
-    converted, as the validator reads them: both pass, the second with
-    notices of the changeover."""
+    """The sty regression document's converted entry, as the validator reads
+    it, passes; the entry once left unconverted, its old forms kept, fails
+    with an error for each."""
 
-    def test_the_converted_and_the_unconverted_entry_pass(self) -> None:
-        path = Path(__file__).resolve().parent / "sty_regression" / "entries.tex"
-        source = strip_comments(path.read_text(encoding="utf-8"))
+    PATH = Path(__file__).resolve().parent / "sty_regression" / "entries.tex"
+    UNCONVERTED = (
+        r"\Headword{ppu}{"
+        r"  \Pronunciation{p} \Variant{ppuv}{\Pronunciation{p}} \Grammar{n.}"
+        r"  \Sense{thirteenth gloss. \Source{zz-x}}"
+        r"  \Sources{"
+        r"    \SourceFor{zz-x}{first appearance, meaning, stress}"
+        r"    \SourceFor{k}{stress, correction}"
+        r"  }"
+        r"  \Sources[variant: ppuv]{\SourceFor{k}{}}"
+        r"}"
+    )
+
+    def test_each_old_form_of_the_unconverted_entry_fails(self) -> None:
+        text = self.PATH.read_text(encoding="utf-8")
+        self.assertNotIn("first appearance", text)
+        self.assertNotIn("correction", text)
+        self.assertNotIn("\\Source{", text)
+        self.assertNotIn("\\Source[", text)
+        self.assertIsNone(re.search(r"\\SourceFor\{[^{}]*\}\{\s*\}", text))
+        source = strip_comments(text).replace("\\end{Chapter}", self.UNCONVERTED + "\n\\end{Chapter}")
+        macros = [m for m in walk(source, Path("entries.tex"), 0, len(source)) if m.complete]
+        ppu = next(m for m in macros if m.name == "Headword" and anchor_of(m) == "ppu")
+        messages = [message for macro, message in check_sources(macros) if ppu.start <= macro.start < ppu.end]
+        for old in ("unknown reason 'first appearance'", "unknown reason 'correction'", "\\SourceFor{k}{}: no reasons"):
+            with self.subTest(old):
+                self.assertEqual(len([message for message in messages if old in message]), 1, messages)
+        with self.subTest("held to the history rules as well: stress plain twice"):
+            self.assertEqual(len([message for message in messages if "a second plain 'stress'" in message]), 1, messages)
+        self.assertEqual(len(messages), 4, messages)
+        with self.subTest("a \\Source in the text"):
+            markup = [message for _, message in check_hand_markup(Path("29_t.tex"), self.UNCONVERTED)]
+            self.assertEqual(len([message for message in markup if message.startswith("\\Source in the text")]), 1, markup)
+
+    def test_the_converted_entry_passes(self) -> None:
+        source = strip_comments(self.PATH.read_text(encoding="utf-8"))
         macros = [m for m in walk(source, Path("entries.tex"), 0, len(source)) if m.complete]
         heads = {anchor_of(m): m for m in macros if m.name == "Headword"}
 
         def within(macro: Macro, name: str) -> bool:
             return heads[name].start <= macro.start < heads[name].end
 
-        errors = list(check_sources(macros))
-        notices = list(changeover_notices(macros))
-        for name in ("ppk", "ppl"):
-            with self.subTest(name):
-                self.assertEqual([message for macro, message in errors if within(macro, name)], [])
-        self.assertEqual([kind for macro, _, kind, _ in notices if within(macro, "ppk")], [])
-        self.assertEqual(
-            Counter(kind for macro, _, kind, _ in notices if within(macro, "ppl")),
-            Counter({"first appearance": 1, "correction": 1, "{}": 1, "printed \\Source": 1}),
-        )
+        self.assertEqual([message for macro, message in check_sources(macros) if within(macro, "ppk")], [])
         unchecked = [message for _, kind, message in source_notices(macros) if kind == "unchecked lines"]
         self.assertEqual(len(unchecked), 1, unchecked)
         self.assertTrue(unchecked[0].startswith("ppk: \\SourceFor{zz-audio}{unchecked}"), unchecked)
@@ -5390,8 +5351,24 @@ class SoftHyphenTests(unittest.TestCase):
     def test_hand_set_source_mark_is_an_error(self) -> None:
         messages = self.errors(r"\Sense{the act of riding an ikran.~\textsc{\cb{dh}}}")
         self.assertEqual(len(messages), 1, messages)
-        self.assertIn("\\Source", messages[0])
-        self.assertEqual(self.errors(r"\Sense{the act of riding an ikran. \Source{dh}}"), [])
+        self.assertIn("\\cb", messages[0])
+        self.assertIn("\\Sources", messages[0])
+        self.assertNotIn("\\Source{", messages[0])
+
+    def test_a_source_in_the_text_is_an_error_anywhere(self) -> None:
+        for path, source in (
+            ("t.tex", r"\Sense{the act of riding an ikran. \Source{dh}}"),
+            ("t.tex", r"\Headword{x}{\Pronunciation{x} \Grammar{n.} \Category{male name} \Source[a]{dh}}"),
+            ("29_t.tex", r"\begin{Chapter}{T}{T} \Headword{x}{\Pronunciation{x} \Grammar{n.} \Sense{a. \Source {dh}}} \end{Chapter}"),
+            ("01_front.tex", r"as the film has it \Source{dh}."),
+        ):
+            with self.subTest(source=source):
+                messages = [message for _, message in check_hand_markup(Path(path), source)]
+                self.assertEqual(len(messages), 1, messages)
+                self.assertTrue(messages[0].startswith("\\Source in the text"), messages)
+                self.assertIn("\\Sources", messages[0])
+        with self.subTest("a block and its lines are no \\Source"):
+            self.assertEqual(self.errors(r"\Sources{\SourceFor{dh}{spelling}} \Sources[variant: x]{\SourceFor{dh}{stress}}"), [])
 
     def test_hand_set_pointing_hand_before_a_reference_is_an_error(self) -> None:
         for source in (
@@ -5510,14 +5487,14 @@ class SignatureTests(unittest.TestCase):
                 )
 
     def test_escaped_url_is_an_error(self) -> None:
-        messages = source_errors(r"\DefineSource{b-x}{b}{https://x/a\_b\#c}{2010}" + entry(r"\Source{b-x}"))
+        messages = source_errors(r"\DefineSource{b-x}{b}{https://x/a\_b\#c}{2010}" + citing("b-x"))
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("write _ for \\_", messages[0])
 
     def test_percent_in_a_url_starts_no_comment(self) -> None:
         line = r"\DefineSource{b-x}{b}{https://x/a%20b}{2010} % a comment"
         self.assertEqual(strip_comments(line), r"\DefineSource{b-x}{b}{https://x/a%20b}{2010} ")
-        self.assertEqual(strip_comments(r"\Source{b-x} % a comment"), "\\Source{b-x} ")
+        self.assertEqual(strip_comments(r"\SourceFor{b-x}{spelling} % a comment"), "\\SourceFor{b-x}{spelling} ")
 
     def test_period_typed_after_a_label_is_an_error(self) -> None:
         messages = label_errors(r"\Headword{Neytiri}{\Pronunciation{nEj.ti.Ri} \Grammar{n.} \Category{female name}.}")
@@ -5928,7 +5905,7 @@ LAID_OUT = (
     r"    }",
     r"    \SeeAlso{nume}",
     r"    \Sources{",
-    r"      \SourceFor{k}{first appearance, meaning}",
+    r"      \SourceFor{k}{spelling, meaning}",
     r"      \SourceFor{k2}{colloquial pronunciation, variant}",
     r"    }",
     r"  }",
@@ -6103,15 +6080,15 @@ class MainTests(unittest.TestCase):
         r"    \Pronunciation{k'u} \Reef{gu}{gu} \Grammar{n.}",
         r"    \Sense{harm.}",
         r"    \Sources{",
-        r"      \SourceFor{b-x}{first appearance, meaning}",
-        r"      \SourceFor{b-y}{correction}",
+        r"      \SourceFor{b-x}{spelling, meaning}",
+        r"      \SourceFor{b-y}{meaning changed}",
         "    }",
         "  }",
         "",
         "  % ta",
         r"  \Headword{ta}{",
         r"    \Pronunciation{ta} \Grammar{adp.}",
-        r"    \Sense{from. \Source{b-y}}",
+        r"    \Sense{from.}",
         "  }",
         "",
         "  % fo",
@@ -6125,15 +6102,14 @@ class MainTests(unittest.TestCase):
         "",
     ))
 
-    def test_changeover_notices_are_counted_by_kind(self) -> None:
+    def test_a_converted_repository_passes_with_no_changeover_line(self) -> None:
         status, output = self.run_main(self.SOURCED_ENTRY, files={"05_sources.tex": self.SOURCES})
         self.assertEqual(status, 0, output)
-        self.assertIn(
-            "Changeover: 1 first appearance, 1 correction, 0 {}, 1 printed \\Source"
-            "; run with --notices to list them by entry.",
-            output,
-        )
+        self.assertNotIn("Changeover", output)
         self.assertNotIn("notice: ", output)
+        status, output = self.run_main(self.SOURCED_ENTRY, "--notices", files={"05_sources.tex": self.SOURCES})
+        self.assertEqual(status, 0, output)
+        self.assertNotIn("Changeover", output)
 
     def test_an_undated_definition_fails_the_run(self) -> None:
         sources = self.SOURCES.replace(r"{https://x/}{2010}", r"{https://x/}{}")
@@ -6142,24 +6118,20 @@ class MainTests(unittest.TestCase):
         self.assertIn("05_sources.tex:2: error: source 'b-x' has no date", output)
         self.assertIn("Dictionary validation failed with 1 error(s)", output)
 
-    def test_notices_switch_lists_the_changeover_by_entry(self) -> None:
-        status, output = self.run_main(self.SOURCED_ENTRY, "--notices", files={"05_sources.tex": self.SOURCES})
-        self.assertEqual(status, 0, output)
-        lines = output.splitlines()
-        start = lines.index("Changeover notices by entry:")
-        self.assertEqual(
-            lines[start + 1:start + 6],
-            [
-                "kxu (10_t.tex:4): 1 first appearance, 1 correction",
-                r"10_t.tex:8: notice: \SourceFor{b-x}: first appearance, an old reason",
-                r"10_t.tex:9: notice: \SourceFor{b-y}: correction, an old reason",
-                "ta (10_t.tex:14): 1 printed \\Source",
-                r"10_t.tex:16: notice: \Source{b-y} printed in the text",
-            ],
+    def test_each_old_form_fails_the_run(self) -> None:
+        entry = (
+            self.SOURCED_ENTRY.replace(r"{b-x}{spelling, meaning}", r"{b-x}{first appearance, meaning}")
+            .replace(r"{b-y}{meaning changed}", r"{b-y}{correction}")
+            .replace(r"\Sense{from.}", r"\Sense{from. \Source{b-y}}")
+            .replace(r"{b-y}{spelling, meaning}", r"{b-y}{}")
         )
-        self.assertIn("Changeover: 1 first appearance, 1 correction, 0 {}, 1 printed \\Source.\n", output)
-        # fo is converted: no line of its own
-        self.assertNotIn("fo (", output)
+        status, output = self.run_main(entry, files={"05_sources.tex": self.SOURCES})
+        self.assertEqual(status, 1, output)
+        self.assertIn(r"10_t.tex:8: error: \SourceFor{b-x}: unknown reason 'first appearance'", output)
+        self.assertIn(r"10_t.tex:9: error: \SourceFor{b-y}: unknown reason 'correction'", output)
+        self.assertIn(r"10_t.tex:16: error: \Source in the text", output)
+        self.assertIn(r"10_t.tex:24: error: \SourceFor{b-y}{}: no reasons", output)
+        self.assertNotIn("Changeover", output)
 
     def test_one_way_see_also_is_an_error(self) -> None:
         entry = self.ENTRY.replace(r"\Sense{from, unlike \B{kxu}.}", "\\Sense{from.}\n    \\SeeAlso{kxu}")
@@ -6286,7 +6258,6 @@ class FinalMarkTests(unittest.TestCase):
             r"\Sense{x. \Example{Oe.}{``I.''}{k} \Example{Oe.}{I? \Literally{me}}{k}}",
             r"\Sense{\Grammar{adj.} \Use[idiom]{\Example{Oe.}{I.}{k}}}",
             r"\Sense{x. \Use[with verbs]{\Phrase{a}{b}, c; \Phrase{d}{e}.}}",
-            r"\Sense{x. \Source{k}}",
             r"\Sense{x. \Phrase{tsavur}{that story}.}",
             r"\Sense{x. \Example{Oe.}{How old are you? [formal]}{k} \Example{Oe.}{Once upon a time …}{k}}",
             r"\Sense{x; \Ref{a}, y; etc. \SeeAlso{-am}}",

@@ -231,7 +231,7 @@ class DictionaryStyTest(unittest.TestCase):
             self.assertNotIn("Font Warning", built.log_joined)
         with self.subTest("the origin named at the citation"):
             self.assertIn(".a3/b", solid)
-        with self.subTest("no source printed but an example's: no first appearance, no \\Source in the text"):
+        with self.subTest("no source printed but an example's"):
             # zz is the site of every source no example cites
             self.assertNotIn("zz", solid)
             self.assertIn("n.firstsourcedgloss.ppb", solid)
@@ -251,14 +251,9 @@ class DictionaryStyTest(unittest.TestCase):
             self.assertRegex(solid, r"adj\.eleventhgloss\.ppk")
             self.assertNotIn("variant:", text)
             self.assertNotIn("said so", text)
-        with self.subTest("a converted entry and one not yet converted: none printed"):
+        with self.subTest("a converted entry: none printed"):
             self.assertIn("n.twelfthgloss.(soused)assaid.ppl", solid)
             self.assertNotIn("use:", text)
-            self.assertRegex(solid, r"n\.thirteenthgloss\.ppm")
-        with self.subTest("a \\Source after a label closes no head"):
-            twin = solid.split("ppm", 1)[1].split("ppn", 1)[0]
-            self.assertIn("malename", twin)
-            self.assertTrue(solid.split("ppn", 1)[1].startswith(twin), twin)
         with self.subTest("scalable fonts and links without a border"):
             import check_build
 
@@ -368,22 +363,26 @@ class DictionaryStyTest(unittest.TestCase):
                 entries[match.group(1)] = range(number, end)
         # every error, with the line TeX reports it at
         reported = re.findall(r"^! (.*?)\.?\n(?:.*\n)*?l\.(\d+) ", built.log, re.MULTILINE)
-        expected = {
-            r"Package dictionary Error: \InfixPositions takes two positions, not `23'": "aaa",
-            r"Package dictionary Error: \Use outside a \Sense": "bbb",
-            r"Package dictionary Error: \SubUse outside a \Use": "ccc",
-            r"Package dictionary Error: \Sense after a \Form": "ddd",
-            r"Package dictionary Error: \Example without a source key": "eee",
-            r"Package dictionary Error: \Sense inside a \Use": "fff",
-            "Undefined control sequence": "ggg",
+        expected = [
+            (r"Package dictionary Error: \InfixPositions takes two positions, not `23'", "aaa"),
+            (r"Package dictionary Error: \Use outside a \Sense", "bbb"),
+            (r"Package dictionary Error: \SubUse outside a \Use", "ccc"),
+            (r"Package dictionary Error: \Sense after a \Form", "ddd"),
+            (r"Package dictionary Error: \Example without a source key", "eee"),
+            (r"Package dictionary Error: \Sense inside a \Use", "fff"),
+            ("Undefined control sequence", "ggg"),
             # a scoped block checks its keys as the plain one does
-            "Package dictionary Error: Unknown source nokey": "hhh",
-        }
-        self.assertEqual(sorted(message for message, _ in reported), sorted(expected))
-        for message, line in reported:
-            with self.subTest(message):
-                # at the entry, not at the end of the letter
-                self.assertIn(int(line), entries[expected[message]])
+            ("Package dictionary Error: Unknown source nokey", "hhh"),
+            # no source is printed in an entry: \Source is gone
+            ("Undefined control sequence", "iii"),
+        ]
+        self.assertEqual(sorted(message for message, _ in reported), sorted(message for message, _ in expected))
+        # each at its entry, not at the end of the letter
+        at = sorted(
+            (message, next((name for name, span in entries.items() if int(line) in span), line))
+            for message, line in reported
+        )
+        self.assertEqual(at, sorted(expected))
 
     def test_signatures(self) -> None:
         built = build(self.directory, "signatures", passes=2)

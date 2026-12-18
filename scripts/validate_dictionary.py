@@ -50,7 +50,6 @@ SIGNATURES = {
     "DefineSource": (SOURCE, CODE, URL, DATE),
     "Example": (TEXT, TEXT, KEY),
     "Example*": (TEXT, TEXT),
-    "Source": (KEY,),
     # \Sources{\SourceFor{key}{reasons} ..}: a headword's or a form's sources,
     # last in its body, not printed; \Sources[scope]{..} after it, those of
     # one part of that body (SPELLED_SCOPES, DESCRIBED_SCOPES)
@@ -188,21 +187,14 @@ CHANGED = " changed"
 CONFIRMED = "confirmed"
 COPY = "copy"
 UNCHECKED = "unchecked"
-# The old reasons, accepted during the changeover only, each a notice.
-FIRST_APPEARANCE = "first appearance"
-CORRECTION = "correction"
-CHANGEOVER_REASONS = (FIRST_APPEARANCE, CORRECTION)
 SOURCE_REASONS = (
     SOURCE_PARTS
     + tuple(part + CHANGED for part in SOURCE_PARTS if part != "explained")
     + (CONFIRMED, COPY, UNCHECKED)
-    + CHANGEOVER_REASONS
 )
 # The parts plain on one line of a block at most: a later page giving them
 # again repeats them or changes them.
 PLAIN_ONCE = ("spelling", "stress", "pronunciation")
-# The changeover's notices, by kind: the old forms, each to be converted.
-CHANGEOVER_KINDS = (FIRST_APPEARANCE, CORRECTION, "{}", "printed \\Source")
 
 # The parts of an entry, and those taking a [label] of free text, which may
 # hold braces and is walked like a text argument.
@@ -262,7 +254,6 @@ OPTIONS = {
     "Derivative": FORM,
     "Pronunciation": (COLLOQUIAL, STRESS_UNKNOWN),
     "DefineSource": None,  # the origin code, checked by check_sources
-    "Source": None,  # the origin of the line cited, checked by check_sources
     "Headword": None,  # a written anchor, checked by check_anchors
     "Form": None,  # a written anchor, checked by check_anchors
     "Redirects": None,  # variant labels, checked by check_declared_redirects
@@ -1494,9 +1485,9 @@ GLOSS_LABEL_PATTERN = re.compile(r"\s*\(\\(?:Grammar|Category)\{[^}]*\}\)")
 
 def gloss_words(text: str) -> str:
     """A gloss as words, for comparing a derivative's with its target's: no
-    literal reading, scientific name or source; references as their words,
+    literal reading or scientific name; references as their words,
     notes as brackets, other markup out, one case."""
-    text = re.sub(r"\\(?:Literally|Scientific|Source)\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}", "", text)
+    text = re.sub(r"\\(?:Literally|Scientific)\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}", "", text)
     text = re.sub(r"\\Ref(?:\[[^\]]*\])?\{[^}]*\}\{([^}]*)\}", r"\1", text)
     text = re.sub(r"\\Ref(?:\[[^\]]*\])?\{([^}]*)\}", r"\1", text)
     text = re.sub(r"\\Note\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}", r"(\1)", text)
@@ -1568,7 +1559,7 @@ def part_glosses(owner: Macro, children: dict[Macro, list[Macro]]) -> list[list[
         first = min(
             (
                 child.start for child in children[part]
-                if child.container is body and child.name in ("Example", "Example*", "Source", FORM_MACRO) + PARTS + LISTS
+                if child.container is body and child.name in ("Example", "Example*", FORM_MACRO) + PARTS + LISTS
             ),
             default=body.end,
         )
@@ -1876,23 +1867,18 @@ def opens_with_name(sense: Macro, anchor: str) -> bool:
     return match is not None and match.group(1).casefold() == name.casefold()
 
 
-def gloss_text(scope: Macro, top: list[Macro], start: int, end: int) -> str:
-    """The text of scope's body between start and end that would be a gloss:
-    without its \\Source citations and punctuation (the period of a head, n.,
-    is none)."""
-    text = scope.source[start:end]
-    for child in top:
-        if child.name == "Source" and start <= child.start < end:
-            text = text.replace(scope.source[child.start:child.end], "", 1)
-    return text.strip(" \t\n.,;:")
+def gloss_text(scope: Macro, start: int, end: int) -> str:
+    """The text of scope's body between start and end that would be a gloss,
+    without its punctuation (the period of a head, n., is none)."""
+    return scope.source[start:end].strip(" \t\n.,;:")
 
 
 # Entries whose senses may stand without a gloss of their own: ftxey, whose
 # conj. sense gives its two readings as equal ways in two unlabelled uses.
 GLOSSLESS_SENSES = {"ftxey"}
 
-# What a sense's gloss is not: its labels, notes and citations.
-NOT_GLOSS = ("Grammar", "Category", "Note", "Source", "Variant", "Variant*", "InfixPositions", "Control")
+# What a sense's gloss is not: its labels and notes.
+NOT_GLOSS = ("Grammar", "Category", "Note", "Variant", "Variant*", "InfixPositions", "Control")
 
 
 def sense_gloss(sense: Macro, children: list[Macro]) -> str:
@@ -1994,7 +1980,7 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             after = [child for child in top if child.name in ENTRY_TAIL]
             start = head[-1].end if head else body.start
             end = after[0].start if after else body.end
-            if gloss_text(scope, top, start, end):
+            if gloss_text(scope, start, end):
                 yield scope, (
                     f"\\{scope.name} {anchor_of(scope)!r} has no \\Sense; write its gloss, "
                     "examples and uses in one"
@@ -2064,7 +2050,7 @@ def check_parts(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     "or label the use"
                 )
         for start, end in gaps:
-            if text := gloss_text(scope, top, start, end):
+            if text := gloss_text(scope, start, end):
                 yield scope, (
                     f"text outside every \\Sense in {anchor_of(scope)!r}: "
                     f"{text[:40]!r}; put the gloss in a \\Sense"
@@ -4152,7 +4138,7 @@ INDICATE_TENSE_PATTERN = re.compile(r"\\emph\{to indicate [^{}]*\b(?:past|future
 # A gloss's period before a note that ends its sense: the note goes before the period.
 NOTE_AFTER_PERIOD_PATTERN = re.compile(
     r"(?<=[^\s.])(?<!s\.t)(?<!s\.o)(?<!etc)\.\s+\\Note\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}\s*"
-    r"(?=$|\\Example|\\Source|\\Use|\\SubUse)"
+    r"(?=$|\\Example|\\Sources|\\Use|\\SubUse)"
 )
 NAVI_ARGUMENT_PATTERN = re.compile(r"(?:\\(?:B|N\*?)|" + IPA_MACRO + r")\s*\{[^{}]*\}")
 # A number in English text is set in old-style figures, \on{24}: the digits
@@ -5066,17 +5052,6 @@ def navi_words(text: str) -> str:
     return " ".join(re.sub(r"[^\w']+", " ", spelling(text).lower()).split())
 
 
-SOURCE_SCOPES = ("Sense", "Use", "SubUse", "Headword", FORM_MACRO)
-
-
-def source_scope(macro: Macro) -> Macro | None:
-    """The sense, use or head a \\Source or an example stands in."""
-    node = macro.parent
-    while node is not None and node.name not in SOURCE_SCOPES:
-        node = node.parent
-    return node
-
-
 def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """Codes, the sources defined from them, and every citation of a source:
     a line's origin named at the citation, the same wherever it is quoted."""
@@ -5229,7 +5204,6 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     f"\\Example {spelling(macro.arguments[0].text)!r} is cited with the origins "
                     f"{named}: a line has one origin wherever it is quoted"
                 )
-    yield from check_source_places(macros)
     yield from check_entry_sources(macros)
 
 
@@ -5246,9 +5220,7 @@ SPELLED_SCOPES = {
 
 # The reason naming the part a scoped block of each kind is about, and a
 # form's plain block the form, never written in its block, plain or changed:
-# the block already says the page gives that part (own_reason). During the
-# changeover a line whose page gives the part and nothing more may have empty
-# reasons, \SourceFor{key}{}, in these blocks only.
+# the block already says the page gives that part (own_reason).
 OWN_PART_REASONS = {"variant": "variant", "Reef": "Reef", "pronunciation": "colloquial pronunciation"}
 FORM_REASON = "form"
 
@@ -5258,7 +5230,7 @@ FORM_REASON = "form"
 DESCRIBED_SCOPES = ("sense", "use", "note")
 
 # The argument of each citing macro that holds its key.
-KEY_INDEX = {"Example": -1, "Source": -1, "SourceFor": 0}
+KEY_INDEX = {"Example": -1, "SourceFor": 0}
 
 
 def source_owner(macro: Macro) -> Macro | None:
@@ -5320,24 +5292,6 @@ def source_dates(macros: Iterable[Macro]) -> dict[str, tuple[str, tuple[date, da
     return dates
 
 
-def changeover_entries(macros: Iterable[Macro]) -> set[Macro]:
-    """The headwords not yet converted: those holding an old form, a line
-    naming first appearance or correction, empty reasons, or a printed
-    \\Source, in their own body or a form's."""
-    held: set[Macro] = set()
-    for macro in macros:
-        if macro.name == "SourceFor":
-            text = macro.arguments[1].text
-            items = {item.strip() for item in text.split(",")}
-            old = not text.strip() or not items.isdisjoint(CHANGEOVER_REASONS)
-        else:
-            old = macro.name == "Source"
-        headword = enclosing_headword(macro) if old else None
-        if headword is not None:
-            held.add(headword)
-    return held
-
-
 def check_entry_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """\\Sources blocks: last in a headword's or a form's body, its plain
     block, about that body's own word, first and once, then its scoped blocks,
@@ -5345,13 +5299,11 @@ def check_entry_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     (SPELLED_SCOPES), matching one part, in the order of their parts, or by
     its kind and what the source shows (DESCRIBED_SCOPES), anywhere among
     them, no scope twice. Each holds only \\SourceFor lines, checked by
-    check_source_lines; an entry still in the changeover
-    (changeover_entries) is held only to the rules its old lines can meet.
-    None is printed."""
+    check_source_lines, and its lines are its part's history
+    (check_history). None is printed."""
     children = children_of(macros)
     parts = spelled_parts(macros)
     dates = source_dates(macros)
-    held = changeover_entries(macros)
     blocks: defaultdict[Macro, list[Macro]] = defaultdict(list)
     for macro in macros:
         if macro.name == "SourceFor" and (macro.parent is None or macro.parent.name != "Sources"):
@@ -5370,7 +5322,6 @@ def check_entry_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     for owner, owned in blocks.items():
         body = owner.arguments[-1]
         what = "entry" if owner.name == "Headword" else "form"
-        headword = owner if owner.name == "Headword" else enclosing_headword(owner)
         scopes: set[tuple[str, str]] = set()
         last_part: Macro | None = None  # the part of the last spelled block
         for index, block in enumerate(owned):
@@ -5395,8 +5346,7 @@ def check_entry_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     last_part = part
                 scopes.add(scope)
             lines = yield from check_source_lines(block, children[block], own_reason(block))
-            if headword not in held:
-                yield from check_history(lines, dates, own_reason(block))
+            yield from check_history(lines, dates, own_reason(block))
 
 
 def check_scope(
@@ -5443,13 +5393,9 @@ def check_scope(
 
 
 # Each reason's place in a line: the plain parts, the changed ones,
-# confirmed, copy, in SOURCE_REASONS' order; unchecked, standing alone, and
-# an old reason have none.
-REASON_PLACES = {
-    reason: place
-    for place, reason in enumerate(SOURCE_REASONS)
-    if reason not in CHANGEOVER_REASONS and reason != UNCHECKED
-}
+# confirmed, copy, in SOURCE_REASONS' order; unchecked, standing alone, has
+# none.
+REASON_PLACES = {reason: place for place, reason in enumerate(SOURCE_REASONS) if reason != UNCHECKED}
 
 
 def check_source_lines(
@@ -5459,9 +5405,7 @@ def check_source_lines(
     known, none with a colon nor own, the reason naming the block's own part
     (own_reason), plain or changed, the reasons in the table's order
     (REASON_PLACES), unchecked alone on its line, copy never on the first
-    line nor with unchecked; empty reasons only in a
-    block with an own reason, first appearance on the first line only (the
-    old forms, accepted during the changeover)."""
+    line nor with unchecked; no line without reasons."""
     inside = block.arguments[0]
     lines = [c for c in inside_block if c.name == "SourceFor"]
     rest = block.source[inside.start:inside.end]
@@ -5472,7 +5416,6 @@ def check_source_lines(
     if not lines:
         yield block, "an empty \\Sources: drop it or give it its sources"
     seen: set[str] = set()
-    first_lines: list[Macro] = []
     for line in lines:
         key = line.arguments[0].text.strip()
         if key in seen:
@@ -5480,14 +5423,10 @@ def check_source_lines(
         seen.add(key)
         text = line.arguments[1].text
         if not text.strip():
-            if text:
-                yield line, f"\\SourceFor{{{key}}}{{{text}}}: empty reasons are written {{}}, with nothing between"
-            if own is None:
-                yield line, (
-                    f"\\SourceFor{{{key}}}{{}}: no reasons; empty reasons stand only in a form's, "
-                    "variant's, Reef form's or colloquial pronunciation's block, where the page "
-                    "gives that part and nothing more"
-                )
+            yield line, (
+                f"\\SourceFor{{{key}}}{{{text}}}: no reasons; a line names the parts its page gives "
+                "first, and a page giving nothing new is dropped"
+            )
             continue
         items = [item.strip() for item in text.split(",")]
         if not all(items):
@@ -5532,12 +5471,6 @@ def check_source_lines(
                 f"\\SourceFor{{{key}}}: 'copy' with no line before it in the block: a copy shows "
                 "the wording of a lost page cited on an earlier line of the same block"
             )
-        if FIRST_APPEARANCE in named:
-            first_lines.append(line)
-    if len(first_lines) > 1:
-        yield first_lines[1], "a second first appearance in the block: one source is the first"
-    if first_lines and first_lines[0] is not lines[0]:
-        yield first_lines[0], "the first appearance's line stands first in \\Sources"
     return lines
 
 
@@ -5610,27 +5543,6 @@ def variant_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
             )
 
 
-def changeover_notices(macros: list[Macro]) -> Iterator[tuple[Macro, Macro | None, str, str]]:
-    """The old forms left to convert, each with the headword it stands in
-    and its kind (CHANGEOVER_KINDS): a line naming first appearance or
-    correction, empty reasons, and a \\Source printed in the text, which
-    prints nothing. A source without a date is an error (check_sources)."""
-    for macro in macros:
-        if macro.name == "Source":
-            key = macro.arguments[-1].text.strip()
-            yield macro, enclosing_headword(macro), "printed \\Source", f"\\Source{{{key}}} printed in the text"
-        elif macro.name == "SourceFor":
-            key = macro.arguments[0].text.strip()
-            text = macro.arguments[1].text
-            if not text.strip():
-                yield macro, enclosing_headword(macro), "{}", f"\\SourceFor{{{key}}}{{}}: empty reasons"
-                continue
-            items = [item.strip() for item in text.split(",")]
-            for reason in CHANGEOVER_REASONS:
-                if reason in items:
-                    yield macro, enclosing_headword(macro), reason, f"\\SourceFor{{{key}}}: {reason}, an old reason"
-
-
 def unchecked_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
     """Each unchecked line, the owner's worklist: audio or video whose
     content no one could read."""
@@ -5662,43 +5574,6 @@ def source_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
             yield first, "sentences under two keys", (
                 f"{spelling(first.arguments[0].text)!r} is cited from "
                 f"{', '.join(map(repr, sorted(by_key)))}"
-            )
-
-
-def check_source_places(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """A \\Source in a sentence stands after its period, and names no key an
-    example of its sense cites. A \\Source in a head
-    stands after its last label (n. dh), or right after the
-    variant it sources, a \\Note between allowed (säyìm or coll. syìm b n.)."""
-    children = children_of(macros)
-    example_keys: dict[int, set[str]] = defaultdict(set)
-    for macro in macros:
-        if macro.name == "Example":
-            example_keys[id(source_scope(macro))].add(macro.arguments[-1].text.strip())
-    for macro in macros:
-        scope = source_scope(macro) if macro.name == "Source" else None
-        if scope is not None and macro.arguments[-1].text.strip() in example_keys[id(scope)]:
-            yield macro, (
-                f"\\Source{{{macro.arguments[-1].text.strip()}}} repeats the key an example of its "
-                "sense cites: the example's code is its source"
-            )
-        if macro.name == "Source" and re.match(r"\s*\.", macro.source[macro.end:macro.end + 20]):
-            yield macro, (
-                f"\\Source{{{macro.arguments[-1].text.strip()}}} stands before its sentence's "
-                "period: a source follows the period"
-            )
-        head = macro.parent
-        if macro.name != "Source" or head is None or head.name not in ("Headword", FORM_MACRO):
-            continue
-        if macro.container is not head.arguments[-1]:
-            continue
-        siblings = [child for child in children[head] if child.container is macro.container]
-        later = [child for child in siblings if child.start > macro.start and child.name in HEAD_MACROS]
-        earlier = [child for child in siblings if child.start < macro.start and child.name != "Note"]
-        if later and not (earlier and earlier[-1].name in VARIANTS):
-            yield macro, (
-                f"\\Source before \\{later[0].name} in the head: a head's source stands after its "
-                "last label, or right after the variant it sources"
             )
 
 
@@ -6105,7 +5980,7 @@ def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]
         ):
             yield macro, "\\Note after an example: a note stands before the examples, in the gloss"
         elif macro.name in ("LINK", "href") and enclosing_headword(macro) is not None:
-            yield macro, f"\\{macro.name} in an entry must be \\Example or \\Source"
+            yield macro, f"\\{macro.name} in an entry: an entry cites a source by its key, in \\Example or \\Sources"
         elif macro.name == "Headword":
             body = macro.arguments[2]
             for match in ELLIPSIS_PATTERN.finditer(macro.source, body.start, body.end):
@@ -6185,7 +6060,13 @@ REPLACED_MARKUP = (
     ),
     (
         re.compile(r"\\cb(?![A-Za-z])"),
-        "\\cb: a source's mark is \\Source{key}, which sets it",
+        "\\cb: no source is printed in an entry but an example's code, which \\Example sets; "
+        "a word's sources are the lines of its \\Sources",
+    ),
+    (
+        re.compile(r"\\Source(?![A-Za-z])"),
+        "\\Source in the text: no source is printed in an entry but an example's code; its key "
+        "goes in the \\Sources block of the part its page gives, with its reasons",
     ),
     (
         re.compile(r"\\ding\s*\{43\}[\s~]*(?=\\Ref|\\B(?![A-Za-z])|‹)"),
@@ -6342,7 +6223,7 @@ ENTRY_COMMANDS = frozenset(
 IPA_COMMANDS = frozenset({"textcorner", "t", "ae", "aeE", "optP", "s", "~", "uU"})
 OWN_MESSAGE_COMMANDS = frozenset(
     {
-        "em", "cb", "See", "ding", "slash", "FormMark", "Redirect", "DialectForm", "\\", "textup", "textsuperscript", "frac",
+        "em", "cb", "Source", "See", "ding", "slash", "FormMark", "Redirect", "DialectForm", "\\", "textup", "textsuperscript", "frac",
         "HL", "subitem", "hyp",
     }
 )
@@ -6752,9 +6633,9 @@ def punctuation_errors(source: str, macros: list[Macro], start: int, end: int) -
 
 
 # What a part's gloss or a translation ends with is read without these: labels,
-# notes, literal readings, citations and pronunciations.
+# notes, literal readings and pronunciations.
 UNREAD_AT_END = frozenset(
-    {"Note", "Literally", "Source", "Grammar", "Category", "InfixSlot", "Control", "Pronunciation",
+    {"Note", "Literally", "Grammar", "Category", "InfixSlot", "Control", "Pronunciation",
      "Reef", "Variant", "Variant*", "Redirects", "Spoken", "Spoken*", "InfixPositions", "Derivatives"} | set(LISTS)
 )
 # A text ends in one of these; an ellipsis, whose spacing and marks no rule
@@ -6944,7 +6825,7 @@ def uncopyable_ipa(ipa: str) -> Iterator[str]:
 
 def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]:
     """No \\-, \\mbox or \\hyp in Na'vi: the build hyphenates it (IPA keeps
-    its own check); no {\\em ..}, \\cb, \\I{[..]}, $\\cdot$ or other markup a
+    its own check); no {\\em ..}, \\cb, \\Source, \\I{[..]}, $\\cdot$ or other markup a
     macro has replaced (REPLACED_MARKUP) or that prints wrong (LAYOUT_MARKUP)
     anywhere; outside the letters, no markup a macro sets
     (FRONT_MATTER_MARKUP) and no hyphenated example the build breaks
@@ -7243,30 +7124,6 @@ def report_error(reference: Reference | Macro | Location, message: str) -> None:
         print(f"::error file={file_property},line={reference.line}::{annotation}")
 
 
-def report_changeover(macros: list[Macro], show: bool) -> Counter[str]:
-    """The changeover's notices counted by kind; shown, grouped by entry, each
-    entry's counts heading its notices, the entries in the order they stand,
-    any old form outside an entry first."""
-    groups: dict[Macro | None, list[tuple[Macro, str, str]]] = defaultdict(list)
-    for macro, headword, kind, message in changeover_notices(macros):
-        groups[headword].append((macro, kind, message))
-    counts: Counter[str] = Counter(kind for found in groups.values() for _, kind, _ in found)
-    if not show or not groups:
-        return counts
-    print("Changeover notices by entry:")
-    for headword, found in sorted(
-        groups.items(), key=lambda group: (group[0] is not None, min((m.path.as_posix(), m.line) for m, _, _ in group[1]))
-    ):
-        kinds = Counter(kind for _, kind, _ in found)
-        name = "outside an entry" if headword is None else (
-            f"{anchor_of(headword)} ({headword.path.as_posix()}:{headword.line})"
-        )
-        print(f"{name}: {', '.join(f'{kinds[kind]} {kind}' for kind in CHANGEOVER_KINDS if kinds[kind])}")
-        for macro, _, message in found:
-            print(f"{macro.path.as_posix()}:{macro.line}: notice: {message}")
-    return counts
-
-
 def main(arguments: list[str], repository: Path | None = None) -> int:
     """Errors fail the run; notices never do: a normal run prints their count,
     --notices prints each. The repository is this script's, unless given."""
@@ -7374,7 +7231,6 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         if show_notices:
             print(f"{macro.path.as_posix()}:{macro.line}: notice: {message}")
         notices[kind] += 1
-    changeover = report_changeover(macros, show_notices)
 
     for macro, message in check_heads(macros):
         report_error(macro, message)
@@ -7484,8 +7340,6 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         hint = "" if show_notices else "; run with --notices to list them"
         kinds = ", ".join(f"{count} {kind}" for kind, count in notices.items())
         print(f"{notices.total()} notice(s): {kinds}{hint}.")
-    hint = "" if show_notices or not changeover.total() else "; run with --notices to list them by entry"
-    print(f"Changeover: {', '.join(f'{changeover[kind]} {kind}' for kind in CHANGEOVER_KINDS)}{hint}.")
     if errors:
         print(f"Dictionary validation failed with {errors} error(s): {checked} checked.")
         return 1

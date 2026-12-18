@@ -68,7 +68,7 @@
 % an unknown anchor is reported and printed as text, not as bytes
 \Headword{ggg}{\Pronunciation{g} \Grammar{n.} \Sense{see \Ref{nosuchword} and \Ref{tìnä}.}}
 
-% an entry's sources print nothing, its first appearance neither, with a
+% an entry's sources print nothing, its first spelling neither, with a
 % cited example or without, in a sense or in a head without one; only an
 % example prints its code (ppc's b)
 \Headword{ppa}{
@@ -76,35 +76,34 @@
   \Sense{first sourced gloss.}
   \Sources{
     \SourceFor{k}{meaning}
-    \SourceFor{zz-x}{word type, first appearance}
+    \SourceFor{zz-x}{spelling, word type}
   }
 }
 \Headword{ppb}{
   \Pronunciation{p} \Grammar{n.}
   \Sense{second gloss. \Example*{Ppb.}{Our own line.}}
-  \Sources{\SourceFor{zz-x}{first appearance}}
+  \Sources{\SourceFor{zz-x}{spelling}}
 }
 \Headword{ppc}{
   \Pronunciation{p} \Grammar{n.}
   \Sense{third gloss. \Example{Ppc.}{Cited line.}{k}}
   \Sources{
-    \SourceFor{zz-x}{first appearance, stress}
+    \SourceFor{zz-x}{spelling, stress}
   }
 }
 \Headword{ppd}{
   \Pronunciation{p} \Grammar{n.}
-  \Sources{\SourceFor{zz-x}{first appearance}}
+  \Sources{\SourceFor{zz-x}{spelling}}
 }
-% a \Source in the text prints nothing, with an origin or without
 \Headword{ppe}{
   \Pronunciation{p} \Grammar{n.}
-  \Sense{fifth gloss. \Source{zz-x}}
-  \Sources{\SourceFor{zz-x}{first appearance}}
+  \Sense{fifth gloss.}
+  \Sources{\SourceFor{zz-x}{spelling}}
 }
 \Headword{ppf}{
   \Pronunciation{p} \Grammar{n.}
-  \Sense{sixth gloss. \Source[a3]{zz-x}}
-  \Sources{\SourceFor{zz-x}{first appearance}}
+  \Sense{sixth gloss.}
+  \Sources{\SourceFor{zz-x}{spelling}}
 }
 \Headword{ppg}{
   \Pronunciation{p} \Grammar{n.}
@@ -112,27 +111,26 @@
     \Use[of it]{used so.}
   }
   \Sense{eighth gloss.}
-  \Sources{\SourceFor{zz-x}{first appearance}}
+  \Sources{\SourceFor{zz-x}{spelling}}
 }
-% a form's own block prints nothing, its first appearance neither, the
+% a form's own block prints nothing, its first spelling neither, the
 % form's block standing before the headword's
 \Headword{pph}{
   \Pronunciation{p} \Grammar{adj.}
   \Sense{ninth gloss.}
   \Form{pphtu}{aaa}{\Pronunciation{p} \Grammar{n.} \Sense{form gloss.}
-    \Sources{\SourceFor{k}{first appearance, meaning}}
+    \Sources{\SourceFor{k}{spelling, meaning}}
   }
-  \Sources{\SourceFor{zz-x}{first appearance}}
+  \Sources{\SourceFor{zz-x}{spelling}}
 }
-% a scoped block prints nothing, a variant's first appearance neither, empty
-% reasons neither, a described scope with commas neither
+% a scoped block prints nothing, a variant's first spelling neither, a
+% described scope with commas neither
 \Headword{ppi}{
   \Pronunciation{p} \Variant{ppiv}{\Pronunciation{p}} \Grammar{adj.}
   \Sense{tenth gloss.}
-  \Sources{\SourceFor{zz-x}{first appearance}}
+  \Sources{\SourceFor{zz-x}{spelling}}
   \Sources[variant: ppiv]{
-    \SourceFor{k}{first appearance, stress}
-    \SourceFor{zz-x}{}
+    \SourceFor{k}{spelling, stress}
   }
   \Sources[sense: tenth gloss, said so]{
     \SourceFor{k}{meaning}
@@ -142,7 +140,7 @@
 \Headword{ppj}{
   \Pronunciation{p} \Variant{ppjv}{\Pronunciation{p}} \Grammar{adj.}
   \Sense{eleventh gloss.}
-  \Sources[variant: ppjv]{\SourceFor{zz-x}{first appearance}}
+  \Sources[variant: ppjv]{\SourceFor{zz-x}{spelling}}
 }
 % a converted entry: its lines a dated history, the spelling first, a later
 % change of the meaning, an unchecked audio, a use's own block; none printed
@@ -160,21 +158,8 @@
     \SourceFor{b-later}{usage}
   }
 }
-% an entry not yet converted, its old forms left: they pass, as notices of
-% the changeover
-\Headword{ppl}{
-  \Pronunciation{p} \Variant{pplv}{\Pronunciation{p}} \Grammar{n.}
-  \Sense{thirteenth gloss. \Source{zz-x}}
-  \Sources{
-    \SourceFor{zz-x}{first appearance, meaning, stress}
-    \SourceFor{k}{stress, correction}
-  }
-  \Sources[variant: pplv]{\SourceFor{k}{}}
-}
-% a \Source after a label prints nothing and closes no head: the head is
-% set as its twin's without one
-\Headword{ppm}{\Pronunciation{p} \Grammar{n.} \Category{male name} \Source{zz-x} \Sense{fourteenth gloss.}}
-\Headword{ppn}{\Pronunciation{p} \Grammar{n.} \Category{male name} \Sense{fourteenth gloss.}}
+% an entry without sources after it: nothing printed between the two
+\Headword{ppl}{\Pronunciation{p} \Grammar{n.} \Sense{thirteenth gloss.}}
 
 \end{Chapter}
 \end{document}
