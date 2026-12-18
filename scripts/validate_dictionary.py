@@ -175,14 +175,18 @@ LIST_SYMBOLS = {
 # earlier statement of it. register: the label coll., formal, slang, derog.
 # and the like; usage, how the word is used; explained, beyond its gloss.
 # A line's reasons stand in this order: the plain parts, the changed ones,
-# confirmed (Frommer confirms the word or makes his proposal official);
-# unchecked (audio or video for the owner to check) stands alone.
+# confirmed (Frommer confirms the word or makes his proposal official),
+# copy (the page quotes or copies the wording of a lost page cited on an
+# earlier line of the block, the evidence for what that line gives; never
+# first, and alone it gives no part); unchecked (audio or video for the owner
+# to check) stands alone.
 SOURCE_PARTS = (
     "spelling", "explained", "etymology", "meaning", "word type", "pronunciation",
     "stress", "colloquial pronunciation", "Reef", "variant", "form", "usage", "register",
 )
 CHANGED = " changed"
 CONFIRMED = "confirmed"
+COPY = "copy"
 UNCHECKED = "unchecked"
 # The old reasons, accepted during the changeover only, each a notice.
 FIRST_APPEARANCE = "first appearance"
@@ -191,7 +195,7 @@ CHANGEOVER_REASONS = (FIRST_APPEARANCE, CORRECTION)
 SOURCE_REASONS = (
     SOURCE_PARTS
     + tuple(part + CHANGED for part in SOURCE_PARTS if part != "explained")
-    + (CONFIRMED, UNCHECKED)
+    + (CONFIRMED, COPY, UNCHECKED)
     + CHANGEOVER_REASONS
 )
 # The parts plain on one line of a block at most: a later page giving them
@@ -5439,8 +5443,8 @@ def check_scope(
 
 
 # Each reason's place in a line: the plain parts, the changed ones,
-# confirmed, in SOURCE_REASONS' order; unchecked, standing alone, and an old
-# reason have none.
+# confirmed, copy, in SOURCE_REASONS' order; unchecked, standing alone, and
+# an old reason have none.
 REASON_PLACES = {
     reason: place
     for place, reason in enumerate(SOURCE_REASONS)
@@ -5454,7 +5458,8 @@ def check_source_lines(
     """A block's \\SourceFor lines, returned: each key once, each reason
     known, none with a colon nor own, the reason naming the block's own part
     (own_reason), plain or changed, the reasons in the table's order
-    (REASON_PLACES), unchecked alone on its line; empty reasons only in a
+    (REASON_PLACES), unchecked alone on its line, copy never on the first
+    line nor with unchecked; empty reasons only in a
     block with an own reason, first appearance on the first line only (the
     old forms, accepted during the changeover)."""
     inside = block.arguments[0]
@@ -5510,12 +5515,22 @@ def check_source_lines(
             ordered = sorted((item for item in filter(None, items) if item in REASON_PLACES), key=REASON_PLACES.get)
             yield line, (
                 f"\\SourceFor{{{key}}}: reasons in the table's order, the plain parts, the changed "
-                f"ones, confirmed: {', '.join(ordered)}"
+                f"ones, confirmed, copy: {', '.join(ordered)}"
             )
-        if UNCHECKED in named and len(named) > 1:
+        if UNCHECKED in named and COPY in named:
+            yield line, (
+                f"\\SourceFor{{{key}}}: 'copy' never stands with 'unchecked': the lost page's line "
+                "gives what its text gave, and the copy shows its wording"
+            )
+        elif UNCHECKED in named and len(named) > 1:
             yield line, (
                 f"\\SourceFor{{{key}}}: 'unchecked' stands alone on its line: what the source "
                 "gives is for the owner to check"
+            )
+        if COPY in named and line is lines[0]:
+            yield line, (
+                f"\\SourceFor{{{key}}}: 'copy' with no line before it in the block: a copy shows "
+                "the wording of a lost page cited on an earlier line of the same block"
             )
         if FIRST_APPEARANCE in named:
             first_lines.append(line)

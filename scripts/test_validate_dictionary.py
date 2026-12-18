@@ -3446,6 +3446,55 @@ class SourceHistoryTests(unittest.TestCase):
             r"\Sources{\SourceFor{b-w}{spelling} \SourceFor{b-x}{unchecked, meaning}}", "'unchecked' stands alone"
         )
 
+    def test_a_copy_follows_the_lost_pages_line(self) -> None:
+        # the lost page's line first, giving what its text gave; the page
+        # still showing its wording after it, a copy alone or with what it
+        # adds itself, never counted as only repeating that line
+        for reasons in ("copy", "usage, copy", "usage, meaning changed, confirmed, copy"):
+            with self.subTest(reasons):
+                self.assertEqual(
+                    history_errors(
+                        rf"\Sources{{\SourceFor{{b-w}}{{spelling, meaning}} \SourceFor{{b-x}}{{{reasons}}}}}"
+                    ),
+                    [],
+                )
+
+    def test_a_copy_needs_an_earlier_line_in_its_block(self) -> None:
+        for name, blocks in {
+            "alone on the first line": r"\Sources{\SourceFor{b-w}{copy} \SourceFor{b-x}{meaning}}",
+            "with what it adds, first": r"\Sources{\SourceFor{b-w}{spelling, copy}}",
+            "the earlier line in another block": r"\Sources{\SourceFor{b-w}{spelling}}"
+            r" \Sources[variant: ya]{\SourceFor{b-x}{spelling, copy}}",
+        }.items():
+            with self.subTest(name):
+                self.assert_one_error(blocks, "'copy' with no line before it in the block")
+
+    def test_a_copy_never_stands_with_unchecked(self) -> None:
+        # the lost page is no unchecked source: its line gives what its text
+        # gave, and the copy is the evidence for it
+        for reasons in ("unchecked, copy", "copy, unchecked"):
+            with self.subTest(reasons):
+                self.assert_one_error(
+                    rf"\Sources{{\SourceFor{{b-w}}{{spelling}} \SourceFor{{b-x}}{{{reasons}}}}}",
+                    "'copy' never stands with 'unchecked'",
+                )
+
+    def test_a_copy_stands_last_after_confirmed(self) -> None:
+        for reasons in ("copy, confirmed", "copy, meaning", "copy, meaning changed"):
+            with self.subTest(reasons):
+                self.assert_one_error(
+                    rf"\Sources{{\SourceFor{{b-w}}{{spelling, meaning}} \SourceFor{{b-x}}{{{reasons}}}}}",
+                    "in the table's order, the plain parts, the changed ones, confirmed, copy",
+                )
+
+    def test_a_copy_alone_gives_no_part(self) -> None:
+        # unlike an unchecked line, a copy of the lost page's wording is not
+        # where a part was first stated: that is the lost page's own line
+        self.assert_one_error(
+            r"\Sources{\SourceFor{b-w}{spelling} \SourceFor{b-x}{copy} \SourceFor{b-y}{meaning changed}}",
+            "'meaning changed' with no line before it giving 'meaning'",
+        )
+
     def test_spelling_stress_and_pronunciation_are_plain_once_in_a_block(self) -> None:
         for part in ("spelling", "stress", "pronunciation"):
             with self.subTest(part):
@@ -3605,6 +3654,14 @@ class ChangeoverNoticeTests(unittest.TestCase):
         self.assertEqual(len(notices), 1, notices)
         self.assertIn("y", notices[0][1])
         self.assertIn(r"\SourceFor{b-x}{unchecked}", notices[0][1])
+
+    def test_a_copy_is_no_notice(self) -> None:
+        macros = history_macros(
+            r"\Headword{y}{\Pronunciation{y} \Grammar{n.} \Sense{b.}"
+            r" \Sources{\SourceFor{b-w}{spelling, meaning} \SourceFor{b-x}{copy} \SourceFor{b-y}{usage, copy}}}"
+        )
+        self.assertEqual(list(changeover_notices(macros)), [])
+        self.assertEqual([message for _, _, message in source_notices(macros)], [])
 
 
 class RegressionEntrySourceTests(unittest.TestCase):
