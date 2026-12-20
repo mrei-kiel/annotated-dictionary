@@ -5046,6 +5046,18 @@ def check_url_shape(key: str, url: str) -> Iterator[str]:
         yield f"source {key!r}: a forum topic's URL ends in /"
 
 
+MAIL_SITE = "wiki"  # the site whose sections collect mails of several days
+
+
+def mail_section(key: str, site: str, url: str, written: str) -> str | None:
+    """The key of the wiki section a mail's source is part of: its own key
+    without the mail's day, which is its date. None for any other source."""
+    day = re.search(r"-(\d{4}-\d{2}-\d{2})$", key)
+    if site != MAIL_SITE or "#" not in url or day is None or day[1] != written:
+        return None
+    return key[: day.start()]
+
+
 GENERAL_SITE = "web"  # a page on a site without a code of its own
 
 
@@ -5119,6 +5131,8 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     defined: dict[str, Macro] = {}
     urls: dict[str, str] = {}
     places: dict[tuple[str, str], str] = {}
+    # the place of a wiki section: the section's key, its mails' keys leaving their day out
+    sections: dict[tuple[str, str], str] = {}
     # a page's URL without its closing slash: the key of its source
     page_keys: dict[str, str] = {}
     definitions: list[tuple[Macro, str, str]] = []
@@ -5175,9 +5189,12 @@ def check_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         if not url and not origin:
             continue  # reported above as missing its URL or both codes
         place = (url, "" if url else origin)
-        if place in places:
+        # the mails a wiki section collects share its URL, and its key but for their day
+        section = mail_section(key, site, url, written) or key
+        if place in places and (site != MAIL_SITE or section != sections[place]):
             yield macro, f"source {key!r} has the same URL as {places[place]!r}"
         places.setdefault(place, key)
+        sections.setdefault(place, section)
 
     # a comment's or message's key is its post's or topic's with the id
     for macro, key, url in definitions:

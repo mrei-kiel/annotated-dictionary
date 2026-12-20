@@ -3029,6 +3029,40 @@ class SourceTests(unittest.TestCase):
         for message in messages:
             self.assertIn("same URL", message)
 
+    def test_mails_of_a_wiki_section_share_its_url(self) -> None:
+        def mails(
+            *keys_and_dates: tuple[str, str], site: str = "wiki", url: str = "https://x/#Mails"
+        ) -> list[str]:
+            return source_errors(
+                "".join(
+                    rf"\DefineSource{{{key}}}{{{site}}}{{{url}}}{{{written}}}"
+                    for key, written in keys_and_dates
+                ),
+                citing(*(key for key, _ in keys_and_dates)),
+                CODES + r"\DefineSite{wiki}{wiki}{wiki}",
+            )
+
+        first, second = ("wiki-x-2010-01-20", "2010-01-20"), ("wiki-x-2010-01-21", "2010-01-21")
+        # with and without the section's own key, for its undated mails
+        self.assertEqual(mails(first, second), [])
+        self.assertEqual(mails(("wiki-x", "2010-01-10"), first, second), [])
+        for wrong in (
+            [first, ("wiki-y-2010-01-21", "2010-01-21")],  # another section's key
+            [first, ("wiki-x-2010-01-21", "2010-01-22")],  # a day that is not its date
+            [("wiki-x", "2010-01-10"), ("wiki-x-mail", "2010-01-21")],  # no day
+        ):
+            with self.subTest(wrong=wrong):
+                messages = mails(*wrong)
+                self.assertEqual(len(messages), 1)
+                self.assertIn("same URL", messages[0])
+        # a whole wiki page and another site's pages have one source each
+        for messages in (
+            mails(first, second, url="https://x/"),
+            mails(("b-x-2010-01-20", "2010-01-20"), ("b-x-2010-01-21", "2010-01-21"), site="b"),
+        ):
+            self.assertEqual(len(messages), 1)
+            self.assertIn("same URL", messages[0])
+
     def test_key_defined_twice_is_an_error(self) -> None:
         messages = source_errors(
             r"\DefineSource{b-x}{b}{https://x/}{2010}\DefineSource[a]{b-x}{b}{https://x/}{2010}",
