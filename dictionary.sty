@@ -1658,7 +1658,8 @@
 % \Pronunciation for every such u; Reef keeps its U apart, in \Reef.
 \NewDocumentCommand \uU { } { \__dictionary_ipa:Nn \c_true_bool { (u $ \sim $ U) } }
 % Reef's unstressed ä, spoken ae or E, set as (ae~E). Write it in a \Reef for
-% every ä outside the stressed syllable; a stressed ä stays \ae.
+% every ä outside the stressed syllable but the first of rä'ä; a stressed ä
+% stays \ae.
 \NewDocumentCommand \aeE { } { \__dictionary_ipa:Nn \c_true_bool { ( \ae {} $ \sim $ E) } }
 % Reef's glottal stop between two identical vowels, which may be left out,
 % set as (P). Write it in a \Reef for every such stop; the spelling keeps its '.
@@ -4086,7 +4087,8 @@
 % \Sources{\SourceFor{key}{reasons} ..}: the sources of a headword or a
 % form, last in its body, each key once with what its page gives (spelling,
 % meaning, stress changed, ..); \Sources[scope]{..}, after it, those of one
-% part of that body (variant: akrrta, sense: try), the scope not read here.
+% part of that body (variant: akrrta, sense: try), the scope not read here;
+% \SourceUnknown[piece]{parts}, after them, the printed parts no page gives.
 % Not printed: its keys are only checked here, in a box that is thrown
 % away, so the spaces between them set nothing. No source is printed in an
 % entry but an example's code.
@@ -4095,8 +4097,18 @@
   {
     \unskip
     \hbox_set:Nn \l__dictionary_sources_box
-      { \cs_set_eq:NN \SourceFor \__dictionary_source_for:nn #2 }
+      {
+        \cs_set_eq:NN \SourceFor \__dictionary_source_for:nn
+        \cs_set_eq:NN \SourceUnknown \__dictionary_source_unknown
+        #2
+      }
     \ignorespaces
+  }
+\NewDocumentCommand \__dictionary_source_unknown { o m } { }
+\NewDocumentCommand \SourceUnknown { o m }
+  {
+    \__dictionary_error:nn { \iow_char:N \\SourceUnknown~outside~\iow_char:N \\Sources }
+      { An~entry's~sources~stand~together~in~\iow_char:N \\Sources~at~its~end. }
   }
 \NewDocumentCommand \SourceFor { m m }
   {
@@ -4287,7 +4299,13 @@
 %   wording of a lost page cited on an earlier line of the block, the
 %   evidence that the lost page said what that line gives, never on the
 %   block's first line nor with unchecked, alone or with what the copy adds
-%   itself; unchecked alone on its line, audio or video no one could read,
+%   itself; word type as X where the page calls the word X and the entry
+%   prints another word type, X the page's own label (adv., pro., conv.,
+%   imp., expression), on no list, {word type as adv., confirmed} at kehe,
+%   an intj.: a plain word type in its place in the order and for a later
+%   word type changed, and an error where the entry prints X itself (a later
+%   page that changes the word type gives word type changed); unchecked
+%   alone on its line, audio or video no one could read,
 %   listed among the validator's notices for the owner to check, never a
 %   lost page whose wording quotes make certain, which gets the reasons its
 %   text gave; a stress rule the page states (-ve is never stressed ..) gives
@@ -4325,7 +4343,15 @@
 %   word as a whole, in the plain block, never in a sense, use or note made
 %   for it; no source printed in an entry but an example's code; every line
 %   names at least one reason, in every block, a page giving nothing first
-%   being no line
+%   being no line; \SourceUnknown{stress}, after the \SourceFor lines of any
+%   block or alone in one, a printed part no page gives and the word does
+%   not show by itself (a stress following from the base word does): one or
+%   more of the plain parts above or label (a label such as coll.), a comma
+%   list, the piece of the part meant in brackets where it is not the whole,
+%   \SourceUnknown[probably]{meaning}, each once in its block; the part may
+%   have a source there too (a page that marks another stress than the one
+%   printed); it has no date, takes no part in the history and is listed
+%   among the validator's notices
 % \Derivatives{\Derivative{anchor}{gloss, no final period}}, last in the entry but for its \Sources; the
 %   gloss the target's gloss or a cut of it (whole items or brackets dropped,
 %   a merged \Note{a; b} cut to its leading part a, as tsala's line under a;
@@ -4405,9 +4431,12 @@
 %   ù against u among them, the letters on either side of it counting (\Reef{\cp{fra}u}{"fRa.u}, \Reef{nì\cp{aw}}{nI."aw});
 %   peeginùm is named in the validator. What Reef may say either way
 %   stays as the head spells it and shows in the IPA only: a glottal stop between identical vowels
-%   \optP (\Reef{rä\cp{'ä}}{R\aeE."\optP\ae}; the pseudovowels rr and ll are no vowels here, trr'ong has none), an unstressed ä \aeE (before a
+%   \optP (\Reef{me\cp{'em}}{mE."\optP Em}; the pseudovowels rr and ll are no vowels here, trr'ong has none), an unstressed ä \aeE (before a
 %   letter with a space, R\aeE p\textcorner."tUm), a stressed one and that of a word of one syllable
-%   \ae, as every ä of a word whose stress is unknown. A closed u, Forest's \uU, is tense (\Reef{tsun}{\t{ts}un})
+%   \ae, as every ä of a word whose stress is unknown, and as the first of rä'ä, the one unstressed ä
+%   that stays (\Reef{rä\cp{'ä}}{R\ae."\optP\ae}). Where n and g are two sounds, the g Reef's for kx,
+%   a raised dot parts them in the spelling, \Reef{tìkan·\cp{gan}}{tI.kan."gan}, and nowhere else;
+%   in the IPA a centred dot is an infix place (*). A closed u, Forest's \uU, is tense (\Reef{tsun}{\t{ts}un})
 %   or lax, never \uU;
 %   a head's macros one space apart, never glued or tied (\Pronunciation{..}
 %   \Reef{..}{..} \Grammar{n.}), a \Reef before the \Grammar
@@ -4605,10 +4634,12 @@
 %   one sense, each word type a use: \Use[adj., with ..]{..} \Use[conj., ..]{..}), while labels naming one
 %   meaning stay in one \Grammar (num., adj.; vin., ph.; n., adv.; inter.,
 %   pref.); a verb that takes an object is vtr. alone, never vtr., vin., its
-%   examples without the object among the others in the one sense (pawm, kara),
+%   examples without the object among the others in the one sense (kara),
 %   and has a vin. sense beside its vtr. one only where the reading differs
 %   ('efu with a predicate adj., srefey with tsnì, tspu' extend and hold out,
-%   plltxe speak and say s.t., vll point and point out);
+%   plltxe speak and say s.t., vll point and point out) or, a verb of saying,
+%   where it takes direct speech (san .. sìk), its speaker then without -l
+%   (pawm, peng, fpìl, txurplltxe, as plltxe);
 %   senses of different word types stand in the order of the word types' list
 %   (GRAMMAR in scripts/validate_dictionary.py: pn. before n. before adj. before
 %   adv., vin. before vtr. before modal, then conj., part., intj., then the

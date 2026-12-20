@@ -130,6 +130,39 @@ class FormatTests(unittest.TestCase):
         self.assertEqual(format_source(laid_out), laid_out)
         self.assertEqual(list(check_source_layout(Path("29_t.tex"), laid_out)), [])
 
+    def test_unknown_sources_keep_their_place_and_take_a_line_each(self) -> None:
+        laid_out = letter(
+            "",
+            "  % takrra",
+            r"  \Headword{ta\cp{krr}a}{",
+            r'    \Pronunciation{ta."k\s{r}.a} \Variant{a\cp{krr}ta}{\Pronunciation{a."k\s{r}.ta}} \Grammar{conj.}',
+            r"    \Sense{since.}",
+            r"    \Sources{",
+            r"      \SourceFor{k}{spelling, word type as adv.}",
+            r"      \SourceUnknown{etymology, stress}",
+            r"      \SourceUnknown[so long as]{meaning}",
+            r"    }",
+            r"    \Sources[variant: akrrta]{",
+            r"      \SourceUnknown{label}",
+            r"    }",
+            r"  }",
+            "",
+        )
+        messy = letter(
+            "",
+            "  % takrra",
+            r"  \Headword{ta\cp{krr}a}{",
+            r'    \Pronunciation{ta."k\s{r}.a} \Variant{a\cp{krr}ta}{\Pronunciation{a."k\s{r}.ta}} \Grammar{conj.}',
+            r"    \Sense{since.} \Sources{\SourceFor{k}{spelling, word type as adv.} \SourceUnknown{etymology, stress}"
+            r"  \SourceUnknown[so long as]{meaning}} \Sources[variant: akrrta]{\SourceUnknown{label}",
+            r"    }",
+            r"  }",
+            "",
+        )
+        self.assertEqual(format_source(messy), laid_out)
+        self.assertEqual(format_source(laid_out), laid_out)
+        self.assertEqual(list(check_source_layout(Path("29_t.tex"), laid_out)), [])
+
     def test_empty_reasons_stay_as_they_are(self) -> None:
         laid_out = letter(
             "",

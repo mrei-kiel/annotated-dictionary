@@ -254,6 +254,13 @@ class DictionaryStyTest(unittest.TestCase):
         with self.subTest("a converted entry: none printed"):
             self.assertIn("n.twelfthgloss.(soused)assaid.ppl", solid)
             self.assertNotIn("use:", text)
+        with self.subTest("parts of unknown source: none printed"):
+            self.assertIn("n.thirteenthgloss.ppmankxan", solid)
+            self.assertNotIn("probably", text)
+            self.assertNotIn("adv.", text)
+        with self.subTest("a raised dot in a Reef spelling"):
+            self.assertIn("ppman·gan", built.copied_text())
+            self.assertIn("n.fourteenthgloss.ppn", solid)
         with self.subTest("scalable fonts and links without a border"):
             import check_build
 
@@ -375,6 +382,8 @@ class DictionaryStyTest(unittest.TestCase):
             ("Package dictionary Error: Unknown source nokey", "hhh"),
             # no source is printed in an entry: \Source is gone
             ("Undefined control sequence", "iii"),
+            # a part of unknown source is named in a block, as a source is
+            (r"Package dictionary Error: \SourceUnknown outside \Sources", "jjj"),
         ]
         self.assertEqual(sorted(message for message, _ in reported), sorted(message for message, _ in expected))
         # each at its entry, not at the end of the letter

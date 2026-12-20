@@ -18,6 +18,7 @@ from validate_dictionary import (
     GRAMMAR,
     LIST_SYMBOLS,
     MARK_ROWS,
+    SOURCE_PARTS,
     SOURCE_REASONS,
     USE_LABELS,
     VARIANT_LABELS,
@@ -3571,9 +3572,229 @@ class SourceHistoryTests(unittest.TestCase):
             self.assertIn("a second plain 'stress'", messages[2])
 
 
+class SourceWordTypeAsTests(unittest.TestCase):
+    """word type as X: the page calls the word X, the entry prints another
+    word type. A plain word type but for the label."""
+
+    def assert_one_error(self, blocks: str, wanted: str, head: str = HISTORY_HEAD) -> None:
+        messages = history_errors(blocks, head)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn(wanted, messages[0])
+
+    def test_any_label_of_the_pages_passes(self) -> None:
+        for label in ("adv.", "pro.", "conj.", "conv.", "imp.", "expression", "ord. num.", "v.dat."):
+            with self.subTest(label):
+                self.assertEqual(
+                    history_errors(rf"\Sources{{\SourceFor{{b-w}}{{spelling, word type as {label}, confirmed}}}}"), []
+                )
+
+    def test_it_stands_where_word_type_stands(self) -> None:
+        self.assertEqual(
+            history_errors(
+                r"\Sources{\SourceFor{b-w}{spelling, explained, etymology, meaning, word type as adv.,"
+                r" pronunciation, stress, usage}}"
+            ),
+            [],
+        )
+        for reasons in ("word type as adv., meaning", "stress, word type as adv.", "confirmed, word type as adv."):
+            with self.subTest(reasons):
+                self.assert_one_error(rf"\Sources{{\SourceFor{{b-w}}{{{reasons}}}}}", "in the table's order")
+
+    def test_it_counts_as_word_type_for_a_later_change(self) -> None:
+        self.assertEqual(
+            history_errors(
+                r"\Sources{\SourceFor{b-w}{spelling, word type as adv.} \SourceFor{b-x}{word type changed}}"
+            ),
+            [],
+        )
+        with self.subTest("a later plain word type adds, as after a plain one"):
+            self.assertEqual(
+                history_errors(r"\Sources{\SourceFor{b-w}{word type as adv.} \SourceFor{b-x}{word type}}"), []
+            )
+
+    def test_it_is_an_error_where_the_entry_prints_that_word_type(self) -> None:
+        self.assert_one_error(
+            r"\Sources{\SourceFor{b-w}{spelling, word type as n.}}", "the entry prints n. itself"
+        )
+        head = r"\Pronunciation{x} \Sense{\Grammar{adv.} a.} \Sense{\Grammar{conj.} b.}"
+        with self.subTest("the word type of one of its senses"):
+            self.assert_one_error(
+                r"\Sources{\SourceFor{b-w}{spelling, word type as conj.}}", "the entry prints conj. itself", head
+            )
+        with self.subTest("a sense's block may say it of the other sense"):
+            self.assertEqual(
+                history_errors(r"\Sources[sense: a]{\SourceFor{b-w}{meaning, word type as conj.}}", head), []
+            )
+        with self.subTest("not where no sense has another"):
+            self.assert_one_error(
+                r"\Sources[sense: a]{\SourceFor{b-w}{meaning, word type as n.}}", "the entry prints n. itself"
+            )
+        with self.subTest("one label of several"):
+            self.assert_one_error(
+                r"\Sources{\SourceFor{b-w}{word type as adv.}}", "the entry prints adv. itself",
+                r"\Pronunciation{x} \Grammar{n., adv.} \Sense{a.}",
+            )
+        with self.subTest("a variant is held to its own, where it prints one"):
+            variant = r"\Pronunciation{x} \Variant{ya}{\Pronunciation{ya} \Grammar{n., adv.}} \Grammar{conj.} \Sense{a.}"
+
+            def block(label: str) -> str:
+                return rf"\Sources[variant: ya]{{\SourceFor{{b-w}}{{spelling, word type as {label}}}}}"
+
+            self.assert_one_error(block("adv."), "the entry prints adv. itself", variant)
+            self.assertEqual(history_errors(block("conj."), variant), [])
+            self.assertEqual(history_errors(r"\Sources{\SourceFor{b-w}{word type as adv.}}", variant), [])
+        with self.subTest("a word type named within a sense is not the sense's"):
+            self.assertEqual(
+                history_errors(
+                    r"\Sources{\SourceFor{b-w}{word type as adv.}}",
+                    r"\Pronunciation{x} \Grammar{n.} \Sense{evening; \Grammar{adv.} in the evening.}",
+                ),
+                [],
+            )
+        with self.subTest("a label in a gloss is not the entry's"):
+            self.assertEqual(
+                history_errors(
+                    r"\Sources{\SourceFor{b-w}{word type as adv.}}",
+                    r"\Pronunciation{x} \Grammar{n.} \Sense{a.}"
+                    r" \Derivatives{\Derivative{y}{late (\Grammar{adv.})}}",
+                ),
+                [],
+            )
+
+    def test_a_form_is_held_to_its_own_word_type(self) -> None:
+        def form(grammar: str, label: str) -> str:
+            return (
+                HISTORY_HEAD + rf" \Form{{nìx}}{{nì-}}{{\Pronunciation{{nI.x}} {grammar}\Sense{{b.}}"
+                rf" \Sources{{\SourceFor{{b-w}}{{spelling, word type as {label}}}}}}}"
+            )
+
+        self.assertEqual(history_errors("", form(r"\Grammar{adv.} ", "n.")), [])
+        self.assert_one_error("", "the entry prints adv. itself", form(r"\Grammar{adv.} ", "adv."))
+        with self.subTest("its headword's where it prints none"):
+            self.assertEqual(history_errors("", form("", "adv.")), [])
+            self.assert_one_error("", "the entry prints n. itself", form("", "n."))
+
+    def test_it_names_a_label_and_no_change(self) -> None:
+        for reason, wanted in (
+            ("word type as", "names no word type"),
+            ("word type as adv. changed", "'word type changed'"),
+            ("meaning as adv.", "unknown reason"),
+        ):
+            with self.subTest(reason):
+                self.assert_one_error(
+                    rf"\Sources{{\SourceFor{{b-w}}{{meaning, word type}} \SourceFor{{b-x}}{{{reason}}}}}", wanted
+                )
+
+
+class SourceUnknownTests(unittest.TestCase):
+    """\\SourceUnknown{stress}: a printed part no page gives, last in its
+    block."""
+
+    def assert_one_error(self, blocks: str, wanted: str) -> None:
+        messages = history_errors(blocks)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn(wanted, messages[0])
+
+    def test_it_names_parts_last_in_a_block(self) -> None:
+        for name, blocks in {
+            "after the sources": r"\Sources{\SourceFor{b-w}{spelling} \SourceUnknown{stress}}",
+            "several parts": r"\Sources{\SourceFor{b-w}{spelling} \SourceUnknown{etymology, stress}}",
+            "a label": r"\Sources{\SourceFor{b-w}{spelling}} \Sources[variant: ya]{\SourceFor{b-w}{spelling} \SourceUnknown{label}}",
+            "a piece of a part": r"\Sources{\SourceFor{b-w}{spelling, meaning} \SourceUnknown[probably]{meaning}}",
+            "alone in its block": r"\Sources[variant: ya]{\SourceUnknown{stress}}",
+            "alone in the plain block": r"\Sources{\SourceUnknown{spelling, meaning}}",
+            # the page marks another stress than the printed one
+            "a part with a source too": r"\Sources{\SourceFor{b-w}{spelling, stress} \SourceUnknown{stress}}",
+            "two pieces of one part": r"\Sources{\SourceFor{b-w}{spelling} \SourceUnknown[probably]{meaning}"
+            r" \SourceUnknown[perhaps]{meaning}}",
+            "the part and a piece of another": r"\Sources{\SourceFor{b-w}{spelling} \SourceUnknown{stress}"
+            r" \SourceUnknown[perhaps]{meaning}}",
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(history_errors(blocks), [])
+
+    def test_every_plain_part_may_be_unknown(self) -> None:
+        for part in SOURCE_PARTS:
+            with self.subTest(part):
+                self.assertEqual(
+                    history_errors(rf"\Sources{{\SourceFor{{b-w}}{{explained}} \SourceUnknown{{{part}}}}}"), []
+                )
+
+    def test_anything_else_is_no_part(self) -> None:
+        for argument, wanted in (
+            ("sound", "unknown part 'sound'"),
+            ("stress changed", "unknown part 'stress changed'"),
+            ("confirmed", "unknown part 'confirmed'"),
+            ("word type as adv.", "unknown part 'word type as adv.'"),
+            ("", "names no part"),
+            (" ", "names no part"),
+            ("stress,", "an empty part"),
+            ("stress, stress", "'stress' twice"),
+        ):
+            with self.subTest(argument):
+                self.assert_one_error(
+                    rf"\Sources{{\SourceFor{{b-w}}{{spelling}} \SourceUnknown{{{argument}}}}}", wanted
+                )
+        with self.subTest("an empty piece"):
+            self.assert_one_error(
+                r"\Sources{\SourceFor{b-w}{spelling} \SourceUnknown[]{meaning}}", "names no piece"
+            )
+
+    def test_a_part_is_named_unknown_once(self) -> None:
+        for lines in (
+            r"\SourceUnknown{stress} \SourceUnknown{stress}",
+            r"\SourceUnknown{etymology, stress} \SourceUnknown{stress}",
+            r"\SourceUnknown[probably]{meaning} \SourceUnknown[probably]{meaning}",
+        ):
+            with self.subTest(lines):
+                self.assert_one_error(rf"\Sources{{\SourceFor{{b-w}}{{spelling}} {lines}}}", "named unknown already")
+        with self.subTest("once in each block"):
+            self.assertEqual(
+                history_errors(
+                    r"\Sources{\SourceFor{b-w}{spelling} \SourceUnknown{stress}}"
+                    r" \Sources[variant: ya]{\SourceUnknown{stress}}"
+                ),
+                [],
+            )
+
+    def test_it_stands_last(self) -> None:
+        self.assert_one_error(
+            r"\Sources{\SourceFor{b-w}{spelling} \SourceUnknown{stress} \SourceFor{b-x}{meaning}}",
+            "stands last in its block",
+        )
+
+    def test_a_block_names_not_its_own_part_unknown(self) -> None:
+        self.assert_one_error(r"\Sources[variant: ya]{\SourceUnknown{variant}}", "the block already says")
+
+    def test_it_takes_no_part_in_the_history(self) -> None:
+        # it gives no part: a change still needs the plain line before it, and
+        # a copy the lost page's
+        self.assert_one_error(
+            r"\Sources{\SourceFor{b-w}{spelling} \SourceFor{b-x}{meaning changed} \SourceUnknown{meaning}}",
+            "'meaning changed' with no line before it giving 'meaning'",
+        )
+        self.assert_one_error(
+            r"\Sources{\SourceFor{b-w}{copy} \SourceUnknown{meaning}}", "'copy' with no line before it in the block"
+        )
+
+    def test_it_stands_in_a_block_only(self) -> None:
+        messages = history_errors(r"\SourceUnknown{stress} \Sources{\SourceFor{b-w}{spelling}}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("\\SourceUnknown outside \\Sources", messages[0])
+
+    def test_a_key_is_no_part(self) -> None:
+        # the key-and-reasons shape of \SourceFor: text after the marker
+        self.assertTrue(
+            any(
+                "holds only" in message
+                for message in history_errors(r"\Sources{\SourceFor{b-w}{spelling} \SourceUnknown{stress}{x}}")
+            )
+        )
+
+
 class SourceNoticeTests(unittest.TestCase):
     """The notices of a source line: each unchecked line, the owner's
-    worklist."""
+    worklist, and each part named as of unknown source."""
 
     ENTRIES = (
         r"\Headword{x}{\Pronunciation{x} \Variant{ya}{\Pronunciation{ya}} \Grammar{n.} \Sense{a.}"
@@ -3592,6 +3813,21 @@ class SourceNoticeTests(unittest.TestCase):
         self.assertEqual(len(notices), 1, notices)
         self.assertIn("y", notices[0][1])
         self.assertIn(r"\SourceFor{b-x}{unchecked}", notices[0][1])
+
+    def test_each_unknown_source_is_a_notice_of_its_own_kind(self) -> None:
+        macros = history_macros(
+            r"\Headword{x}{\Pronunciation{x} \Variant{ya}{\Pronunciation{ya}} \Grammar{n.} \Sense{a.}"
+            r" \Sources{\SourceFor{b-w}{spelling} \SourceUnknown{etymology, stress} \SourceUnknown[probably]{meaning}}"
+            r" \Sources[variant: ya]{\SourceUnknown{label}}}"
+        )
+        self.assertEqual(
+            [(kind, message) for _, kind, message in source_notices(macros)],
+            [
+                ("parts of unknown source", r"x: \SourceUnknown{etymology, stress}: printed, and no page gives it"),
+                ("parts of unknown source", r"x: \SourceUnknown[probably]{meaning}: printed, and no page gives it"),
+                ("parts of unknown source", r"x [variant: ya]: \SourceUnknown{label}: printed, and no page gives it"),
+            ],
+        )
 
     def test_a_copy_is_no_notice(self) -> None:
         macros = history_macros(
@@ -3649,6 +3885,10 @@ class RegressionEntrySourceTests(unittest.TestCase):
             return heads[name].start <= macro.start < heads[name].end
 
         self.assertEqual([message for macro, message in check_sources(macros) if within(macro, "ppk")], [])
+        with self.subTest("the entry naming parts of unknown source"):
+            self.assertEqual([message for macro, message in check_sources(macros) if within(macro, "ppl")], [])
+            unknown = [message for _, kind, message in source_notices(macros) if kind == "parts of unknown source"]
+            self.assertEqual(len(unknown), 3, unknown)
         unchecked = [message for _, kind, message in source_notices(macros) if kind == "unchecked lines"]
         self.assertEqual(len(unchecked), 1, unchecked)
         self.assertTrue(unchecked[0].startswith("ppk: \\SourceFor{zz-audio}{unchecked}"), unchecked)
@@ -6768,6 +7008,52 @@ class ReefSpellingTests(unittest.TestCase):
         self.assertEqual(reef_form_errors(reef_head("x", "x", "", form)), [])
 
 
+class ReefRaisedDotTests(unittest.TestCase):
+    """A raised dot in a Reef spelling parts n and g where they are two
+    sounds, the g Reef's for kx: tìkan·gan beside ng [N]."""
+
+    IPA = """tI.kan."k'an"""
+
+    def errors(self, reef: str, ipa: str, display: str = r"tìkan\cp{kxan}") -> list[str]:
+        source = reef_head(display, self.IPA, rf"\Reef{{{reef}}}{{{ipa}}} ")
+        macros = [macro for macro in walk(source, Path("t.tex"), 0, len(source)) if macro.complete]
+        return [message for check in (check_reef_forms, check_stress_colour) for _, message in check(macros)]
+
+    def test_it_parts_n_and_g(self) -> None:
+        for reef in (r"tìkan·\cp{gan}", r"tìkan\cp{gan}"):
+            with self.subTest(reef):
+                self.assertEqual(self.errors(reef, 'tI.kan."gan'), [])
+        entry = reef_head(r"tìkan\cp{kxan}", self.IPA, r'\Reef{tìkan·\cp{gan}}{tI.kan."gan} ')
+        self.assertEqual(ipa_findings(entry), [])
+        self.assertEqual(ipa_errors(entry), [])
+
+    def test_n_and_g_so_parted_are_not_ng(self) -> None:
+        messages = self.errors(r"tìkan·\cp{gan}", 'tI.ka."Nan')
+        self.assertTrue(any("as Reef says it" in message for message in messages), messages)
+
+    def test_it_stands_between_n_and_g_only(self) -> None:
+        for reef in (r"tì·kan\cp{gan}", r"tìkan\cp{g·an}", r"tìkan··\cp{gan}"):
+            with self.subTest(reef):
+                messages = self.errors(reef, 'tI.kan."gan')
+                self.assertTrue(any("raised dot" in message for message in messages), messages)
+
+    def test_it_stands_outside_the_stressed_syllable(self) -> None:
+        messages = self.errors(r"tìkan\cp{·gan}", 'tI.kan."gan')
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("colour that syllable", messages[0])
+
+    def test_a_forest_spelling_has_none(self) -> None:
+        kinds = [kind for kind, _ in ipa_findings(reef_head(r"tan·\cp{gan}", 'tan."gan'))]
+        self.assertIn("spelling", kinds)
+
+    def test_a_reef_word_in_free_text_takes_it(self) -> None:
+        self.assertEqual(mark_errors(r'\Sense{x \Spoken[Reef]{tìkan·gan}{tI.kan."gan}}'), [])
+        self.assertEqual(len(mark_errors(r'\Sense{x \Spoken[Reef]{tìkan·gan}{tI.ka."Nan}}')), 1)
+        messages = mark_errors(r'\Sense{x \Spoken[Reef]{tì·kangan}{tI.kan."gan}}')
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("raised dot", messages[0])
+
+
 class ReefDerivedTests(unittest.TestCase):
     def test_form_keeping_its_heads_lax_u_needs_a_reef_form(self) -> None:
         form = r" \Form{pukpe}{-pe}{\Pronunciation{p\uU k\textcorner.pE} \Grammar{inter.} \Sense{x.}}"
@@ -6902,6 +7188,14 @@ class ReefUnstressedAeTests(unittest.TestCase):
     def test_word_of_one_syllable_keeps_ae(self) -> None:
         bad = ipa_entry(r'k\ae{} p\uU k\textcorner', body=r'\Reef{kä pùk}{k\aeE{} pUk\textcorner} ')
         self.assertEqual(len([m for m in ipa_errors(bad) if "stressed" in m]), 1)
+
+    def test_the_first_ae_of_one_word_stays(self) -> None:
+        # rä'ä, don't: its first ä is unstressed and stays ä
+        good = ipa_entry(r'R\ae."P\ae', display=r"rä\cp{'ä}", body=r"""\Reef{rä\cp{'ä}}{R\ae."\optP\ae} """)
+        self.assertEqual(ipa_errors(good), [])
+        with self.subTest("no other word's"):
+            bad = ipa_entry(r'R\ae."p\ae', display=r"rä\cp{pä}", body=r'\Reef{rä\cp{pä}}{R\ae."p\ae} ')
+            self.assertEqual(len([m for m in ipa_errors(bad) if "unstressed" in m]), 1)
 
     def test_forest_pronunciation_takes_no_pair(self) -> None:
         messages = ipa_errors(ipa_entry(r's\aeE."mu.NE'))

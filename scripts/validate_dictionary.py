@@ -55,6 +55,9 @@ SIGNATURES = {
     # one part of that body (SPELLED_SCOPES, DESCRIBED_SCOPES)
     "Sources": (TEXT,),
     "SourceFor": (KEY, REASONS),
+    # \SourceUnknown[piece]{parts}, last in a \Sources: printed parts no page
+    # gives (UNKNOWN_PARTS)
+    "SourceUnknown": (REASONS,),
     "Literally": (TEXT,),
     "LINK": (URL, TEXT),
     "href": (URL, TEXT),
@@ -178,7 +181,9 @@ LIST_SYMBOLS = {
 # copy (the page quotes or copies the wording of a lost page cited on an
 # earlier line of the block, the evidence for what that line gives; never
 # first, and alone it gives no part); unchecked (audio or video for the owner
-# to check) stands alone.
+# to check) stands alone. word type as X (WORD_TYPE_AS) is a plain word type
+# whose page calls the word X, the entry printing another word type: X the
+# page's own label (adv., pro., conv., imp., expression), on no list.
 SOURCE_PARTS = (
     "spelling", "explained", "etymology", "meaning", "word type", "pronunciation",
     "stress", "colloquial pronunciation", "Reef", "variant", "form", "usage", "register",
@@ -192,6 +197,10 @@ SOURCE_REASONS = (
     + tuple(part + CHANGED for part in SOURCE_PARTS if part != "explained")
     + (CONFIRMED, COPY, UNCHECKED)
 )
+WORD_TYPE = "word type"
+WORD_TYPE_AS = f"{WORD_TYPE} as"
+# What \SourceUnknown may name: a part, or a label (coll.) no page gives.
+UNKNOWN_PARTS = SOURCE_PARTS + ("label",)
 # The parts plain on one line of a block at most: a later page giving them
 # again repeats them or changes them.
 PLAIN_ONCE = ("spelling", "stress", "pronunciation")
@@ -262,6 +271,7 @@ OPTIONS = {
     "Spoken": (REEF_SPOKEN,),
     "Spoken*": (REEF_SPOKEN,),
     "Sources": None,  # its scope, checked by check_entry_sources
+    "SourceUnknown": None,  # the piece of the part meant, free text
 }
 # Macros with a starred form of their own signature.
 STARRED = ("Example", "Variant", "Spoken")
@@ -427,6 +437,11 @@ REEF_AE = r"\aeE"
 # Reef IPA: a glottal stop between two identical vowels may be left out,
 # written \optP; one between two different vowels Reef always leaves out.
 REEF_STOP = r"\optP"
+# The one word whose unstressed ä stays \ae in Reef: rä'ä, don't.
+REEF_PLAIN_AE = ("rä'ä",)
+# Reef spelling: a raised dot parts n and g where they are two sounds, the g
+# Reef's for kx (tìkan·gan), not ng.
+REEF_DOT = "·"
 IPA_TOKEN_PATTERN = re.compile(
     r"(?P<alternation>(?:" + "|".join(re.escape(pair) for pair in (FOREST_U, REEF_AE, REEF_STOP))
     + r")(?![A-Za-z])\s*)"
@@ -504,7 +519,9 @@ SPELLING_SOUNDS: dict[str, tuple[tuple[str, ...], ...]] = {
 REEF_SPELLING_SOUNDS = {
     **SPELLING_SOUNDS,
     "ù": (("U",),), "ä": ((r"\ae",), (REEF_AE,)), "'": (("P",), (REEF_STOP,)),
-    # Reef writes its own sounds: d g b, sh, ch; n and g may meet (tìkanganga'), s and h too
+    # Reef writes its own sounds: d g b, sh, ch; n and g may meet (tìkanganga'), s and h too;
+    # a raised dot between n and g (tìkan·gan) is no sound, and keeps them from ng
+    REEF_DOT: ((),),
     "b": (("b",),), "d": (("d",),), "g": (("g",),), "ng": (("N",), ("n", "g")),
     "sh": (("S",), ("s", "h")), "ch": ((r"\t{tS}",),),
 }
@@ -2590,16 +2607,18 @@ def stress_syllables(ipa: str) -> Iterator[tuple[str, bool | None]]:
 def check_reef_ae(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
     """A Reef form's ä: unstressed, it may be spoken ae or E and is written
     \\aeE; stressed, or in a word of one syllable, it stays \\ae. A word of
-    more syllables with no stress mark is left alone. The word is split at
-    its dots and before its stress marks (the first of a secondary's two)."""
+    more syllables with no stress mark is left alone, and rä'ä may keep its
+    unstressed \\ae (REEF_PLAIN_AE). The word is split at its dots and before
+    its stress marks (the first of a secondary's two)."""
     said = f"\\{macro.name} {ipa.strip()!r}"
+    plain = spelling(macro.arguments[0].text) in REEF_PLAIN_AE
     for syllable, stressed in stress_syllables(ipa):
         if stressed and REEF_AE in syllable:
             yield macro, (
                 f"{said} has {REEF_AE} in the stressed syllable {syllable!r}: "
                 "a stressed ä stays \\ae"
             )
-        elif stressed is False and PLAIN_AE_PATTERN.search(syllable):
+        elif stressed is False and not plain and PLAIN_AE_PATTERN.search(syllable):
             yield macro, (
                 f"{said} has \\ae in the unstressed syllable {syllable!r}: "
                 f"write it {REEF_AE} (Reef ae or E)"
@@ -2975,7 +2994,7 @@ def spelling_notice(display: str, ipa: str, reef: bool) -> str | None:
     table = REEF_SPELLING_SOUNDS if reef else SPELLING_SOUNDS
     sounds = spelled_sounds(ipa)
     spellings = sorted(
-        "".join(letter for letter in form.replace("’", "'") if letter.isalpha() or letter in "' ")
+        "".join(letter for letter in form.replace("’", "'") if letter.isalpha() or letter in f"' {REEF_DOT}")
         for form in word_forms(display)
     )
     if not spellings or any(spelling_matches(spelling, sounds, table) for spelling in spellings):
@@ -3218,13 +3237,23 @@ def reef_letters(word: str) -> str:
     return word
 
 
+def stray_reef_dot(word: str) -> str | None:
+    """Where a Reef spelling has a raised dot elsewhere than between n and g."""
+    if REEF_DOT not in re.sub(f"(?<=n){REEF_DOT}(?=g)", "", word.lower()):
+        return None
+    return f"has a raised dot ({REEF_DOT}) elsewhere than between n and g: it parts the two where they are no ng"
+
+
 def reef_stop_spelling(head: str, reef: str) -> str | None:
     """How a Reef spelling differs from its head's otherwise than Reef
     writes it, or None: the two alike in reef_letters but for ù against u,
-    and a glottal stop between two vowels, which Reef leaves out between
+    a glottal stop between two vowels, which Reef leaves out between
     different ones (ù and u are two) and keeps, as it may say it, between
-    identical ones."""
+    identical ones, and a raised dot, which parts n and g only."""
     head, reef = reef_letters(head), reef_letters(reef)
+    if (message := stray_reef_dot(reef)) is not None:
+        return message
+    reef = reef.replace(REEF_DOT, "")
 
     def vowel(letter: str) -> bool:
         return len(letter) == 1 and letter in NAVI_VOWELS
@@ -3335,7 +3364,8 @@ def check_reef_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     whose \\Etymology names a word with a lax ù, where its own pronunciation
     keeps that syllable. Such a one's Reef form has the lax U too. A Reef
     form is spelled as Reef says it, its head's
-    letters but for ù, d g b, sh and ch, and keeps no glottal stop between
+    letters but for ù, d g b, sh and ch, a raised dot between n and g where
+    they are two sounds, and keeps no glottal stop between
     different vowels; one between identical vowels, which Reef may leave
     out, stays, \\optP in the IPA."""
     heads = [macro for macro in macros if macro.name in ("Headword", FORM_MACRO, *VARIANTS)]
@@ -3538,8 +3568,11 @@ def colour_message(display: str, ipa: str, reef: bool) -> str | None:
     table = REEF_SPELLING_SOUNDS if reef else SPELLING_SOUNDS
 
     def letters(text: str) -> str:
-        """The letters spelling_matches reads: the apostrophe kept, marks dropped."""
-        return "".join(letter for letter in text.casefold().replace("’", "'") if letter.isalpha() or letter == "'")
+        """The letters spelling_matches reads: the apostrophe and Reef's
+        raised dot kept, marks dropped."""
+        return "".join(
+            letter for letter in text.casefold().replace("’", "'") if letter.isalpha() or letter in f"'{REEF_DOT}"
+        )
 
     for runs, ipa_word in zip(words, said):
         parts = ipa_word_syllables(ipa_word)
@@ -3571,6 +3604,7 @@ def colour_message(display: str, ipa: str, reef: bool) -> str | None:
         sounds_before = list(chain(*(s for s, _ in parts[: stressed[0]])))
         if (
             len(coloured) > 1
+            or REEF_DOT in inside  # between two syllables, in neither
             or not spelling_matches(before, sounds_before, table)
             or not spelling_matches(inside, parts[stressed[0]][0], table)
         ):
@@ -5299,15 +5333,17 @@ def check_entry_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     (SPELLED_SCOPES), matching one part, in the order of their parts, or by
     its kind and what the source shows (DESCRIBED_SCOPES), anywhere among
     them, no scope twice. Each holds only \\SourceFor lines, checked by
-    check_source_lines, and its lines are its part's history
+    check_source_lines, and after them \\SourceUnknown ones, checked by
+    check_unknown_lines; its \\SourceFor lines are its part's history
     (check_history). None is printed."""
     children = children_of(macros)
     parts = spelled_parts(macros)
     dates = source_dates(macros)
+    types = printed_word_types(macros)
     blocks: defaultdict[Macro, list[Macro]] = defaultdict(list)
     for macro in macros:
-        if macro.name == "SourceFor" and (macro.parent is None or macro.parent.name != "Sources"):
-            yield macro, "\\SourceFor outside \\Sources: a body's sources stand together at its end"
+        if macro.name in SOURCE_LINES and (macro.parent is None or macro.parent.name != "Sources"):
+            yield macro, f"\\{macro.name} outside \\Sources: a body's sources stand together at its end"
         if macro.name != "Sources":
             continue
         owner = macro.parent
@@ -5329,6 +5365,7 @@ def check_entry_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             if block.source[block.end:following].strip():
                 yield block, f"\\Sources stands last in the {what}: nothing follows it but its other blocks"
             scope = block_scope(block)
+            part = None
             if scope is None:
                 if any(block_scope(earlier) is None for earlier in owned[:index]):
                     yield block, "a second \\Sources in the body without a scope: one block holds all its sources"
@@ -5346,7 +5383,11 @@ def check_entry_sources(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                     last_part = part
                 scopes.add(scope)
             lines = yield from check_source_lines(block, children[block], own_reason(block))
+            yield from check_unknown_lines(block, children[block], own_reason(block))
             yield from check_history(lines, dates, own_reason(block))
+            own_types = types.get(part, set())  # a variant's, where it prints its own
+            printed = own_types or types.get(owner) or types.get(enclosing_headword(owner), set())
+            yield from check_page_labels(lines, printed, scope is None or bool(own_types))
 
 
 def check_scope(
@@ -5396,24 +5437,114 @@ def check_scope(
 # confirmed, copy, in SOURCE_REASONS' order; unchecked, standing alone, has
 # none.
 REASON_PLACES = {reason: place for place, reason in enumerate(SOURCE_REASONS) if reason != UNCHECKED}
+# The lines a \Sources block holds.
+SOURCE_LINES = ("SourceFor", "SourceUnknown")
+
+
+def page_label(reason: str) -> str | None:
+    """The word type a page gives by word type as X, its own label; empty
+    where none is named, None for any other reason."""
+    if reason != WORD_TYPE_AS and not reason.startswith(f"{WORD_TYPE_AS} "):
+        return None
+    return reason.removeprefix(WORD_TYPE_AS).strip()
+
+
+def reason_known_as(reason: str) -> str:
+    """A reason as the table of reasons knows it: word type as X is a plain
+    word type."""
+    return WORD_TYPE if page_label(reason) is not None else reason
+
+
+def printed_word_types(macros: Iterable[Macro]) -> defaultdict[Macro, set[str]]:
+    """The word types each headword, form and variant prints as its own: its
+    head's and its senses', not one a gloss names."""
+    types: defaultdict[Macro, set[str]] = defaultdict(set)
+    for macro in macros:
+        if macro.name != "Grammar" or in_gloss(macro):
+            continue
+        owner = enclosing_variant(macro) or source_owner(macro)
+        if owner is not None and (macro.parent is owner or sense_grammar(macro)):
+            types[owner].update(label_list(macro))
+    return types
+
+
+def check_page_labels(lines: list[Macro], printed: set[str], strict: bool) -> Iterator[tuple[Macro, str]]:
+    """word type as X says that the entry prints another word type than the
+    page's X: never, strict, any of those printed, at a plain block its
+    body's at any sense, at a variant's the variant's own; else, at a scoped
+    block not saying which sense it is about, never the only one printed."""
+    for line in lines:
+        for item in line.arguments[1].text.split(","):
+            label = page_label(item.strip())
+            if label and label in printed and (strict or len(printed) == 1):
+                yield line, (
+                    f"\\SourceFor{{{line.arguments[0].text.strip()}}}: {item.strip()!r}, and the entry prints "
+                    f"{label} itself: the page gives a plain {WORD_TYPE!r}"
+                )
+
+
+def check_unknown_lines(
+    block: Macro, inside_block: list[Macro], own: str | None
+) -> Iterator[tuple[Macro, str]]:
+    """A block's \\SourceUnknown lines, the printed parts no page gives: after
+    every \\SourceFor, each naming parts (UNKNOWN_PARTS), not own, the part the
+    block is about, each once for the same piece of it, the option. A part
+    may have a source in the block as well, a page that gives it otherwise
+    than printed."""
+    named: set[tuple[str | None, str]] = set()
+    last = max((line.start for line in inside_block if line.name == "SourceFor"), default=-1)
+    for line in inside_block:
+        if line.name != "SourceUnknown":
+            continue
+        said = unknown_line(line)
+        if line.start < last:
+            yield line, f"{said} stands last in its block, after its sources"
+        if line.option == "":
+            yield line, f"{said} names no piece of the part in its brackets: name it or drop them"
+        text = line.arguments[0].text
+        if not text.strip():
+            yield line, f"{said} names no part: one or more of {', '.join(UNKNOWN_PARTS)}"
+            continue
+        items = [item.strip() for item in text.split(",")]
+        if not all(items):
+            yield line, f"{said}: an empty part; parts are a comma list"
+        here: set[str] = set()
+        for item in filter(None, items):
+            if item in here:
+                yield line, f"{said} names {item!r} twice"
+            elif item not in UNKNOWN_PARTS:
+                yield line, f"{said}: unknown part {item!r}; one of {', '.join(UNKNOWN_PARTS)}"
+            elif item == own:
+                yield line, f"{said}: {item!r} in the block of that part: the block already says which part it is about"
+            elif (line.option, item) in named:
+                yield line, f"{said}: {item!r} is named unknown already in the block"
+            here.add(item)
+        named.update((line.option, item) for item in here)
+
+
+def unknown_line(line: Macro) -> str:
+    """A \\SourceUnknown as written."""
+    piece = f"[{line.option}]" if line.option is not None else ""
+    return f"\\SourceUnknown{piece}{{{line.arguments[0].text.strip()}}}"
 
 
 def check_source_lines(
     block: Macro, inside_block: list[Macro], own: str | None
 ) -> Iterator[tuple[Macro, str]]:
     """A block's \\SourceFor lines, returned: each key once, each reason
-    known, none with a colon nor own, the reason naming the block's own part
-    (own_reason), plain or changed, the reasons in the table's order
-    (REASON_PLACES), unchecked alone on its line, copy never on the first
-    line nor with unchecked; no line without reasons."""
+    known (word type as X with its label), none with a colon nor own, the
+    reason naming the block's own part (own_reason), plain or changed, the
+    reasons in the table's order (REASON_PLACES), unchecked alone on its
+    line, copy never on the first line nor with unchecked; no line without
+    reasons. Nothing but these lines and \\SourceUnknown ones in the block."""
     inside = block.arguments[0]
     lines = [c for c in inside_block if c.name == "SourceFor"]
     rest = block.source[inside.start:inside.end]
-    for line in reversed(lines):
+    for line in reversed([c for c in inside_block if c.name in SOURCE_LINES]):
         rest = rest[:line.start - inside.start] + rest[line.end - inside.start:]
-    if rest.strip() or any(c.name != "SourceFor" for c in inside_block):
-        yield block, "\\Sources holds only \\SourceFor{key}{reasons} lines"
-    if not lines:
+    if rest.strip() or any(c.name not in SOURCE_LINES for c in inside_block):
+        yield block, "\\Sources holds only \\SourceFor{key}{reasons} and \\SourceUnknown{parts} lines"
+    if not inside_block:
         yield block, "an empty \\Sources: drop it or give it its sources"
     seen: set[str] = set()
     for line in lines:
@@ -5439,7 +5570,16 @@ def check_source_lines(
                     "\\Sources last in the form's body, a part's in a scoped block "
                     "(\\Sources[variant: ..], [sense: ..])"
                 )
-            elif item not in SOURCE_REASONS:
+            elif page_label(item) == "":
+                yield line, (
+                    f"\\SourceFor{{{key}}}: {item!r} names no word type: {WORD_TYPE_AS} adv., the page's own label"
+                )
+            elif (page_label(item) or "").endswith(CHANGED):
+                yield line, (
+                    f"\\SourceFor{{{key}}}: {item!r}: a later page that changes the word type "
+                    f"gives '{WORD_TYPE}{CHANGED}', without its label"
+                )
+            elif reason_known_as(item) not in SOURCE_REASONS:
                 yield line, f"\\SourceFor{{{key}}}: unknown reason {item!r}; one of {', '.join(SOURCE_REASONS)}"
             elif own is not None and item.removesuffix(CHANGED) == own:
                 yield line, (
@@ -5449,9 +5589,9 @@ def check_source_lines(
             if item in named:
                 yield line, f"\\SourceFor{{{key}}} gives {item!r} twice"
             named.add(item)
-        places = [REASON_PLACES[item] for item in filter(None, items) if item in REASON_PLACES]
-        if places != sorted(places):
-            ordered = sorted((item for item in filter(None, items) if item in REASON_PLACES), key=REASON_PLACES.get)
+        placed = [item for item in filter(None, items) if reason_known_as(item) in REASON_PLACES]
+        ordered = sorted(placed, key=lambda item: REASON_PLACES[reason_known_as(item)])
+        if placed != ordered:
             yield line, (
                 f"\\SourceFor{{{key}}}: reasons in the table's order, the plain parts, the changed "
                 f"ones, confirmed, copy: {', '.join(ordered)}"
@@ -5505,7 +5645,7 @@ def check_history(
                         "change replaces an earlier statement of the part in the same block, "
                         "or follows an unchecked line"
                     )
-        for item in items:
+        for item in map(reason_known_as, items):
             if item in SOURCE_PARTS:
                 given.setdefault(item, line)
         unchecked = unchecked or UNCHECKED in items
@@ -5543,6 +5683,14 @@ def variant_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
             )
 
 
+def block_place(line: Macro) -> str:
+    """Where a line of a \\Sources block stands, for a notice: its headword or
+    form, and the block's scope."""
+    owner = source_owner(line)
+    block = line.parent.option if line.parent is not None and line.parent.option else None
+    return f"{anchor_of(owner) if owner is not None else '?'}" + (f" [{block}]" if block else "")
+
+
 def unchecked_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
     """Each unchecked line, the owner's worklist: audio or video whose
     content no one could read."""
@@ -5550,20 +5698,28 @@ def unchecked_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
         if macro.name != "SourceFor":
             continue
         if UNCHECKED in (item.strip() for item in macro.arguments[1].text.split(",")):
-            owner = source_owner(macro)
-            block = macro.parent.option if macro.parent is not None and macro.parent.option else None
-            where = f"{anchor_of(owner) if owner is not None else '?'}" + (f" [{block}]" if block else "")
             yield macro, "unchecked lines", (
-                f"{where}: \\SourceFor{{{macro.arguments[0].text.strip()}}}{{unchecked}}: for the owner to check"
+                f"{block_place(macro)}: \\SourceFor{{{macro.arguments[0].text.strip()}}}{{unchecked}}: for the owner to check"
+            )
+
+
+def unknown_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
+    """Each \\SourceUnknown: printed parts no page gives."""
+    for macro in macros:
+        if macro.name == "SourceUnknown" and macro.arguments:
+            yield macro, "parts of unknown source", (
+                f"{block_place(macro)}: {unknown_line(macro)}: printed, and no page gives it"
             )
 
 
 def source_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
     """One Na'vi sentence cited from two keys: the reader is sent to two pages
     for one line. A variant without a block of its own, a worklist: it is not
-    regular, so its sources say what they give of it. Each unchecked line."""
+    regular, so its sources say what they give of it. Each unchecked line,
+    and each part of unknown source."""
     yield from variant_notices(macros)
     yield from unchecked_notices(macros)
+    yield from unknown_notices(macros)
     keys: dict[str, dict[str, Macro]] = defaultdict(dict)
     for macro in macros:
         if macro.name == "Example":
@@ -6491,7 +6647,8 @@ def check_spoken_spelling(macro: Macro) -> Iterator[tuple[Macro, str]]:
 
 def check_spoken_dialect(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
     """A \\Spoken word is Forest: its sounds Forest's, its closed u \\uU. With
-    [Reef] it is a \\Reef form: Reef's sounds, u or U and no \\uU."""
+    [Reef] it is a \\Reef form: Reef's sounds, u or U and no \\uU, a raised dot
+    between n and g only."""
     if macro.option == REEF_SPOKEN:
         yield from check_ipa_sounds(macro, ipa, "Reef", REEF_SOUNDS)
         if FOREST_U in ipa:
@@ -6499,6 +6656,9 @@ def check_spoken_dialect(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
                 f"\\{macro.name}[{REEF_SPOKEN}] {ipa.strip()!r} holds {FOREST_U}: "
                 "Reef says u or U"
             )
+        word = spelling(macro.arguments[0].text)
+        if (message := stray_reef_dot(word)) is not None:
+            yield macro, f"\\{macro.name}[{REEF_SPOKEN}] {word!r} {message}"
     else:
         yield from check_ipa_sounds(macro, ipa, "Forest", FOREST_SOUNDS)
         yield from check_closed_u(macro, ipa)
@@ -6923,7 +7083,7 @@ def check_head_comments(path: Path, source: str) -> Iterator[tuple[Location, str
 # share its head's line.
 BLOCK_MACRO_PATTERN = re.compile(
     r"\\(Headword|Sense|Use|SubUse|Example\*?|Form|Etymology|SeeAlso|Opposite|Synonym|"
-    r"Derivatives|Derivative|Sources|SourceFor)(?![A-Za-z*])"
+    r"Derivatives|Derivative|Sources|SourceFor|SourceUnknown)(?![A-Za-z*])"
 )
 
 
