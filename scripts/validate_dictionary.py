@@ -160,6 +160,8 @@ FORM_STAYS = frozenset({
     "fìtxan",
     # ke- on a word other than an adj.
     "ke'aw",
+    # a participle with a meaning of its own, "a frozen form" (Frommer)
+    "fpusìl",
 })
 # Each list's symbol, as its row in the Abbreviations chapter starts.
 LIST_SYMBOLS = {
@@ -2133,8 +2135,9 @@ RULED_APART = (
 )
 # Entries the owner has ruled one sense across word types ruled apart, each
 # word type a use: ketsran (adj. with -a-, conj. introducing a clause, one
-# meaning), srankehe (part., intj., one gloss in its source).
-RULED_TOGETHER = {"ketsran", "srankehe"}
+# meaning), srankehe (part., intj., one gloss in its source), natkenong (conj.,
+# in some contexts also an adv., one gloss).
+RULED_TOGETHER = {"ketsran", "srankehe", "natkenong"}
 # A use label naming a word type: the word type takes a sense instead.
 WORD_TYPE_LABEL_PATTERN = re.compile(r"(?:as )?(?:vtr|vin)\.|(?:in)?transitive use")
 
