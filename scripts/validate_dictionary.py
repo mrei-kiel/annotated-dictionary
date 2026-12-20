@@ -340,7 +340,7 @@ TRANSLATION_MACROS = ("Example", "Example*", "Literally")
 # of their word types too.
 GRAMMAR = (
     "inter.", "num.", "ord. num.", "pn.",
-    "n.", "countable n.", "uncountable n.", "rarely countable n.", "plural n.",
+    "n.", "countable n.", "uncountable n.", "rarely countable n.", "plural n.", "collective n.",
     "adj.", "adv.", "v.", "vin.", "vtr.", "modal",
     "adp.", "adp.+", "conj.", "part.", "intj.", "onom.", "conv.",
     "pref.", "suf.", "inf.", "circumfix", "root", "ph.", "idiom",
@@ -349,7 +349,7 @@ GRAMMAR = (
 
 def sense_rank(word_type: str) -> int:
     """Where a sense of this word type stands among an entry's senses: in
-    GRAMMAR's order, every kind of noun (countable n., plural n.) with n."""
+    GRAMMAR's order, every kind of noun (countable n., collective n.) with n."""
     return GRAMMAR.index("n." if word_type.endswith(" n.") else word_type)
 
 

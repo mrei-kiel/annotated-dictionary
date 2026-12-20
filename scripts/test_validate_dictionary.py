@@ -2107,6 +2107,9 @@ class PartTests(unittest.TestCase):
         self.assertEqual(len(messages), 1)
         self.assertIn("no \\Grammar", messages[0])
 
+    def test_a_collective_noun_is_a_word_type(self) -> None:
+        self.assertEqual(label_errors(kxu(r"\Grammar{collective n.} \Sense{x.}")), [])
+
     def test_senses_stand_in_the_order_of_their_word_types(self) -> None:
         self.assertEqual(
             part_errors(
@@ -2115,6 +2118,7 @@ class PartTests(unittest.TestCase):
                 kxu(r"\Sense{\Grammar{pn.} x.} \Sense{\Grammar{n., adv.} y.} \Sense{\Grammar{adj.} z.}"),
                 # every kind of noun stands with n.
                 kxu(r"\Sense{\Grammar{plural n.} x.} \Sense{\Grammar{n.} y.}"),
+                kxu(r"\Sense{\Grammar{collective n.} x.} \Sense{\Grammar{n.} y.} \Sense{\Grammar{adj.} z.}"),
             ),
             [],
         )

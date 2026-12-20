@@ -806,6 +806,18 @@
 % sets, is \__dictionary_bold:n.
 \cs_new_protected:Npn \__dictionary_bold:n #1 { \textbf { \__dictionary_navi_slashes:n {#1} } }
 \NewDocumentCommand \B { m } { \__dictionary_bold:n {#1} }
+% The raised dot of a Reef spelling, tìkan·gan: the font's own, wide enough to
+% stand as if between two words, cut to 0.28em round its middle. It
+% copies as ·.
+\box_new:N \l__dictionary_raised_dot_box
+\cs_new_protected:Npn \__dictionary_raised_dot:
+  {
+    \hbox_set:Nn \l__dictionary_raised_dot_box { \textperiodcentered }
+    \kern \dim_eval:n { ( .28em - \box_wd:N \l__dictionary_raised_dot_box ) / 2 } \scan_stop:
+    \hbox_unpack:N \l__dictionary_raised_dot_box
+    \kern \dim_eval:n { ( .28em - \box_wd:N \l__dictionary_raised_dot_box ) / 2 } \scan_stop:
+  }
+\DeclareUnicodeCharacter { 00B7 } { \__dictionary_raised_dot: }
 % \I{"t*a.R*on}: IPA, tipa's input, in brackets, the one way the package sets
 % IPA; \Pronunciation, \Reef and \Spoken set theirs through it. \I*{..} is
 % the same without the brackets: a bare symbol (\I*{\uU}), a mark (\I*{"}).
@@ -3870,6 +3882,8 @@
     \raggedright
     % rows one line apart: no stretch for multicols to spread between them
     \skip_zero:N \parskip
+    % a row of two lines stays in one column
+    \int_set:Nn \tex_interlinepenalty:D { 10000 }
   }
   { \par }
 \NewDocumentCommand \Abbreviation { s m m }
@@ -4643,7 +4657,7 @@
 %   senses of different word types stand in the order of the word types' list
 %   (GRAMMAR in scripts/validate_dictionary.py: pn. before n. before adj. before
 %   adv., vin. before vtr. before modal, then conj., part., intj., then the
-%   affixes), every kind of noun (plural n.) counting as n. and
+%   affixes), every kind of noun (plural n., collective n.) counting as n. and
 %   a sense standing by the first word type of its \Grammar; no word
 %   type as a use label (\Use[intj.], \Use[as vin.]); no empty use; every \Use
 %   labelled but the equal ways of one sense under ftxey and wä and the \Phrase
