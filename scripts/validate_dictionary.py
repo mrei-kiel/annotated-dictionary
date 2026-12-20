@@ -440,7 +440,7 @@ REEF_STOP = r"\optP"
 # The one word whose unstressed ä stays \ae in Reef: rä'ä, don't.
 REEF_PLAIN_AE = ("rä'ä",)
 # Reef spelling: a raised dot parts n and g where they are two sounds, the g
-# Reef's for kx (tìkan·gan), not ng.
+# Reef's for kx (tìkan·gan); without it they are ng.
 REEF_DOT = "·"
 IPA_TOKEN_PATTERN = re.compile(
     r"(?P<alternation>(?:" + "|".join(re.escape(pair) for pair in (FOREST_U, REEF_AE, REEF_STOP))
@@ -519,10 +519,10 @@ SPELLING_SOUNDS: dict[str, tuple[tuple[str, ...], ...]] = {
 REEF_SPELLING_SOUNDS = {
     **SPELLING_SOUNDS,
     "ù": (("U",),), "ä": ((r"\ae",), (REEF_AE,)), "'": (("P",), (REEF_STOP,)),
-    # Reef writes its own sounds: d g b, sh, ch; n and g may meet (tìkanganga'), s and h too;
-    # a raised dot between n and g (tìkan·gan) is no sound, and keeps them from ng
+    # Reef writes its own sounds: d g b, sh, ch; s and h may meet; where n and g do, a raised
+    # dot between them (tìkan·gan), no sound itself, keeps them from ng
     REEF_DOT: ((),),
-    "b": (("b",),), "d": (("d",),), "g": (("g",),), "ng": (("N",), ("n", "g")),
+    "b": (("b",),), "d": (("d",),), "g": (("g",),),
     "sh": (("S",), ("s", "h")), "ch": ((r"\t{tS}",),),
 }
 
@@ -2943,7 +2943,8 @@ def spelling_matches(
     spelling: str, sounds: list[str], table: dict[str, tuple[tuple[str, ...], ...]]
 ) -> bool:
     """Whether the spelling, unit by unit, can stand for the sounds. A letter
-    written two or more times may stand for one long sound: saa, [sa:]."""
+    written two or more times may stand for one long sound: saa, [sa:]. ng is
+    always one unit: where Reef's n and g meet, a raised dot parts them."""
     longest = max(len(unit) for unit in table)
 
     @cache
@@ -2959,7 +2960,7 @@ def spelling_matches(
                     letter + run, sound + len(long)
                 ):
                     return True
-        for length in range(min(longest, len(rest)), 0, -1):
+        for length in range(min(longest, len(rest)), 1 if rest.startswith("ng") else 0, -1):
             for sequence in table.get(rest[:length], ()):
                 if tuple(sounds[sound : sound + len(sequence)]) == sequence and matches(
                     letter + length, sound + len(sequence)

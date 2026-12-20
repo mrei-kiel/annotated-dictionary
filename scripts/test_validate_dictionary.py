@@ -7019,7 +7019,7 @@ class ReefSpellingTests(unittest.TestCase):
             ("puk", "pùk", r"pUk\textcorner"), ("tsun", "tsun", r"\t{ts}un"), ("Anuk", "Anùk", r"a.nUk\textcorner"),
             ("txon", "don", "don"), ("syaw", "shaw", "Saw"), ("tsyal", "chal", r"\t{tS}al"),
             (r"a\cp{txkxe}", r"ad\cp{ge}", 'ad."gE'), ("kxitx", "gitx", "git'"), ("spxam", "spxam", "sp'am"),
-            (r"tìkan\cp{kxa}", r"tìkan\cp{ga}", 'tI.kan."ga'),
+            (r"tìkan\cp{kxa}", r"tìkan·\cp{ga}", 'tI.kan."ga'),
         ):
             with self.subTest(display=display):
                 entry = reef_head(display, "x", rf"\Reef{{{reef}}}{{{ipa}}} ")
@@ -7058,12 +7058,24 @@ class ReefRaisedDotTests(unittest.TestCase):
         return [message for check in (check_reef_forms, check_stress_colour) for _, message in check(macros)]
 
     def test_it_parts_n_and_g(self) -> None:
-        for reef in (r"tìkan·\cp{gan}", r"tìkan\cp{gan}"):
-            with self.subTest(reef):
-                self.assertEqual(self.errors(reef, 'tI.kan."gan'), [])
+        self.assertEqual(self.errors(r"tìkan·\cp{gan}", 'tI.kan."gan'), [])
         entry = reef_head(r"tìkan\cp{kxan}", self.IPA, r'\Reef{tìkan·\cp{gan}}{tI.kan."gan} ')
         self.assertEqual(ipa_findings(entry), [])
         self.assertEqual(ipa_errors(entry), [])
+
+    def test_n_and_g_not_parted_are_ng(self) -> None:
+        messages = self.errors(r"tìkan\cp{gan}", 'tI.kan."gan')
+        self.assertTrue(any("as Reef says it" in message for message in messages), messages)
+        self.assertEqual(len(mark_errors(r'\Sense{x \Spoken[Reef]{tìkangan}{tI.kan."gan}}')), 1)
+
+    def test_ng_itself_takes_no_dot(self) -> None:
+        for display, reef, ipa in (
+            (r"pxa\cp{ngang}", r"ba\cp{ngang}", 'ba."NaN'), (r"\cp{txan}ngal", r"\cp{dan}ngal", '"dan.Nal'),
+            (r"\cp{txing}kxe", r"\cp{ding}ge", '"diN.gE'),
+        ):
+            with self.subTest(display=display):
+                entry = reef_head(display, "x", rf"\Reef{{{reef}}}{{{ipa}}} ")
+                self.assertEqual(reef_form_errors(entry), [])
 
     def test_n_and_g_so_parted_are_not_ng(self) -> None:
         messages = self.errors(r"tìkan·\cp{gan}", 'tI.ka."Nan')
@@ -7087,7 +7099,7 @@ class ReefRaisedDotTests(unittest.TestCase):
     def test_a_reef_word_in_free_text_takes_it(self) -> None:
         self.assertEqual(mark_errors(r'\Sense{x \Spoken[Reef]{tìkan·gan}{tI.kan."gan}}'), [])
         self.assertEqual(len(mark_errors(r'\Sense{x \Spoken[Reef]{tìkan·gan}{tI.ka."Nan}}')), 1)
-        messages = mark_errors(r'\Sense{x \Spoken[Reef]{tì·kangan}{tI.kan."gan}}')
+        messages = mark_errors(r'\Sense{x \Spoken[Reef]{tì·kanan}{tI.ka."nan}}')
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("raised dot", messages[0])
 
