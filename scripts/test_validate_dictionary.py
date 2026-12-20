@@ -3141,6 +3141,42 @@ class SourceTests(unittest.TestCase):
         self.assertIn("'ln-f'", messages[2])
         self.assertIn("learnnavi.org", messages[2])
 
+    def test_an_archived_page_counts_as_on_the_site_it_was_archived_from(self) -> None:
+        archive = "https://web.archive.org/web/20100330233922/"
+        codes = LINKED_CODES.replace(
+            r"\DefineSite{web}",
+            r"\DefineSite{ppa}{ppa}{link to the archived "
+            r"\href{https://web.archive.org/web/20160315090625/http://www.pandorapedia.com/}{old one}}"
+            "\n" r"\DefineSite{web}",
+        )
+        keys = {
+            "ln-a": ("ln", archive + "http://www.learnnavi.org/docs/a.pdf"),
+            "ln-b": ("ln", archive + "http://eanaeltu.learnnavi.org/dicts/b.pdf"),
+            "b-c": ("b", archive + "https://naviteri.org/2010/06/c/"),
+            "wiki-d": ("wiki", archive + "https://wiki.learnnavi.org/D"),
+            "pp-e": ("pp", archive + "https://www.avatar.com/pandorapedia/e"),
+            "ppa-f": ("ppa", archive + "http://pandorapedia.com/navi/f"),
+            # another site's page, archived or not
+            "ln-g": ("ln", archive + "http://www.example.org/g"),
+            "ln-h": ("ln", archive + "https://wiki.learnnavi.org/H"),
+            "b-i": ("b", archive + "https://learnnavi.org/i"),
+            "pp-j": ("pp", archive + "http://pandorapedia.com/navi/j"),
+            # a site that links an archive takes archived pages only
+            "pp-k": ("pp", "https://www.avatar.com/pandorapedia/k"),
+        }
+        messages = source_errors(
+            "".join(rf"\DefineSource{{{key}}}{{{site}}}{{{url}}}{{2010}}" for key, (site, url) in keys.items()),
+            citing(*keys),
+            codes,
+        )
+        self.assertEqual(len(messages), 5, messages)
+        for message, (key, host) in zip(messages, (
+            ("ln-g", "learnnavi.org"), ("ln-h", "'wiki'"), ("b-i", "naviteri.org"),
+            ("pp-j", "avatar.com"), ("pp-k", "web.archive.org"),
+        )):
+            self.assertIn(repr(key), message)
+            self.assertIn(host, message)
+
     def test_web_takes_no_page_on_a_host_another_site_links(self) -> None:
         messages = source_errors(
             r"\DefineSource{web-example-a}{web}{https://www.example.org/a}{2010}"

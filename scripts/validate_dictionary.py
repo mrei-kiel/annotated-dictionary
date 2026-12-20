@@ -4937,6 +4937,11 @@ def page_host(url: str) -> str:
     return re.sub(r"^www\.", "", urlsplit(url).hostname or "")
 
 
+def live_host(url: str) -> str:
+    """The host a URL itself names."""
+    return urlsplit(url).hostname or ""
+
+
 def on_host(host: str, domain: str) -> bool:
     """Whether a host is the domain or one of its subdomains."""
     return host == domain or host.endswith(f".{domain}")
@@ -5075,14 +5080,17 @@ def check_site_host(key: str, site: str, url: str, links: dict[str, str]) -> Ite
     """A source's URL on the host its site links or a subdomain of it, unless
     another site links that subdomain (ln takes all of learnnavi.org but the
     wiki). The general site takes any page but one on a host a site with a
-    code of its own links, archived or not."""
+    code of its own links. An archived page counts as on the host it was
+    archived from, on any site; a site whose link is to an archive takes
+    archived pages only."""
     if site == GENERAL_SITE:
         host = page_host(url)
         domains = {code: page_host(link) for code, link in links.items() if code != site}
         owner = closest_site(host, domains)
     elif site in links:
-        host = urlsplit(url).hostname or ""
-        domains = {code: urlsplit(link).hostname or "" for code, link in links.items()}
+        host_of = page_host if ARCHIVE_PATTERN.match(url) else live_host
+        host = host_of(url)
+        domains = {code: host_of(link) for code, link in links.items()}
         domain = domains.pop(site)
         if not on_host(host, domain):
             yield f"source {key!r}: its URL is not on {domain}, where its site {site!r} links"
