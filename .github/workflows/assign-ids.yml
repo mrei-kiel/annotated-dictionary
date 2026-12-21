@@ -1,0 +1,92 @@
+name: Assign IDs
+
+# After each push to master: an ID for every new headword, form, variant,
+# sense and example sentence (scripts/assign_ids.py, docs/stable-ids-and-audio.md),
+# committed as "IDs for new entries", then the validator with IDs required.
+# A commit pushed with the workflow's own token starts no workflow, so the
+# job never runs on its own commit, and "Validate and build dictionary" does
+# not run on it either: the validator runs here instead, and as IDs print
+# nothing, the PDF is that of the commit pushed.
+on:
+  push:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+# one run at a time on a branch, each reading the branch as the last left it
+concurrency:
+  group: assign-ids-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  assign-ids:
+    name: IDs for new entries
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      # the branch as it stands when the job starts, not the pushed commit,
+      # so that a rerun reads what has been pushed since; all history, so the
+      # commit before the push can be read
+      - name: Check out the branch
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      # The revision compared with tells copies from originals and the IDs
+      # deleted, to retire. It is the last commit of this job on the branch,
+      # so that a push whose run failed or was cancelled (only one run waits
+      # in the group; an older waiting one is dropped) is read by the next
+      # run; a push whose run found nothing to do brought no copy, deletion or
+      # new part. Before the first such commit, it is the commit before the
+      # push. A first push of a branch has none (all zeros), and a forced push
+      # may leave one the clone lacks: then only the missing IDs are given,
+      # copies are only reported, and the validation below fails until a
+      # person gives the copies new IDs. Warnings show on the run's summary.
+      - name: Assign IDs
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          previous="$(git log -1 --format=%H --author='github-actions\[bot\]' --grep='^IDs for new entries$' HEAD)"
+          if [[ -z "$previous" ]] && ! [[ "$BEFORE" =~ ^0+$ ]] && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            previous="$BEFORE"
+          fi
+          warnings="$RUNNER_TEMP/assign-ids-warnings.txt"
+          status=0
+          if [[ -z "$previous" ]]; then
+            echo "No revision to compare with: IDs given, copies only reported, none retired."
+            python3 scripts/assign_ids.py 2> "$warnings" || status=$?
+          else
+            echo "Compared with $previous."
+            python3 scripts/assign_ids.py --previous "$previous" 2> "$warnings" || status=$?
+          fi
+          sed 's/^/::warning::/' "$warnings"
+          exit "$status"
+
+      # If the branch moved since the checkout, the push is refused and the
+      # job fails: rerun it, and it starts from the branch as it then stands.
+      - name: Commit and push the IDs
+        shell: bash
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          if [[ -z "$(git status --porcelain -- '*.tex' retired-ids.txt)" ]]; then
+            echo "Every part has its ID: nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- '*.tex'
+          if [[ -f retired-ids.txt ]]; then
+            git add -- retired-ids.txt
+          fi
+          git commit -m "IDs for new entries"
+          git push origin "HEAD:refs/heads/${BRANCH}"
+
+      - name: Validate with IDs required
+        run: python3 scripts/validate_dictionary.py --require-ids

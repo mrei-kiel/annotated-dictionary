@@ -1,0 +1,13 @@
+% Entries with IDs print exactly as without them: the letter ids_letter.tex
+% is read through \DictionaryLetters, so the dry run and the redirects meet
+% its IDs too, and built once as it stands and once from a copy without its
+% \Id{..}s; test_dictionary_sty.py compares the two PDFs page by page. Built
+% twice, so the .aux has been read.
+\documentclass[a4paper,11pt]{report}
+\usepackage{dictionary}
+\DefineSite{b}{b}{blog}
+\DefineSource{k}{b}{https://example.org/}
+\DefineSource{kk}{b}{https://example.org/kk}
+\begin{document}
+\DictionaryLetters{ids_letter}
+\end{document}

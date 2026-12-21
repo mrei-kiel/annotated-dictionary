@@ -86,12 +86,20 @@ class Built:
         return result.stdout.decode("utf-8")
 
 
-def build(directory: Path, document: str, passes: int = 1, job: str | None = None, before: str = "") -> Built:
+def build(
+    directory: Path,
+    document: str,
+    passes: int = 1,
+    job: str | None = None,
+    before: str = "",
+    inputs: tuple[Path, ...] = (),
+) -> Built:
     """pdflatex on sty_regression/<document>.tex, the repository's dictionary.sty
-    found first; `before` is TeX set ahead of the document."""
+    found first; `before` is TeX set ahead of the document; files in the
+    folders `inputs` are found before sty_regression's."""
     job = job or document
     environment = dict(os.environ)
-    environment["TEXINPUTS"] = os.pathsep.join([str(DOCUMENTS), str(REPO), ""])
+    environment["TEXINPUTS"] = os.pathsep.join([*map(str, inputs), str(DOCUMENTS), str(REPO), ""])
     # log lines whole, as the repository's TinyTeX writes them; TeX Live wraps at 79
     environment["max_print_line"] = "10000"
     command = [
@@ -258,6 +266,52 @@ class DictionaryStyTest(unittest.TestCase):
             self.assertTrue(links)
             for link in links:
                 self.assertEqual([float(n) for n in link["/Border"]], [0, 0, 0])
+
+    def test_ids_print_nothing(self) -> None:
+        from assign_ids import strip_ids
+        from validate_dictionary import ID_PATTERN
+
+        letter = (DOCUMENTS / "ids_letter.tex").read_text(encoding="utf-8")
+        self.assertEqual(len(ID_PATTERN.findall(letter)), 27)
+        plain = self.directory / "plain"
+        plain.mkdir()
+        (plain / "ids_letter.tex").write_text(strip_ids(letter), encoding="utf-8")
+        self.assertNotIn("\\Id", (plain / "ids_letter.tex").read_text(encoding="utf-8"))
+        with_ids = build(self.directory, "ids", passes=2)
+        without = build(self.directory, "ids", passes=2, job="ids-plain", inputs=(plain,))
+        self.assertEqual(with_ids.returncode, 0, with_ids.log[-2000:])
+        self.assertEqual(without.returncode, 0, without.log[-2000:])
+        # each built from its own letter
+        def path_in(path: Path, built: Built) -> bool:
+            return str(path).replace("\\", "/").lower() in built.log.replace("\\", "/").lower()
+
+        self.assertTrue(path_in(plain / "ids_letter.tex", without))
+        self.assertFalse(path_in(plain, with_ids))
+
+        def pages(built: Built) -> list[tuple[bytes, list[str]]]:
+            reader = pypdf.PdfReader(built.base.with_suffix(".pdf"))
+            return [
+                (
+                    page.get_contents().get_data(),
+                    [repr(sorted((key, str(value)) for key, value in a.get_object().items())) for a in page.get("/Annots", [])],
+                )
+                for page in reader.pages
+            ]
+
+        # every page's text and links in the same places, the redirects
+        # (the variants' labels carried past an ID) and the first appearance too
+        self.assertEqual(pages(with_ids), pages(without))
+        solid = re.sub(r"\s+", "", with_ids.text())
+        for printed in (
+            "(shorttame[ˈta.mɛ]ortzapxe,pl.tay)n.i.thing,item.",
+            "tzapxeshort:taaa.",
+            "male name.i.Tela.Tight.".replace(" ", ""),
+            "(agentive)short,agent.telal[tbl]",
+            "adj.i.firstgloss.bii.Tiri.Second.",
+        ):
+            with self.subTest(printed):
+                self.assertIn(printed, solid)
+        self.assertNotIn("q7k2xm", with_ids.text())
 
     def test_hyphens_in_english(self) -> None:
         built = build(self.directory, "hyphens")
