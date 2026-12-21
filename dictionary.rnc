@@ -379,7 +379,8 @@ Sense =
     Variant?,
     Control?,
     (text | gloss.inline)*,
-    (Example | Use | Synonym | SeeAlso | Opposite | text | emph | Ref)*
+    (Example | Use)*,
+    (Synonym | SeeAlso | Opposite)*
   }
 
 Use =
