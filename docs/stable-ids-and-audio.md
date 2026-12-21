@@ -107,6 +107,6 @@ This means:
 
 The infix markers of a verb (`ˈt·a.ɾ·on`) and the affix dots (`.ti`) are notation, not sound: they are dropped before matching.
 
-## Open question
+### Sentences
 
-1. How is a recording of an example sentence keyed: by the sentence's ID, or by its Na'vi text, as a word's recording is keyed by its IPA?
+Keying a sentence's recording by its pronunciation would first need an IPA for every sentence, written to the same standard as the words', which is more than the dictionary does. No sentence audio is planned. If it comes, a recording attaches to the sentence's ID.
