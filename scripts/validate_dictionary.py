@@ -483,6 +483,12 @@ COPYABLE_IPA = (
 IRREGULAR_INFIXES = ('"z*EN*.kE',)
 # The verbs a phrase is made a verb with, unstressed in it (IPA, marks dropped).
 LIGHT_VERBS = ("si", "tIN", "slu")
+# A ke that negates a si verb, before si, takes the stress from the word before
+# it, which then has none of its own: pamrel ke si [pam.REl "kE si], kekem ke
+# si (William Annis's notes of Dr. Frommer's workshop, 2010-10-09, "with a
+# shift in accent to ke from pam<u>rel</u>"; naviteri.org, 2012-03-31, "the
+# stress pattern with negative si-constructions is KE si"). Only that word.
+NEGATING_KE = '"kE'
 IPA_VOWELS = ("a", "E", "I", "i", "o", "u", "U", FOREST_U, r"\ae", REEF_AE, r"\s{r}", r"\s{l}")
 # Pronunciations the owner has confirmed with \-.
 MARKED_PRONUNCIATIONS: tuple[str, ...] = ()
@@ -2713,12 +2719,23 @@ def check_stress_places(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
             )
 
 
+def before_negating_ke(words: list[str], index: int) -> bool:
+    """Whether the word at index stands directly before a stressed ke that
+    stands before si, which takes its stress (NEGATING_KE)."""
+    return (
+        index + 2 < len(words)
+        and words[index + 1] == NEGATING_KE
+        and re.sub(r'["*]|\{\}', "", words[index + 2]) == "si"
+    )
+
+
 def check_stresses(
     macro: Macro, ipa: str, needs_stress: bool, allowed: int = 1
 ) -> Iterator[tuple[Macro, str]]:
     """A stress on each word of two syllables or more where needs_stress, but
-    in a fragment starting or ending in . or -, or a pronunciation labelled
-    stress unknown, which has none; allowed primary stresses and one
+    in a fragment starting or ending in . or -, a pronunciation labelled
+    stress unknown, which has none, or the word before a negating ke
+    (NEGATING_KE); allowed primary stresses and one
     secondary per word at most, save the TWO_STRESS_WORDS."""
     unknown = macro.option == STRESS_UNKNOWN
     if unknown and '"' in ipa:
@@ -2727,12 +2744,13 @@ def check_stresses(
             "drop the stress or the label"
         )
     yield from check_stress_places(macro, ipa)
-    for word in ipa_words(ipa):
+    words = list(ipa_words(ipa))
+    for index, word in enumerate(words):
         fragment = word.startswith((".", "-")) or word.endswith((".", "-"))
         if (
             '"' not in word
             and needs_stress
-            and not (fragment or unknown)
+            and not (fragment or unknown or before_negating_ke(words, index))
             and len(list(ipa_syllables(word))) > 1
         ):
             yield macro, (
@@ -2799,6 +2817,8 @@ def check_light_verb_stress(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str
         )
     if re.sub(r'["*]|\{\}', "", word) == "si":
         partner = 0
+        if partner == light[0] - 2 and before_negating_ke(words, partner):
+            return  # the negating ke carries the stress (NEGATING_KE)
     elif len(words) == 2:
         partner = 1 - light[0]
     else:
@@ -3220,6 +3240,12 @@ STOP_BETWEEN_VOWELS_PATTERN = re.compile(rf"(?<=[{NAVI_VOWELS}])'(?=[{NAVI_VOWEL
 # Reef forms spelled otherwise than their head, by the Reef spelling: pe+ before
 # 'e keeps both vowels (peeginùm).
 REEF_SPELLED_OTHERWISE = {"peeginùm": "pekxinum"}
+# A word that does not keep the lax ù of the word in its \Etymology: Dr.
+# Frommer's list of u and ù (naviteri.org, 2023-07-23, "The complete u/ù
+# list for Reef Na'vi") has mùnge, kämùnge, zamùnge and sämùnge, but
+# muwìntxu. Reef has ù in open syllables that end no word too (2023-01-13),
+# so its open syllable does not explain it. This word alone.
+LAX_U_LOST = {"muwìntxu": "munge"}
 # The letters a Reef spelling may write for its head's: the voiced stops for
 # the ejectives, sh and ch for sy and tsy. Whether a Reef form writes them is
 # read from its IPA, which its spelling spells.
@@ -3414,6 +3440,8 @@ def check_reef_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             if rimes_of(by_spelling.get(part)):
                 return f"{part!r}, a word of the phrase"
         for etymon in etymons.get(id(head), []):
+            if LAX_U_LOST.get(word) == anchor_of(etymon):
+                continue
             if keeps_rime(ipa, rimes_of(etymon)):
                 return f"{anchor_of(etymon)!r} in its \\Etymology"
         return None

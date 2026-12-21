@@ -1445,6 +1445,24 @@ class SiVerbStressTests(unittest.TestCase):
                 self.assertEqual(len(messages), errors, messages)
 
 
+class NegatingKeStressTests(unittest.TestCase):
+    def test_word_before_a_negating_ke_may_have_no_stress(self) -> None:
+        for ipa in ('kE.kEm "kE s*i', 'pam.REl "kE si'):
+            with self.subTest(ipa=ipa):
+                self.assertEqual(ipa_errors(ipa_entry(ipa, grammar="vin.")), [])
+
+    def test_only_the_word_before_a_stressed_ke_before_si(self) -> None:
+        for ipa in (
+            "kE.kEm kE s*i",  # ke unstressed
+            'kE.kEm "kE',  # no si after ke
+            'kE.kEm "kE "ka.ma',  # no si after ke
+            'ka.ma kE.kEm "kE s*i',  # not the word directly before ke
+        ):
+            with self.subTest(ipa=ipa):
+                messages = [m for m in ipa_errors(ipa_entry(ipa, grammar="vin.")) if "stress" in m]
+                self.assertTrue(messages, ipa)
+
+
 class ReefInfixTests(unittest.TestCase):
     def test_reef_form_of_a_marked_verb_repeats_its_marks(self) -> None:
         bad = ipa_entry(r'k\ae."m*u.N*E', grammar="vtr.", body=r'\Reef{kämùnge}{k\ae."mU.NE} ')
@@ -7190,6 +7208,18 @@ class ReefDerivedTests(unittest.TestCase):
     def test_headword_that_lost_the_lax_syllable_passes(self) -> None:
         derived = reef_head(r"\cp{pu}kan", '"pu.kan', "", r" \Etymology{puk}")
         self.assertEqual(reef_form_errors(PUK, derived), [])
+
+    def test_muwintxu_alone_need_not_keep_the_lax_u_of_munge(self) -> None:
+        # Frommer's u/ù list has mùnge, kämùnge, zamùnge, sämùnge, but muwìntxu.
+        munge = reef_head(r"\cp{mu}nge", '"mu.NE', r'\Reef{\cp{mù}nge}{"mU.NE} ')
+        muwintxu = reef_head(
+            r"muwìn\cp{txu}", """mu.wIn."t'u""", r"""\Reef{muwìn\cp{du}}{mu.wIn."du} """, r" \Etymology{munge}"
+        )
+        self.assertEqual(reef_form_errors(munge, muwintxu), [])
+        other = reef_head(r"mu\cp{wan}", 'mu."wan', r'\Reef{mu\cp{wan}}{mu."wan} ', r" \Etymology{munge}")
+        messages = reef_form_errors(munge, other)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("no lax U", messages[0])
 
 
 class ReefSaidOtherwiseTests(unittest.TestCase):
