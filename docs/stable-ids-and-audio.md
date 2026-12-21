@@ -101,7 +101,7 @@ So IDs are assigned by CI after the push:
 
 1. **On a push to `master`**, a CI job gives every new headword, form, variant, sense and example sentence an ID (a new copy of a sentence already in the dictionary gets that sentence's ID), commits the change ("IDs for new entries") and then runs the validator with IDs required.
 2. **Before the next edit, pull.** That brings the IDs in. Since an ID sits on its own line in an entry that was just written, it conflicts only if that same entry was edited again before pulling.
-3. **Copies.** An entry copied as a template brings its IDs with it. The job keeps the ID on the entry that held it before and gives the copy a new one.
+3. **Copies.** An entry copied as a template brings its IDs with it: delete the copy's `\Id` lines, and the job gives it new ones after the push. A copy that keeps them fails the validator on every branch, the message saying which `\Id` to delete. Pushed to `master` regardless, the job keeps the ID on the entry that held it before and gives the copy a new one.
 4. **Deletions.** An ID that disappears from `master` is added to `retired-ids.txt` by the job. A merged word needs its `old -> new` pointer written by hand, since only a person knows which entry absorbed which.
 5. **Locally**, anyone with Python can run the same script (`scripts/assign_ids.py`) before committing. The CI job then finds nothing to do.
 
@@ -111,8 +111,9 @@ The job needs write access to `master` (`contents: write`, and an exception if `
 
 - Every ID is well formed, stands where it belongs, names one thing, is unique, and is not in `retired-ids.txt`; the copies of an example sentence share one ID, and two different sentences never do.
 - Each line of `retired-ids.txt` is an ID or `old -> new`, `new` an ID in use.
-- On branches and pull requests, a missing ID is counted in the summary line but passes, since CI assigns it after the merge; so is an ID shared where it should not be, as by an entry copied with its IDs, since CI gives the copy new ones.
-- On `master`, after the job has run, both are errors (`--require-ids`).
+- An ID shared where it should not be, as by an entry copied with its IDs, is an error on every branch.
+- On branches and pull requests, a missing ID is counted in the summary line but passes: IDs are generated only on `master`, after the push, so that no two branches hand out IDs that later conflict.
+- On `master`, after the job has run, a missing ID is an error too (`--require-ids`).
 
 ## The exporter
 

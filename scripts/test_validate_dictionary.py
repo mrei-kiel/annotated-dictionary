@@ -6610,20 +6610,20 @@ class IdTests(unittest.TestCase):
         self.assertEqual(id_errors(*lines)[0], [])
 
     def shared(self, lines: list[str]) -> list[tuple[int, str]]:
-        """The errors of lines with IDs required; without, none, each counted."""
+        """The errors of lines, the same whether IDs are required or not."""
         errors, report = id_errors(*lines)
-        self.assertEqual(errors, [])
         required, _ = id_errors(*lines, require=True)
-        self.assertEqual(report.shared, len(required))
-        return required
+        self.assertEqual(errors, required)
+        self.assertEqual(report.shared, len(errors))
+        return errors
 
     def test_two_items_never_share_an_id_but_a_sentences_copies_do(self) -> None:
-        # counted on a branch, where a copy keeps the ID it was copied with
-        # until CI gives it a new one; an error where IDs are required
+        # an error on every branch: a copy drops its \Id lines
         errors = self.shared([line.replace(r"\Id{7a7a7a}", r"\Id{4a4a4a}") for line in WITH_IDS])
         self.assertEqual(len(errors), 1, errors)
         self.assertEqual(errors[0][0], 17)
         self.assertIn(r"the ID 4a4a4a of the \Sense at 18_k.tex:8", errors[0][1])
+        self.assertIn(r"a copied entry drops its \Id lines", errors[0][1])
         # two sentences
         errors = self.shared([line.replace(r"\Id{6a6a6a}", r"\Id{5a5a5a}") for line in WITH_IDS])
         self.assertEqual(len(errors), 1, errors)
@@ -6676,14 +6676,15 @@ class IdTests(unittest.TestCase):
         self.assertEqual(status, 1, output)
         self.assertIn(r"10_t.tex:4: error: \Headword without an ID", output)
         self.assertIn("4 error(s)", output)
-        # an ID copied with its entry: counted, an error when required
+        # an ID copied with its entry: an error whether required or not
         entry = MainTests.ENTRY.replace("  % kxu\n", "  % kxu\n  \\Id{2k2k2k}\n").replace("  % ta\n", "  % ta\n  \\Id{2k2k2k}\n")
+        for arguments in ((), ("--require-ids",)):
+            with self.subTest(arguments):
+                status, output = MainTests.run_main(self, entry, *arguments)
+                self.assertEqual(status, 1, output)
+                self.assertIn(r"10_t.tex:12: error: \Headword has the ID 2k2k2k of the \Headword at 10_t.tex:5", output)
         status, output = MainTests.run_main(self, entry)
-        self.assertEqual(status, 0, output)
-        self.assertIn("sources and 2 IDs (2 without an ID, 1 with an ID shared) checked", output)
-        status, output = MainTests.run_main(self, entry, "--require-ids")
-        self.assertEqual(status, 1, output)
-        self.assertIn(r"10_t.tex:12: error: \Headword has the ID 2k2k2k of the \Headword at 10_t.tex:5", output)
+        self.assertIn("sources and 2 IDs (2 without an ID) checked", output)
 
     def test_main_passes_with_ids_required_after_the_assigner(self) -> None:
         import assign_ids

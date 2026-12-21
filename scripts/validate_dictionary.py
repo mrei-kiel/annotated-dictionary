@@ -7165,9 +7165,10 @@ def check_ids(
     macros): each well formed, standing where it belongs and naming one
     item; no two items with one ID but the copies of a sentence, which share
     one, two sentences never; none retired; retired-ids.txt's lines an ID or
-    old -> new, new an ID in use. A missing ID, and one shared where it
-    should not be, are counted, errors only if required: CI gives the one,
-    and a copy a new ID, after the push to master."""
+    old -> new, new an ID in use. One shared where it should not be is an
+    error on every branch: a copy drops its \\Id lines. A missing ID is
+    counted, an error only if required: CI gives it after the push to
+    master, and only there, so that no two branches assign IDs."""
     errors: list[tuple[Macro | Location, str]] = []
     shared: list[tuple[Macro | Location, str]] = []
     holders: defaultdict[str, list[Macro]] = defaultdict(list)
@@ -7194,12 +7195,13 @@ def check_ids(
                     shared.append((macro, (
                         f"\\{macro.name} {spelling(macro.arguments[0].text)!r} has the ID {value} of another sentence, "
                         f"{spelling(first.arguments[0].text)!r} ({first.path.name}:{first.line}): "
-                        "two sentences never share one"
+                        "two sentences never share one; delete the copied \\Id, CI gives the sentence its own"
                     )))
             else:
                 shared.append((macro, (
                     f"\\{macro.name} has the ID {value} of the \\{first.name} at {first.path.name}:{first.line}: "
-                    "an ID names one headword, form, variant, sense or sentence"
+                    "an ID names one headword, form, variant, sense or sentence; "
+                    "a copied entry drops its \\Id lines, CI gives it new ones"
                 )))
     copies: dict[str, dict[str, Macro]] = defaultdict(dict)
     for value, macros in holders.items():
@@ -7212,7 +7214,8 @@ def check_ids(
             for other_value, macro in others:
                 shared.append((macro, (
                     f"\\{macro.name} {spelling(macro.arguments[0].text)!r} has the ID {other_value}, "
-                    f"its copy at {first.path.name}:{first.line} {value}: the copies of a sentence share one"
+                    f"its copy at {first.path.name}:{first.line} {value}: the copies of a sentence share one; "
+                    "delete this \\Id, CI gives the copy the sentence's"
                 )))
     retired, malformed = read_retired(retired_text)
     retired_path = Path(RETIRED_IDS)
@@ -7234,13 +7237,13 @@ def check_ids(
                     f"\\{macro.name} has the ID {value}, retired ({RETIRED_IDS}:{listed[value]}): "
                     "an ID is never used again"
                 )))
+    errors.extend(shared)
     missing = [macro for macro in items if id(macro) not in named]
     if require:
         for macro in missing:
             errors.append((macro, (
                 f"\\{macro.name} without an ID: CI gives it one after the push to master (scripts/assign_ids.py)"
             )))
-        errors.extend(shared)
     return IdReport(errors, len(items), len(missing), len(shared))
 
 
@@ -7262,9 +7265,9 @@ def report_error(reference: Reference | Macro | Location, message: str) -> None:
 
 def main(arguments: list[str], repository: Path | None = None) -> int:
     """Errors fail the run; notices never do: a normal run prints their count,
-    --notices prints each. A part of a letter without an ID, or with one
-    shared, is counted, and an error under --require-ids (CI on master,
-    after assigning them). The
+    --notices prints each. A part of a letter without an ID is counted, and
+    an error under --require-ids (CI on master, after assigning them); an
+    ID shared where it should not be is an error everywhere. The
     repository is this script's, unless given."""
     unknown = [argument for argument in arguments if argument not in ("--notices", "--require-ids")]
     if unknown:
@@ -7494,13 +7497,8 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         f"pronunciations, {word_types} word types, {examples} examples, "
         f"{sources} sources and {id_report.items - id_report.missing} IDs"
     )
-    unassigned = [
-        f"{count} {what}"
-        for count, what in ((id_report.missing, "without an ID"), (id_report.shared, "with an ID shared"))
-        if count and not require_ids
-    ]
-    if unassigned:
-        checked += f" ({', '.join(unassigned)})"
+    if id_report.missing and not require_ids:
+        checked += f" ({id_report.missing} without an ID)"
     if notices:
         hint = "" if show_notices else "; run with --notices to list them"
         kinds = ", ".join(f"{count} {kind}" for kind, count in notices.items())
