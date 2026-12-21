@@ -1,6 +1,7 @@
 .DS_Store
 *.aux
 *.log
+*.dxc
 00_dict.synctex.gz
 /PDF Versionen
 missing-targets-2026-06-23-20-00-18.csv

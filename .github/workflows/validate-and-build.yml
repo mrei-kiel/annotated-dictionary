@@ -43,12 +43,20 @@ jobs:
             --url "$build_url" \
             --output build-artifact.tex
 
-      # pypdf for the checks on the built PDF and their tests
-      - name: Set up Python with pypdf
+      # pypdf for the checks on the built PDF and their tests; lxml and
+      # rnc2rng for the data file's schema
+      - name: Set up Python with pypdf, lxml and rnc2rng
         shell: bash
         run: |
           python3 -m venv "$RUNNER_TEMP/build-checks"
-          "$RUNNER_TEMP/build-checks/bin/pip" install --quiet pypdf
+          "$RUNNER_TEMP/build-checks/bin/pip" install --quiet pypdf lxml rnc2rng
+
+      # the schema's errors are the plainest: first
+      - name: Check dictionary.xml against its schema
+        run: '"$RUNNER_TEMP/build-checks/bin/python" scripts/check_schema.py'
+
+      - name: Check dictionary.xml is laid out
+        run: python3 scripts/format_dictionary.py --check
 
       # dictionary.sty's tests run with the compile, where pdflatex is
       - name: Test dictionary scripts
