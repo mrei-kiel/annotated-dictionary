@@ -176,10 +176,15 @@ LIST_SYMBOLS = {
 # block of the form's, a part's in a scoped block. Each names a part of the
 # word the line's page gives: plain, the line adds to that part (the first
 # plain line its first statement); X changed, it replaces or corrects an
-# earlier statement of it. register: the label coll., formal, slang, derog.
+# earlier statement of it; X confirmed, a text of Frommer's confirms part X,
+# which until then rested only on pages not his own (the Guide, a game, the
+# film, a members' page, a compound read as dividing) or on his own proposal
+# now made official: it needs an earlier line of the block giving X, or an
+# unchecked one, as X changed does; the plain confirmed, which said not
+# which part, is gone. register: the label coll., formal, slang, derog.
 # and the like; usage, how the word is used; explained, beyond its gloss.
 # A line's reasons stand in this order: the plain parts, the changed ones,
-# confirmed (Frommer confirms the word or makes his proposal official),
+# the confirmed ones (each in the table's order),
 # copy (the page quotes or copies the wording of a lost page cited on an
 # earlier line of the block, the evidence for what that line gives; never
 # first, and alone it gives no part); unchecked (audio or video for the owner
@@ -191,13 +196,16 @@ SOURCE_PARTS = (
     "stress", "colloquial pronunciation", "Reef", "variant", "form", "usage", "register",
 )
 CHANGED = " changed"
-CONFIRMED = "confirmed"
+CONFIRMED = " confirmed"
+# The reason that said Frommer confirmed the word, not which part of it.
+PLAIN_CONFIRMED = CONFIRMED.strip()
 COPY = "copy"
 UNCHECKED = "unchecked"
 SOURCE_REASONS = (
     SOURCE_PARTS
     + tuple(part + CHANGED for part in SOURCE_PARTS if part != "explained")
-    + (CONFIRMED, COPY, UNCHECKED)
+    + tuple(part + CONFIRMED for part in SOURCE_PARTS)
+    + (COPY, UNCHECKED)
 )
 WORD_TYPE = "word type"
 WORD_TYPE_AS = f"{WORD_TYPE} as"
@@ -5490,9 +5498,9 @@ def check_scope(
     return found[0]
 
 
-# Each reason's place in a line: the plain parts, the changed ones,
-# confirmed, copy, in SOURCE_REASONS' order; unchecked, standing alone, has
-# none.
+# Each reason's place in a line: the plain parts, the changed ones, the
+# confirmed ones, copy, in SOURCE_REASONS' order; unchecked, standing alone,
+# has none.
 REASON_PLACES = {reason: place for place, reason in enumerate(SOURCE_REASONS) if reason != UNCHECKED}
 # The lines a \Sources block holds.
 SOURCE_LINES = ("SourceFor", "SourceUnknown")
@@ -5636,9 +5644,20 @@ def check_source_lines(
                     f"\\SourceFor{{{key}}}: {item!r}: a later page that changes the word type "
                     f"gives '{WORD_TYPE}{CHANGED}', without its label"
                 )
+            elif (page_label(item) or "").endswith(CONFIRMED):
+                yield line, (
+                    f"\\SourceFor{{{key}}}: {item!r}: a later page that confirms the word type "
+                    f"gives '{WORD_TYPE}{CONFIRMED}', without its label"
+                )
+            elif item == PLAIN_CONFIRMED:
+                yield line, (
+                    f"\\SourceFor{{{key}}}: the plain {PLAIN_CONFIRMED!r} is gone: name each part the "
+                    f"page confirms, 'spelling{CONFIRMED}', 'meaning{CONFIRMED}', "
+                    f"'{WORD_TYPE}{CONFIRMED}' and the like, or drop it where it confirms none"
+                )
             elif reason_known_as(item) not in SOURCE_REASONS:
                 yield line, f"\\SourceFor{{{key}}}: unknown reason {item!r}; one of {', '.join(SOURCE_REASONS)}"
-            elif own is not None and item.removesuffix(CHANGED) == own:
+            elif own is not None and item.removesuffix(CHANGED).removesuffix(CONFIRMED) == own:
                 yield line, (
                     f"\\SourceFor{{{key}}}: {item!r} in the block of that part: the block already says "
                     "the page gives it; drop it"
@@ -5651,7 +5670,7 @@ def check_source_lines(
         if placed != ordered:
             yield line, (
                 f"\\SourceFor{{{key}}}: reasons in the table's order, the plain parts, the changed "
-                f"ones, confirmed, copy: {', '.join(ordered)}"
+                f"ones, the confirmed ones, copy: {', '.join(ordered)}"
             )
         if UNCHECKED in named and COPY in named:
             yield line, (
@@ -5676,12 +5695,15 @@ def check_history(
 ) -> Iterator[tuple[Macro, str]]:
     """A converted block's lines as its part's history: spelling, stress and
     pronunciation plain on one line at most, X changed after a line giving
-    plain X (or an unchecked one), and the lines in date order: a line out of
+    plain X (or an unchecked one), X confirmed after a line giving X, plain
+    or changed (or an unchecked one), so never on the block's first line,
+    and the lines in date order: a line out of
     place only where its earliest day comes after the latest of a line below
     it, a line whose source's date is an error at its definition left out.
     The block's own part is
     check_source_lines' to report."""
     given: dict[str, Macro] = {}  # each part given plain, at its first line
+    stated: set[str] = set()  # each part given plain or changed
     unchecked = False
     for line in lines:
         key = line.arguments[0].text.strip()
@@ -5702,9 +5724,19 @@ def check_history(
                         "change replaces an earlier statement of the part in the same block, "
                         "or follows an unchecked line"
                     )
+            elif item.endswith(CONFIRMED) and item in SOURCE_REASONS and not unchecked and item != f"{own}{CONFIRMED}":
+                part = item.removesuffix(CONFIRMED)
+                if part not in stated:
+                    yield line, (
+                        f"\\SourceFor{{{key}}}: {item!r} with no line before it giving {part!r}: a "
+                        "page confirms what an earlier line of the same block gave, or what an "
+                        "unchecked line before it gave"
+                        + (", never on a block's first line" if line is lines[0] else "")
+                    )
         for item in map(reason_known_as, items):
             if item in SOURCE_PARTS:
                 given.setdefault(item, line)
+            stated.add(item.removesuffix(CHANGED))
         unchecked = unchecked or UNCHECKED in items
     dated = [(line, dates[key]) for line in lines if (key := line.arguments[0].text.strip()) in dates]
     for index, (line, (written, (earliest, _))) in enumerate(dated):

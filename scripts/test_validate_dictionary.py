@@ -3456,9 +3456,10 @@ class SourceHistoryTests(unittest.TestCase):
                 "colloquial pronunciation", "Reef", "variant", "form", "usage", "register",
             )
         )
+        confirmed = ", ".join(f"{part} confirmed" for part in plain.split(", "))
         self.assertEqual(
             history_errors(
-                rf"\Sources{{\SourceFor{{b-w}}{{{plain}}} \SourceFor{{b-x}}{{{plain.replace('spelling, ', '').replace('pronunciation, stress, ', '')}, {changed}, confirmed}}}}"
+                rf"\Sources{{\SourceFor{{b-w}}{{{plain}}} \SourceFor{{b-x}}{{{plain.replace('spelling, ', '').replace('pronunciation, stress, ', '')}, {changed}, {confirmed}}}}}"
             ),
             [],
         )
@@ -3470,7 +3471,10 @@ class SourceHistoryTests(unittest.TestCase):
             )
 
     def test_reasons_stand_in_the_tables_order(self) -> None:
-        for reasons in ("meaning, explained", "meaning changed, usage", "confirmed, meaning", "stress changed, meaning changed"):
+        for reasons in (
+            "meaning, explained", "meaning changed, usage", "meaning confirmed, meaning",
+            "stress changed, meaning changed", "meaning confirmed, stress changed", "stress confirmed, meaning confirmed",
+        ):
             with self.subTest(reasons):
                 self.assert_one_error(
                     rf"\Sources{{\SourceFor{{b-w}}{{spelling, meaning, stress}} \SourceFor{{b-x}}{{{reasons}}}}}",
@@ -3486,7 +3490,7 @@ class SourceHistoryTests(unittest.TestCase):
         # the lost page's line first, giving what its text gave; the page
         # still showing its wording after it, a copy alone or with what it
         # adds itself, never counted as only repeating that line
-        for reasons in ("copy", "usage, copy", "usage, meaning changed, confirmed, copy"):
+        for reasons in ("copy", "usage, copy", "usage, meaning changed, spelling confirmed, copy"):
             with self.subTest(reasons):
                 self.assertEqual(
                     history_errors(
@@ -3516,11 +3520,11 @@ class SourceHistoryTests(unittest.TestCase):
                 )
 
     def test_a_copy_stands_last_after_confirmed(self) -> None:
-        for reasons in ("copy, confirmed", "copy, meaning", "copy, meaning changed"):
+        for reasons in ("copy, meaning confirmed", "copy, meaning", "copy, meaning changed"):
             with self.subTest(reasons):
                 self.assert_one_error(
                     rf"\Sources{{\SourceFor{{b-w}}{{spelling, meaning}} \SourceFor{{b-x}}{{{reasons}}}}}",
-                    "in the table's order, the plain parts, the changed ones, confirmed, copy",
+                    "in the table's order, the plain parts, the changed ones, the confirmed ones, copy",
                 )
 
     def test_a_copy_alone_gives_no_part(self) -> None:
@@ -3588,6 +3592,107 @@ class SourceHistoryTests(unittest.TestCase):
             r" \SourceFor{b-x}{variant changed}}",
             "the block already says",
         )
+
+    def test_a_confirmation_follows_a_line_giving_its_part(self) -> None:
+        # a text of Frommer's confirms what an earlier page not his own gave,
+        # part by part, as X changed follows a plain X
+        for part in (
+            "spelling", "explained", "etymology", "meaning", "word type", "pronunciation", "stress",
+            "colloquial pronunciation", "Reef", "variant", "form", "usage", "register",
+        ):
+            with self.subTest(part):
+                self.assertEqual(
+                    history_errors(
+                        rf"\Sources{{\SourceFor{{b-w}}{{{part}}} \SourceFor{{b-x}}{{{part} confirmed}}}}"
+                    ),
+                    [],
+                )
+        with self.subTest("several parts, with what the page gives first"):
+            self.assertEqual(
+                history_errors(
+                    r"\Sources{\SourceFor{b-w}{spelling, meaning, stress}"
+                    r" \SourceFor{b-x}{word type, usage, spelling confirmed, meaning confirmed, stress confirmed}}"
+                ),
+                [],
+            )
+        with self.subTest("after a changed line"):
+            self.assertEqual(
+                history_errors(
+                    r"\Sources{\SourceFor{b-w}{spelling, stress} \SourceFor{b-x}{stress changed}"
+                    r" \SourceFor{b-y}{stress confirmed}}"
+                ),
+                [],
+            )
+        with self.subTest("an unchecked line before it"):
+            self.assertEqual(
+                history_errors(r"\Sources{\SourceFor{b-w}{unchecked} \SourceFor{b-x}{word type, meaning confirmed}}"),
+                [],
+            )
+        with self.subTest("word type as X before it"):
+            self.assertEqual(
+                history_errors(
+                    r"\Sources{\SourceFor{b-w}{spelling, word type as adv.} \SourceFor{b-x}{word type confirmed}}"
+                ),
+                [],
+            )
+
+    def test_a_confirmation_needs_an_earlier_line_giving_its_part(self) -> None:
+        for name, (blocks, wanted) in {
+            "no line gives the part": (
+                r"\Sources{\SourceFor{b-w}{spelling} \SourceFor{b-x}{meaning confirmed}}",
+                "'meaning confirmed' with no line before it giving 'meaning'",
+            ),
+            "the part given after it": (
+                r"\Sources{\SourceFor{b-w}{spelling, stress confirmed} \SourceFor{b-x}{stress}}",
+                "'stress confirmed' with no line before it giving 'stress'",
+            ),
+            "the part given on its own line only": (
+                r"\Sources{\SourceFor{b-w}{spelling} \SourceFor{b-x}{usage, usage confirmed}}",
+                "'usage confirmed' with no line before it giving 'usage'",
+            ),
+            "the part given in another block": (
+                r"\Sources{\SourceFor{b-w}{spelling, meaning}}"
+                r" \Sources[variant: ya]{\SourceFor{b-x}{spelling} \SourceFor{b-y}{meaning confirmed}}",
+                "'meaning confirmed' with no line before it giving 'meaning'",
+            ),
+            "a copy alone gives no part": (
+                r"\Sources{\SourceFor{b-w}{spelling} \SourceFor{b-x}{copy} \SourceFor{b-y}{meaning confirmed}}",
+                "'meaning confirmed' with no line before it giving 'meaning'",
+            ),
+        }.items():
+            with self.subTest(name):
+                self.assert_one_error(blocks, wanted)
+
+    def test_a_confirmation_never_stands_on_a_blocks_first_line(self) -> None:
+        for reasons in ("spelling, meaning confirmed", "spelling confirmed"):
+            with self.subTest(reasons):
+                self.assert_one_error(
+                    rf"\Sources{{\SourceFor{{b-w}}{{{reasons}}} \SourceFor{{b-x}}{{meaning}}}}",
+                    "never on a block's first line",
+                )
+
+    def test_a_block_names_not_its_own_parts_confirmation(self) -> None:
+        self.assert_one_error(
+            r"\Sources{\SourceFor{b-w}{spelling}} \Sources[variant: ya]{\SourceFor{b-w}{spelling}"
+            r" \SourceFor{b-x}{variant confirmed}}",
+            "the block already says",
+        )
+
+    def test_a_confirmed_word_type_names_no_label(self) -> None:
+        self.assert_one_error(
+            r"\Sources{\SourceFor{b-w}{spelling, word type as adv.} \SourceFor{b-x}{word type as adv. confirmed}}",
+            "gives 'word type confirmed', without its label",
+        )
+
+    def test_the_plain_confirmed_is_an_error(self) -> None:
+        # it said Frommer confirmed the word, not which part: each line now
+        # names the parts its page confirms
+        for reasons in ("confirmed", "meaning, confirmed", "word type as adv., confirmed"):
+            with self.subTest(reasons):
+                self.assert_one_error(
+                    rf"\Sources{{\SourceFor{{b-w}}{{spelling, meaning}} \SourceFor{{b-x}}{{{reasons}}}}}",
+                    "the plain 'confirmed' is gone",
+                )
 
     def test_lines_stand_in_date_order(self) -> None:
         for name, blocks in {
@@ -3677,7 +3782,11 @@ class SourceWordTypeAsTests(unittest.TestCase):
         for label in ("adv.", "pro.", "conj.", "conv.", "imp.", "expression", "ord. num.", "v.dat."):
             with self.subTest(label):
                 self.assertEqual(
-                    history_errors(rf"\Sources{{\SourceFor{{b-w}}{{spelling, word type as {label}, confirmed}}}}"), []
+                    history_errors(
+                        rf"\Sources{{\SourceFor{{b-w}}{{spelling, word type as {label}}}"
+                        rf" \SourceFor{{b-x}}{{meaning, word type confirmed}}}}"
+                    ),
+                    [],
                 )
 
     def test_it_stands_where_word_type_stands(self) -> None:
@@ -3688,7 +3797,7 @@ class SourceWordTypeAsTests(unittest.TestCase):
             ),
             [],
         )
-        for reasons in ("word type as adv., meaning", "stress, word type as adv.", "confirmed, word type as adv."):
+        for reasons in ("word type as adv., meaning", "stress, word type as adv.", "usage, word type as adv."):
             with self.subTest(reasons):
                 self.assert_one_error(rf"\Sources{{\SourceFor{{b-w}}{{{reasons}}}}}", "in the table's order")
 
