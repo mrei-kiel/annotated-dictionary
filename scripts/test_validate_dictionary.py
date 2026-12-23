@@ -2304,6 +2304,7 @@ class LabelTests(unittest.TestCase):
             (r"\Grammar{noun}", "'noun'"),
             (r"\Grammar{n.} \Category{n.}", "'n.'"),
             (r"\Grammar{fauna}", "'fauna'"),
+            (r"\Grammar{onom.}", "'onom.'"),
             (r"\Grammar{n.,}", "''"),
         ):
             with self.subTest(head=head):

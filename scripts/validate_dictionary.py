@@ -352,7 +352,7 @@ GRAMMAR = (
     "inter.", "num.", "ord. num.", "pn.",
     "n.", "countable n.", "uncountable n.", "rarely countable n.", "plural n.", "collective n.",
     "adj.", "adv.", "v.", "vin.", "vtr.", "modal",
-    "adp.", "adp.+", "conj.", "part.", "intj.", "onom.", "conv.",
+    "adp.", "adp.+", "conj.", "part.", "intj.", "conv.",
     "pref.", "suf.", "inf.", "circumfix", "root", "ph.", "idiom",
 )
 
