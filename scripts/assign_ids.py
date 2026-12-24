@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Give each headword, form, variant, sense, use, sub-use and example sentence
-of the letters that has none an ID (docs/stable-ids-and-audio.md): \\Sense<q7k2xm>{..}, in
+of the letters, and each row of the Abbreviations chapter, that has none an ID
+(docs/stable-ids-and-audio.md): \\Sense<q7k2xm>{..}, \\Abbreviation<h3w9rt>{..}{..}, in
 angle brackets straight after its macro's name and star. CI runs it after each
 push to master; anyone may run it before a commit, and CI then finds nothing
 to do.
@@ -13,13 +14,14 @@ to do.
   an ID on two items where <rev> had it on one stays on the one that matches
   <rev>'s (the one written as before; failing that, a headword's anchor, a
   form's anchor, a variant's spelling or a sense's, use's or sub-use's place,
-  under the anchors of the headword and form it stands in); the other, a copy, gets a new one. The copies of a
+  under the anchors of the headword and form it stands in, or a row's label); the other, a copy, gets a new one. The copies of a
   sentence share its ID; a copy whose words were changed is another
   sentence, and gets that one's ID or a new one.
-  An ID of <rev>'s that no letter has now is added to retired-ids.txt, one a
+  A row whose label or explanation was changed keeps its ID.
+  An ID of <rev>'s that no letter or row has now is added to retired-ids.txt, one a
   line, but for the ID of an item that has one not well formed now; a line
   old -> new, for a merged word, is written by hand and kept.
-- The letters are written back as they were, line ends and all, but for the
+- The files are written back as they were, line ends and all, but for the
   IDs put in; a second run changes nothing.
 
 usage: assign_ids.py [--previous <rev>] [--check]
@@ -38,6 +40,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from validate_dictionary import (
+    ABBREVIATIONS_FILE,
     CHAPTER_PATTERN,
     FORM_MACRO,
     ID_ALPHABET,
@@ -46,11 +49,13 @@ from validate_dictionary import (
     ID_PATTERN,
     PARTS,
     RETIRED_IDS,
+    ROWS,
     SENTENCES,
     WELL_FORMED_ID,
     Macro,
     anchor_of,
     blank_ids,
+    complete_rows,
     id_marks,
     read_retired,
     sentence_of,
@@ -66,6 +71,7 @@ SEPARATE_ID = re.compile(r"\\Id\{([^{}\n]*)\}\s*(\\(?:Headword|Form|Sense|(?:Var
 KINDS = {
     "Headword": "headword", FORM_MACRO: "form", "Variant": "variant", "Variant*": "variant",
     "Sense": "sense", "Use": "use", "SubUse": "sub-use", "Example": "example", "Example*": "example",
+    "Abbreviation": "abbreviation", "Abbreviation*": "abbreviation",
 }
 
 
@@ -91,7 +97,8 @@ def new_id(taken: set[str]) -> str:
 
 @dataclass
 class Item:
-    """A headword, form, variant, sense or example of a letter, its ID (None
+    """A headword, form, variant, sense or example of a letter, or a row of the
+    Abbreviations chapter, its ID (None
     if it has none, or one not well formed) and where that ID is written."""
 
     macro: Macro
@@ -106,6 +113,8 @@ class Item:
 
 @dataclass
 class Letter:
+    """A letter, or the Abbreviations chapter, its items its rows."""
+
     name: str
     text: str  # as read, line ends kept
     source: str  # without comments
@@ -136,8 +145,10 @@ def item_key(item: Item, letter_items: list[Item]) -> tuple[str, ...]:
     form's anchor; a variant's spelling, a sense's place among its owner's, a
     use's in its sense, a sub-use's in its use;
     each with the anchors of the headword and form it stands in; a
-    sentence's Na'vi words."""
+    sentence's Na'vi words; a row's label."""
     macro = item.macro
+    if macro.name in ROWS:
+        return ("Abbreviation", macro.arguments[0].text.strip())
     if item.sentence:
         return ("Example", sentence_of(macro))
     if macro.name in ("Headword", FORM_MACRO):
@@ -160,7 +171,10 @@ def read_letter(name: str, text: str) -> Letter:
     source = strip_comments(text)
     path = Path(name)
     blanked = blank_ids(source)
-    macros = [macro for macro in walk(blanked, path, 0, len(blanked)) if macro.complete]
+    if name == ABBREVIATIONS_FILE:
+        macros = complete_rows(blanked, path)
+    else:
+        macros = [macro for macro in walk(blanked, path, 0, len(blanked)) if macro.complete]
     marks, _ = id_marks(path, source, macros)
     named = {id(mark.item): mark for mark in marks}
     items = []
@@ -175,16 +189,18 @@ def read_letter(name: str, text: str) -> Letter:
     return Letter(name, text, source, items)
 
 
-def is_letter(text: str) -> bool:
-    return CHAPTER_PATTERN.search(text) is not None
+def has_items(name: str, text: str) -> bool:
+    """Whether a file is a letter or the Abbreviations chapter."""
+    return name == ABBREVIATIONS_FILE or CHAPTER_PATTERN.search(text) is not None
 
 
 def current_letters(repository: Path) -> list[Letter]:
+    """The letters and the Abbreviations chapter."""
     letters = []
     for path in sorted(repository.glob("*.tex")):
         with open(path, encoding="utf-8", newline="") as file:
             text = file.read()
-        if is_letter(text):
+        if has_items(path.name, text):
             letters.append(read_letter(path.name, text))
     return letters
 
@@ -196,12 +212,12 @@ def git(repository: Path, *arguments: str) -> str:
 
 
 def previous_letters(repository: Path, revision: str) -> list[Letter]:
-    """The letters as they stood at revision."""
+    """The letters and the Abbreviations chapter as they stood at revision."""
     names = [name for name in git(repository, "ls-tree", "--name-only", revision).splitlines() if name.endswith(".tex")]
     letters = []
     for name in sorted(names):
         text = with_ids_joined(git(repository, "show", f"{revision}:{name}"))
-        if is_letter(text):
+        if has_items(name, text):
             letters.append(read_letter(name, text))
     return letters
 
@@ -246,7 +262,7 @@ def apply(letter: Letter, changes: list[Change]) -> str:
 
 def holder_units(held: list[tuple[Letter, Item]]) -> list[list[tuple[Letter, Item]]]:
     """The things holding one ID: each headword, form, variant, sense,
-    use and sub-use alone, the copies of a sentence together."""
+    use, sub-use and row alone, the copies of a sentence together."""
     units: list[list[tuple[Letter, Item]]] = []
     sentences: dict[str, list[tuple[Letter, Item]]] = {}
     for letter, item in held:
@@ -274,8 +290,8 @@ def matching_unit(
     revision: the sentence of the same words; the one of the same kind
     written the same, as a copy edited is not; failing that, the headword or
     form of the same anchor, the variant of the same spelling, the sense, use
-    or sub-use in the same place, under the same headword and form. None if not one
-    alone."""
+    or sub-use in the same place, under the same headword and form, the row of
+    the same label. None if not one alone."""
     letter, item = before[0]
     if item.sentence:
         text = sentence_of(item.macro)
@@ -421,7 +437,7 @@ def retired_with(retired_text: str | None, values: list[str]) -> str:
 
 
 def main(arguments: list[str], repository: Path = REPOSITORY) -> int:
-    parser = argparse.ArgumentParser(description="Give the letters' headwords, forms, variants, senses, uses, sub-uses and examples IDs.")
+    parser = argparse.ArgumentParser(description="Give the letters' headwords, forms, variants, senses, uses, sub-uses and examples, and the Abbreviations chapter's rows, IDs.")
     parser.add_argument("--previous", metavar="REV", help="the revision before the push: copies and retired IDs")
     parser.add_argument("--check", action="store_true", help="print what would change, change nothing; exit 1 if anything would")
     options = parser.parse_args(arguments)

@@ -7349,17 +7349,49 @@ def check_source_layout(path: Path, source: str) -> Iterator[tuple[Location, str
         previous = kind
 
 
+def row_macros(source: str, path: Path) -> list[Macro]:
+    """The rows of the Abbreviations chapter as macros, \\Abbreviation or
+    \\Abbreviation*, each with its label and its explanation, or with those
+    of the two it has. source is as blank_ids leaves it. SIGNATURES has no
+    row: the other checks read an explanation's macros as the chapter's own."""
+    rows = []
+    for match in ABBREVIATION_ROW_PATTERN.finditer(source):
+        position = match.end()
+        arguments: list[Argument] = []
+        while len(arguments) < 2 and (parsed := braced_argument(source, position)) is not None:
+            text, position = parsed
+            arguments.append(Argument(TEXT, text, position - 1 - len(text), position - 1))
+        rows.append(Macro(
+            name="Abbreviation" + match["written"], arguments=tuple(arguments), source=source,
+            start=match.start(), end=position, path=path,
+            line=source.count("\n", 0, match.start()) + 1, parent=None, container=None,
+        ))
+    return rows
+
+
+def complete_rows(source: str, path: Path) -> list[Macro]:
+    """The rows with both their label and their explanation."""
+    return [row for row in row_macros(source, path) if len(row.arguments) == 2]
+
+
 def abbreviation_rows(source: str) -> tuple[dict[str, int], dict[str, int]]:
-    """The Abbreviations chapter's rows, each with its line: the labels
-    (\\Abbreviation) and the rows printed as written (\\Abbreviation*)."""
+    """The Abbreviations chapter's rows, with an ID or without, each with its
+    line: the labels (\\Abbreviation) and the rows printed as written
+    (\\Abbreviation*)."""
     labels: dict[str, int] = {}
     written: dict[str, int] = {}
-    for match in ABBREVIATION_ROW_PATTERN.finditer(source):
-        parsed = braced_argument(source, match.end())
-        if parsed is not None:
-            rows = written if match.group("written") else labels
-            rows[parsed[0].strip()] = source.count("\n", 0, match.start()) + 1
+    for row in row_macros(blank_ids(source), Path(ABBREVIATIONS_FILE)):
+        if row.arguments:
+            rows = written if row.name.endswith("*") else labels
+            rows[row.arguments[0].text.strip()] = row.line
     return labels, written
+
+
+def check_rows(source: str) -> Iterator[tuple[Location, str]]:
+    """Each row has its label and its explanation, nothing between them."""
+    for row in row_macros(blank_ids(source), Path(ABBREVIATIONS_FILE)):
+        if len(row.arguments) < 2:
+            yield Location(row.path, row.line), f"\\{row.name} is missing an argument"
 
 
 def check_abbreviations(labels: Collection[str], written: Collection[str]) -> list[str]:
@@ -7424,14 +7456,17 @@ def abbreviation_notices(
 # Stable IDs (docs/stable-ids-and-audio.md): \Headword<q7k2xm>{..}, in angle
 # brackets straight after the name, and the star, of the macro of each
 # headword, form, variant, sense, use, sub-use and example sentence of a letter, before its
-# [..] and {..}. Written by scripts/assign_ids.py, never by hand. Every other
-# check reads the entries as without them (blank_ids).
+# [..] and {..}, and of each row of the Abbreviations chapter
+# (\Abbreviation*<h3w9rt>{s.o.}{..}). Written by scripts/assign_ids.py, never by
+# hand. Every other check reads the sources as without them (blank_ids).
 ID_ALPHABET = "23456789abcdefghijkmnpqrstuvwxyz"
 ID_LENGTH = 6
 # a macro that has an ID with its ID as written, well formed or not
-ID_PATTERN = re.compile(r"(?P<macro>\\(?:Headword|Form|Sense|Use|SubUse|(?:Variant|Example)\*?))<(?P<id>[^<>{}\n]*)>")
+ID_PATTERN = re.compile(r"(?P<macro>\\(?:Headword|Form|Sense|Use|SubUse|(?:Variant|Example|Abbreviation)\*?))<(?P<id>[^<>{}\n]*)>")
 WELL_FORMED_ID = re.compile(rf"[{ID_ALPHABET}]{{{ID_LENGTH}}}")
-ID_ITEMS = ("Headword", FORM_MACRO, "Variant", "Variant*", *PARTS, "Example", "Example*")
+LETTER_ITEMS = ("Headword", FORM_MACRO, "Variant", "Variant*", *PARTS, "Example", "Example*")
+ROWS = ("Abbreviation", "Abbreviation*")
+ID_ITEMS = (*LETTER_ITEMS, *ROWS)
 SENTENCES = ("Example", "Example*")
 # IDs no longer used, one a line: the ID of a thing deleted, or old -> new for
 # a word merged into another, the pointer written by hand
@@ -7444,6 +7479,8 @@ RETIRED_PATTERN = re.compile(rf"(?P<old>[{ID_ALPHABET}]{{{ID_LENGTH}}})(?: -> (?
 ID_PLACE_PATTERN = re.compile(
     r"\\(?P<name>[A-Za-z]+)(?P<between>\*?\s*(?:\[[^\]{}\n]*\]\s*)?)<(?P<id>[^<>{}\n]*)>(?P<star>\*?)"
 )
+# <..> after an argument: in the Abbreviations chapter an ID in the wrong place
+ID_AFTER_ARGUMENT = re.compile(r"\}\s*<(?P<id>[^<>{}\n]*)>")
 
 
 def blank_ids(source: str) -> str:
@@ -7455,7 +7492,7 @@ def blank_ids(source: str) -> str:
 
 @dataclass(frozen=True)
 class IdMark:
-    """An ID in a letter: its line, where its characters start in the source
+    """An ID in a letter or the Abbreviations chapter: its line, where its characters start in the source
     without comments, the ID as written, and the item whose macro has it."""
 
     path: Path
@@ -7466,12 +7503,19 @@ class IdMark:
 
 
 def id_marks(path: Path, source: str, macros: Iterable[Macro]) -> tuple[list[IdMark], list[tuple[Location, str]]]:
-    """The IDs of a letter's source without comments, each with the item
-    whose macro has it, and the errors of their places: after a macro that
-    has none, after a space, a [..] or before the star. macros are those of
+    """The IDs of a letter's source without comments, or the Abbreviations
+    chapter's, each with the item whose macro has it, and the errors of their
+    places: after a macro that has none, after a space, a [..] or before the
+    star, and in the chapter after a row's argument. macros are those of
     the source as blank_ids leaves it."""
-    starts = {macro.start: macro for macro in macros if macro.name in ID_ITEMS}
-    names = {name.rstrip("*") for name in ID_ITEMS}
+    chapter = path.name == ABBREVIATIONS_FILE
+    items = ROWS if chapter else LETTER_ITEMS
+    starts = {macro.start: macro for macro in macros if macro.name in items}
+    names = {name.rstrip("*") for name in items}
+    having = (
+        "a row, \\Abbreviation, has an ID in this chapter" if chapter
+        else "a headword, form, variant, sense, use, sub-use or example has an ID"
+    )
     marks: list[IdMark] = []
     errors: list[tuple[Location, str]] = []
     for match in ID_PLACE_PATTERN.finditer(source):
@@ -7479,7 +7523,7 @@ def id_marks(path: Path, source: str, macros: Iterable[Macro]) -> tuple[list[IdM
         written = ID_PATTERN.match(source, match.start())
         if match["name"] not in names:
             errors.append((Location(path, line), (
-                f"<{match['id']}> after \\{match['name']}: only a headword, form, variant, sense, use, sub-use or example has an ID"
+                f"<{match['id']}> after \\{match['name']}: only {having}"
             )))
         elif written is None or match["star"]:
             star = "*" if match["star"] or match["between"].startswith("*") else ""
@@ -7489,6 +7533,11 @@ def id_marks(path: Path, source: str, macros: Iterable[Macro]) -> tuple[list[IdM
             )))
         elif (item := starts.get(match.start() + len(written["id"]) + 2)) is not None:
             marks.append(IdMark(path, line, written.start("id"), written["id"], item))
+    for match in ID_AFTER_ARGUMENT.finditer(source) if chapter else ():
+        errors.append((Location(path, source.count("\n", 0, match.start("id")) + 1), (
+            f"<{match['id']}> out of place: an ID stands straight after the macro's name, "
+            f"\\Abbreviation<{match['id']}>, before its {{..}}"
+        )))
     return marks, errors
 
 
@@ -7515,7 +7564,7 @@ def sentence_of(macro: Macro) -> str:
 @dataclass
 class IdReport:
     errors: list[tuple[Macro | Location, str]]
-    items: int  # headwords, forms, variants, senses, uses, sub-uses and examples of the letters
+    items: int  # headwords, forms, variants, senses, uses, sub-uses and examples of the letters, rows of the chapter
     missing: int  # those without an ID
     shared: int  # those with the ID of another, or of a copy of theirs another
 
@@ -7523,8 +7572,8 @@ class IdReport:
 def check_ids(
     letters: Iterable[tuple[Path, str, list[Macro]]], retired_text: str | None, require: bool
 ) -> IdReport:
-    """The IDs of the letters, each (path, source without comments, its
-    macros): each well formed, standing where it belongs and naming one
+    """The IDs of the letters and the Abbreviations chapter, each (path,
+    source without comments, its macros; the chapter's its rows): each well formed, standing where it belongs and naming one
     item; no two items with one ID but the copies of a sentence, which share
     one, two sentences never; none retired; retired-ids.txt's lines an ID or
     old -> new, new an ID in use. One shared where it should not be is an
@@ -7561,8 +7610,8 @@ def check_ids(
             else:
                 shared.append((macro, (
                     f"\\{macro.name} has the ID {value} of the \\{first.name} at {first.path.name}:{first.line}: "
-                    "an ID names one headword, form, variant, sense, use, sub-use or sentence; "
-                    "a copied entry drops its IDs in < >, CI gives it new ones"
+                    "an ID names one headword, form, variant, sense, use, sub-use, sentence or abbreviation; "
+                    "a copied entry or row drops its IDs in < >, CI gives it new ones"
                 )))
     copies: dict[str, dict[str, Macro]] = defaultdict(dict)
     for value, macros in holders.items():
@@ -7626,7 +7675,8 @@ def report_error(reference: Reference | Macro | Location, message: str) -> None:
 
 def main(arguments: list[str], repository: Path | None = None) -> int:
     """Errors fail the run; notices never do: a normal run prints their count,
-    --notices prints each. A part of a letter without an ID is counted, and
+    --notices prints each. A part of a letter or a row of the Abbreviations
+    chapter without an ID is counted, and
     an error under --require-ids (CI on master, after assigning them); an
     ID shared where it should not be is an error everywhere. The
     repository is this script's, unless given."""
@@ -7829,8 +7879,11 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
     retired_file = repository / RETIRED_IDS
     id_report = check_ids(
         (
-            (path.relative_to(repository), strip_comments(path.read_text(encoding="utf-8")), by_path[path.relative_to(repository)])
-            for path in letters
+            (abbreviations, table, complete_rows(blank_ids(table), abbreviations))
+            if path.relative_to(repository) == abbreviations
+            else (path.relative_to(repository), strip_comments(path.read_text(encoding="utf-8")), by_path[path.relative_to(repository)])
+            for path in source_files
+            if path in letters or path.relative_to(repository) == abbreviations
         ),
         retired_file.read_text(encoding="utf-8") if retired_file.is_file() else None,
         require_ids,
@@ -7843,6 +7896,10 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
     table_line = table.count("\n", 0, max(table.find("\\begin{AbbreviationTable}"), 0)) + 1
     for message in check_abbreviations(abbreviation_labels, abbreviation_written):
         report_error(Location(abbreviations, table_line), message)
+        errors += 1
+
+    for location, message in check_rows(table):
+        report_error(location, message)
         errors += 1
 
     derivatives = sum(macro.name == "Derivative" for macro in macros)

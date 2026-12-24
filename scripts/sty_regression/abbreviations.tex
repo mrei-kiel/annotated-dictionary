@@ -1,6 +1,7 @@
 % The Abbreviations chapter's tables: each row a paragraph, so a long table
 % breaks over the columns and pages of multicols and no page runs past its
-% foot; a first column wider than its table's is reported.
+% foot; a first column wider than its table's is reported; an ID is not
+% printed.
 \documentclass[11pt]{report}
 \usepackage{dictionary}
 \ExplSyntaxOn
@@ -15,9 +16,9 @@
 \begin{footnotesize}
 \begin{AbbreviationTable}{Labels}{2.9cm}
   \Abbreviation{adp.+}{adposition that causes lenition}
-  \Abbreviation{flora}{plant, flora}
+  \Abbreviation<q7k2xm>{flora}{plant, flora}
   \Abbreviation{perf}{perfective (form)}
-  \Abbreviation*{s.o.}{someone, somebody}
+  \Abbreviation*<h3w9rt>{s.o.}{someone, somebody}
   \TestRows
 \end{AbbreviationTable}
 \begin{AbbreviationTable}{Signs}{1em}
