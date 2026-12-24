@@ -55,6 +55,43 @@ class FormatTests(unittest.TestCase):
         formatted = format_source(letter(*MESSY))
         self.assertEqual(list(check_source_layout(Path("18_k.tex"), formatted)), [])
 
+    def test_the_line_breaks_between_macros_are_put_right(self) -> None:
+        good = letter(
+            "", "  % ka", r"  \Headword<2a2a2a>{ka}{",
+            r"    \Sense<4a4a4a>{x.}",
+            r"    \Sense<4b4b4b>{y.",
+            r"      \Use<5a5a5a>[dat.]{\Variant<6a6a6a>[short]{kar}{} to him.",
+            r"        \Example*<7a7a7a>{Ka.}{X.}",
+            r"      }",
+            r"    }",
+            r"    \Form<3a3a3a>{kaa}{}{\Grammar{n.} \Sense<8a8a8a>{z.}}",
+            r"    \Form<3b3b3b>{kao}{}{\Pronunciation{x}",
+            r"      \Sense<8b8b8b>{\Grammar{n.} z.}",
+            r"      \Sense<8c8c8c>{\Grammar{adj.} z.}",
+            r"    }",
+            "  }", "",
+        )
+        self.assertEqual(format_source(good), good)
+        bad = good
+        for old, new in (
+            ("{x.}", "{x.\n    }"),
+            ("{kar}{} to", "{kar}{}\n        to"),
+            ("{n.} \\Sense<8a8a8a>{z.}}", "{n.}\n      \\Sense<8a8a8a>{z.}\n    }"),
+            ("{x}\n      \\Sense<8b8b8b>", "{x} \\Sense<8b8b8b>"),
+        ):
+            self.assertEqual(bad.count(old), 1, old)
+            bad = bad.replace(old, new)
+        self.assertEqual(format_source(bad), good)
+
+    def test_a_break_after_a_comment_stays(self) -> None:
+        source = letter(
+            "", "  % ka", r"  \Headword{ka}{",
+            r"    \Form{kaa}{}{\Grammar{n.} % rare",
+            r"      \Sense{z.}",
+            "    }", "  }", "",
+        )
+        self.assertEqual(format_source(source), source)
+
     def test_a_comment_stays_on_its_line(self) -> None:
         source = letter("", "  % ta", r"  \Headword{ta}{ % from", r"    \Sense{from.} \SeeAlso{tse} % rare", "  }", "")
         self.assertEqual(

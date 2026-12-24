@@ -284,7 +284,7 @@ class DictionaryStyTest(unittest.TestCase):
         from validate_dictionary import ID_PATTERN
 
         letter = (DOCUMENTS / "ids_letter.tex").read_text(encoding="utf-8")
-        self.assertEqual(len(ID_PATTERN.findall(letter)), 27)
+        self.assertEqual(len(ID_PATTERN.findall(letter)), 33)
         plain = self.directory / "plain"
         plain.mkdir()
         (plain / "ids_letter.tex").write_text(strip_ids(letter), encoding="utf-8")
@@ -318,7 +318,7 @@ class DictionaryStyTest(unittest.TestCase):
             "(shorttame[ˈta.mɛ]ortzapxe,pl.tay)n.i.thing,item.",
             "tzapxeshort:taaa.",
             "male name.i.Tela.Tight.".replace(" ", ""),
-            "(agentive)short,agent.telal[tbl]",
+            "(a.agentive)short,agent.telal[tbl]",
             "adj.i.firstgloss.ii.Tiri.Second.",
         ):
             with self.subTest(printed):

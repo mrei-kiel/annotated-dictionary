@@ -7432,6 +7432,43 @@ class ReefUnstressedAeTests(unittest.TestCase):
         self.assertIn("Forest", messages[0])
 
 
+class LineBreakTests(unittest.TestCase):
+    """The line breaks between macros stand one way (misplaced_breaks), with
+    IDs and without."""
+
+    @staticmethod
+    def errors(*body: str) -> list[list[tuple[int, str]]]:
+        lines = ("", "  % ka", r"  \Headword<2a2a2a>{ka}{", *body, "  }", "")
+        return [layout_errors(*[re.sub(r"<\w{6}>", "", line) if plain else line for line in lines]) for plain in (False, True)]
+
+    def check(self, line: int, message: str, *body: str) -> None:
+        for errors in self.errors(*body):
+            self.assertEqual([number for number, _ in errors], [line], errors)
+            self.assertIn(message, errors[0][1])
+
+    def test_a_forms_lone_sense_goes_on_from_its_head(self) -> None:
+        self.check(
+            5, "lone \\Sense",
+            r"    \Form<3a3a3a>{kaa}{}{\Grammar{n.}",
+            r"      \Sense<4a4a4a>{x.}",
+            r"    }",
+        )
+
+    def test_a_forms_senses_each_start_a_line(self) -> None:
+        second = r"      \Sense<5a5a5a>{y.}"
+        self.check(5, "two or more \\Senses", r"    \Form<3a3a3a>{kaa}{}{\Grammar{n.} \Sense<4a4a4a>{x.}", second, r"    }")
+        good = self.errors(r"    \Form<3a3a3a>{kaa}{}{\Grammar{n.}", r"      \Sense<4a4a4a>{x.}", second, r"    }")
+        self.assertEqual(good, [[], []])
+
+    def test_the_text_goes_on_from_the_opening(self) -> None:
+        for opening in (r"\Use<5a5a5a>[dat.]{\Variant<6a6a6a>[short]{kar}{}", r"\Use<5a5a5a>[dat.]{"):
+            with self.subTest(opening):
+                self.check(6, "\\Use's text goes on", r"    \Sense<4a4a4a>{x.", "      " + opening, r"        to him.", r"        \Example*<7a7a7a>{Ka.}{X.}", r"      }", r"    }")
+
+    def test_a_body_of_one_line_closes_on_it(self) -> None:
+        self.check(5, "\\Sense's body of one line", r"    \Sense<4a4a4a>{x.", r"    }")
+        self.assertEqual(self.errors(r"    \Sense<4a4a4a>{", r"      \Example*<7a7a7a>{Ka.}{X.}", r"    }"), [[], []])
+
 
 def id_errors(*lines: str, retired: str | None = None, require: bool = False) -> tuple[list[tuple[int, str]], IdReport]:
     """The ID errors of a letter holding lines, its Chapter's begin on line 1,
@@ -7452,7 +7489,7 @@ WITH_IDS = (
     r'    \Pronunciation{"ka.mE} \Variant<3a3a3a>[coll.]{\cp{ka}mie}{} \Grammar{vtr.}',
     r"    \Sense<4a4a4a>{see. \Note{spiritually}.",
     r"      \Example<5a5a5a>{Oel ngati kameie.}{I see you.}{k}",
-    r"      \Use[idiom]{",
+    r"      \Use<2b2b2b>[idiom]{",
     r"        \Example<6a6a6a>{Kame.}{See.}{k}[see]",
     r"      }",
     r"    }",
@@ -7478,7 +7515,7 @@ class IdTests(unittest.TestCase):
     def test_ids_where_they_belong_pass_every_check(self) -> None:
         errors, report = id_errors(*WITH_IDS)
         self.assertEqual(errors, [])
-        self.assertEqual((report.items, report.missing), (9, 0))
+        self.assertEqual((report.items, report.missing), (10, 0))
         self.assertEqual(layout_errors(*WITH_IDS), [])
         self.assertEqual(head_comment_errors(*WITH_IDS[1:]), [])
         text = "\n".join((r"\begin{Chapter}{K}{K}", *WITH_IDS, r"\end{Chapter}")) + "\n"
@@ -7525,7 +7562,8 @@ class IdTests(unittest.TestCase):
     def test_an_id_out_of_place_is_an_error(self) -> None:
         for old, new, message in (
             # after a macro that has none
-            (r"\Use[idiom]{", r"\Use<7b7b7b>[idiom]{", r"after \Use: only a headword, form, variant, sense or example"),
+            (r"\Etymology{ka", r"\Etymology<7b7b7b>{ka", r"after \Etymology: only a headword, form, variant, sense, use, sub-use or example"),
+            (r"\Use<2b2b2b>[idiom]", r"\Use[idiom]<2b2b2b>", r"\Use<2b2b2b>, before its [..]"),
             (r"\Grammar{vtr.} \Sense", r"\Grammar<7b7b7b>{vtr.} \Sense", r"after \Grammar: only"),
             # not straight after the name and star
             (r"\Variant<3a3a3a>[coll.]", r"\Variant[coll.]<3a3a3a>", r"\Variant<3a3a3a>, before its [..]"),
@@ -7545,7 +7583,7 @@ class IdTests(unittest.TestCase):
         # the starred macros have theirs after the star
         lines = [line.replace(r"\Variant<", r"\Variant*<").replace("{Kame.}{See.}{k}", "{Kame.}{See.}").replace(r"\Example<6", r"\Example*<6") for line in WITH_IDS]
         errors, report = id_errors(*lines, require=True)
-        self.assertEqual((errors, report.items), ([], 9))
+        self.assertEqual((errors, report.items), ([], 10))
 
     def shared(self, lines: list[str]) -> list[tuple[int, str]]:
         """The errors of lines, the same whether IDs are required or not."""

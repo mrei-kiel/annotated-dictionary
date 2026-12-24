@@ -2,7 +2,8 @@
 """Lay out the letters' source as validate_dictionary's check_source_layout
 wants it: each part on a line of its own, a closing brace of a part's body
 begun on an earlier line alone (an argument of text stays whole), two spaces of indent per open brace, single spaces,
-one blank line round each entry, one newline at the end. Nothing of it prints.
+one blank line round each entry, one newline at the end; the line breaks between macros
+where misplaced_breaks has them. Nothing of it prints.
 
 usage: format_dictionary.py [file.tex ...]   (default: every letter)
 """
@@ -17,6 +18,7 @@ from validate_dictionary import (
     BRACE_SPACE_PATTERN,
     CHAPTER_PATTERN,
     body_closes,
+    misplaced_breaks,
     strip_comments,
 )
 
@@ -115,12 +117,22 @@ def lay_out(lines: list[str]) -> list[str]:
     return out
 
 
+def rebreak(lines: list[str]) -> list[str]:
+    """The lines with their misplaced breaks put right."""
+    text = "\n".join(lines)
+    for start, end, instead, _ in sorted(misplaced_breaks(text, Path("letter.tex")), reverse=True):
+        text = text[:start] + instead + text[end:]
+    return text.split("\n")
+
+
 def format_source(source: str) -> str:
     """A letter laid out; any other file as it is."""
     if not CHAPTER_PATTERN.search(source):
         return source
-    lines = source.split("\n")
-    return "\n".join(lay_out(break_parts(lines))) + "\n"
+    lines = lay_out(break_parts(source.split("\n")))
+    while (joined := rebreak(lines)) != lines:
+        lines = lay_out(joined)
+    return "\n".join(lines) + "\n"
 
 
 def main(arguments: list[str]) -> int:
