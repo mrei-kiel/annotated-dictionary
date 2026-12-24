@@ -1,0 +1,28 @@
+% The Abbreviations chapter's tables: each row a paragraph, so a long table
+% breaks over the columns and pages of multicols and no page runs past its
+% foot; a first column wider than its table's is reported.
+\documentclass[11pt]{report}
+\usepackage{dictionary}
+\ExplSyntaxOn
+\cs_new_protected:Npn \TestRows
+  {
+    \int_step_inline:nn { 160 }
+      { \Abbreviation { adj. } { row~##1,~a~meaning~long~enough~to~take~two~lines~of~its~column } }
+  }
+\ExplSyntaxOff
+\begin{document}
+\begin{multicols}{2}
+\begin{footnotesize}
+\begin{AbbreviationTable}{Labels}{2.9cm}
+  \Abbreviation{adp.+}{adposition that causes lenition}
+  \Abbreviation{flora}{plant, flora}
+  \Abbreviation{perf}{perfective (form)}
+  \Abbreviation*{s.o.}{someone, somebody}
+  \TestRows
+\end{AbbreviationTable}
+\begin{AbbreviationTable}{Signs}{1em}
+  \Abbreviation*{far wider than its column}{too wide}
+\end{AbbreviationTable}
+\end{footnotesize}
+\end{multicols}
+\end{document}

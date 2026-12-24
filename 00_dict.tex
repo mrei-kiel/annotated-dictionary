@@ -1,176 +1,25 @@
-\documentclass[a4paper,11pt]{report}
+\documentclass[11pt]{report}
 \usepackage{dictionary}
-
-% DOKUMENT
+\input{05_sources}
 
 \begin{document}
-\title{\B{An Annotated Na'vi Dictionary}\footnote{This work is licensed under the Creative Commons Attribution-ShareAlike License, version 3.0. To view a copy of this license, visit https://creativecommons.org/licenses/by-sa/3.0/.} \\
-\emph{Aysìkenonghu a Lì'upuk leNa'vi}}
-\author{Compiled by Stefan G. M\"uller (Plumps)}
-\date{\DictionaryReleaseDate}
+\title{\textbf{An Annotated Na'vi Dictionary}\DictionaryLicense \\
+\N*{Aysìkenonghu a Lì'upuk leNa'vi}}
+\author{Compiled by Stefan G. Müller (Plumps)}
 
 \DictionaryMakeTitle
 
-% ======= ToC ??? ==========
+% Front matter: each chapter starts its page itself.
+\input{03_ipa}
+\input{04_nv}
+\input{05_abbr}
+
+% The letters, all read before the first is set: the build sorts their
+% entries and generates their redirects.
+\DictionaryLetters{
+  06_apostroph, 07_a, 08_aw, 09_ay, 10_ae, 11_e, 12_ew, 13_ey, 14_f, 15_h,
+  16_i, 17_ishort, 18_k, 19_kx, 20_l, 21_m, 22_n, 23_ng, 24_o, 25_p, 26_px,
+  27_r, 28_s, 29_t, 30_tx, 31_ts, 32_u, 33_v, 34_w, 35_y, 36_z
+}
 
-% Test
-
-% \include{38_testbearbeitung}
- 
-% \input{37_change}
- 
-% \end{document}
-
-% ======= Introduction ========
-
-% \include{01_intro}
-
-% ======= How-to ========
-
-% \include{02_howto}
-
-% \end{document}
-
-% ===== section IPA =====
-
- \include{03_ipa}
- 
-% \end{document}
-
-% ===== section word classes =====
-
- \input{04_nv} 							% input: fortlaufender Text beim Einfügen
-
-% ===== section abbreviations =====
-
- \include{05_abbr} 						% include: forciert einen Seitenumbruch beim Einfügen
-
-% ===== section apostrophe ======
-
- \input{06_apostroph}
-
-% ====== Sektion A ====== 
-
- \input{07_a}
-
-% ====== section AW ====== 
-
- \input{08_aw}
- 
-% ===== Section AY =====
-
- \input{09_ay}
-
-% ===== Section Ä =====
-
- \input{10_ae}
-
-% ===== Section E ===== 
-
- \input{11_e}
-
-% ===== Section EW ===== 
-
- \input{12_ew}
-
-% ===== Section EY =====
-
- \input{13_ey}
-
-% ===== Section F =====
-
- \input{14_f}
-
-% ===== section H ===== 
-
- \input{15_h}
- 
-% ===== Section I =====
-
- \input{16_i}
-
-% ===== Section ì =====
-
- \input{17_ishort}
-
-% ===== section K ===== 
-
- \input{18_k}
-
-% ===== Section KX =====
-
- \input{19_kx}
-
-% ===== Section L =====   
-
- \input{20_l}
- 
-% ===== Section M =====  
-
- \input{21_m}
-
-% ===== Section N =====  
-
- \input{22_n}
-
-% ===== Section NG ===== 
-
- \input{23_ng}
- 
-% ===== Section O ===== 
-
- \input{24_o}
-
-% ===== Section P =====  
-
- \input{25_p}
-
-% ===== Section PX ===== 
-
- \input{26_px}
-
-% ===== Section R =====
-
- \input{27_r}
-
-% ===== Section S ===== 
-
- \input{28_s}
- 
-% ===== Section T ===== 
-
- \input{29_t}
-
-% ===== Section TX ===== 
-
- \input{30_tx}
-
-% ===== Section TS =====  
-
- \input{31_ts}
-
-% ===== Section U =====  
-
- \input{32_u}
-
-% ===== Section V =====  
-
- \input{33_v}
-
-% ===== Section W ===== 
-
- \input{34_w}
-
-% ===== Section Y =====  
-
- \input{35_y}
-
-% ===== Section Z =====  
-
- \input{36_z}
- 
-% ===== Changelog =====
-
- \input{37_change}
-	
 \end{document}

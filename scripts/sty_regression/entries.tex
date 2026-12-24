@@ -1,0 +1,186 @@
+% Entries that once printed wrong, each asserted from the PDF text or the
+% log; built twice, so the .aux has been read.
+\documentclass[a4paper,11pt]{report}
+\usepackage{dictionary}
+\DefineSite{b}{b}{blog}
+\DefineOrigin{a3}{a\on{3}}{an origin with a figure in small capitals}
+\DefineSource{k}{b}{https://example.org/}{}
+\DefineSite{zz}{zz}{a second site}
+\DefineSource{zz-x}{zz}{https://example.org/zz}{}
+\DefineSource{b-early}{b}{https://example.org/early}{2010-01-30}
+\DefineSource{zz-audio}{zz}{https://example.org/zz/audio}{c. 2011-05}
+\DefineSource{b-later}{b}{https://example.org/later}{by 2012}
+\begin{document}
+\begin{Chapter}{T}{T}
+
+% a source code with a figure, set in small capitals: no font warning; the
+% origin named at the citation, before the key
+\Headword{aaa}{
+  \Pronunciation{a} \Grammar{n.}
+  \Sense{first gloss. \Example{Aaa.}{A cited example.} [a3]{k}}
+}
+
+% a lone unlabelled use prints no empty bracket
+\Headword{bbb}{
+  \Pronunciation{b} \Grammar{n.}
+  \Sense{gloss. \Use{\Example*{Bbb bbb.}{lone unlabelled use.}}}
+}
+
+% a gloss ending in a period takes no second one
+\Headword{ccc}{
+  \Pronunciation{c} \Grammar{n.}
+  \Sense{gloss.}
+  \Derivatives{
+    \Derivative{aaa}{thing, etc.}
+    \Derivative{bbb}{do s.t.}
+    \Derivative{bbb}{what?}
+    \Derivative{aaa}{plain gloss}
+  }
+}
+
+% redirects without a blank line after them stay paragraphs of their own
+\Redirect[pl.]{ddd}[aaa]
+\Redirect[pl.]{eee}[aaa]
+\Headword{kkk}{\Pronunciation{k} \Grammar{n.} \Sense{after two redirects.}}
+
+% an example's literal reading, its last optional argument, set before the
+% translation's end mark and after a note closing it
+\Headword{lll}{
+  \Pronunciation{l} \Grammar{n.}
+  \Sense{gloss.
+    \Example{Lla!}{Step back!}{k}[move away you all]
+    \Example*{Llb.}{Fish out of water.}[like a tapirus in the clouds]
+    \Example*{Llc.}{Thank you \Note{in response to praise}.}[not worthy]
+    \Example*{lld}{five o'clock}[fifth hour]
+    \Example{Lle.}{Go home.}[a3]{k}[go to the tree]
+    \Example{Llf.}{Plain one.}{k}
+    \Example*{Llg.}{Thanks \Note{first} \Note{second}.}[to you]
+  }
+}
+
+% a sense opening with an example closes the head whether the example stands
+% on the \Sense line or on the next
+\Headword{mma}{\Pronunciation{m} \Grammar{n.} \Category{male name} \Sense{\Example*{Mma.}{Tight.}}}
+\Headword{mmb}{\Pronunciation{m} \Grammar{n.} \Category{male name} \Sense{
+    \Example*{Mmb.}{Broken.}
+  }}
+
+% an unknown anchor is reported and printed as text, not as bytes
+\Headword{ggg}{\Pronunciation{g} \Grammar{n.} \Sense{see \Ref{nosuchword} and \Ref{tìnä}.}}
+
+% an entry's sources print nothing, its first spelling neither, with a
+% cited example or without, in a sense or in a head without one; only an
+% example prints its code (ppc's b)
+\Headword{ppa}{
+  \Pronunciation{p} \Grammar{n.}
+  \Sense{first sourced gloss.}
+  \Sources{
+    \SourceFor{k}{meaning}
+    \SourceFor{zz-x}{spelling, word type}
+  }
+}
+\Headword{ppb}{
+  \Pronunciation{p} \Grammar{n.}
+  \Sense{second gloss. \Example*{Ppb.}{Our own line.}}
+  \Sources{\SourceFor{zz-x}{spelling}}
+}
+\Headword{ppc}{
+  \Pronunciation{p} \Grammar{n.}
+  \Sense{third gloss. \Example{Ppc.}{Cited line.}{k}}
+  \Sources{
+    \SourceFor{zz-x}{spelling, stress}
+  }
+}
+\Headword{ppd}{
+  \Pronunciation{p} \Grammar{n.}
+  \Sources{\SourceFor{zz-x}{spelling}}
+}
+\Headword{ppe}{
+  \Pronunciation{p} \Grammar{n.}
+  \Sense{fifth gloss.}
+  \Sources{\SourceFor{zz-x}{spelling}}
+}
+\Headword{ppf}{
+  \Pronunciation{p} \Grammar{n.}
+  \Sense{sixth gloss.}
+  \Sources{\SourceFor{zz-x}{spelling}}
+}
+\Headword{ppg}{
+  \Pronunciation{p} \Grammar{n.}
+  \Sense{seventh gloss.
+    \Use[of it]{used so.}
+  }
+  \Sense{eighth gloss.}
+  \Sources{\SourceFor{zz-x}{spelling}}
+}
+% a form's own block prints nothing, its first spelling neither, the
+% form's block standing before the headword's
+\Headword{pph}{
+  \Pronunciation{p} \Grammar{adj.}
+  \Sense{ninth gloss.}
+  \Form{pphtu}{aaa}{\Pronunciation{p} \Grammar{n.} \Sense{form gloss.}
+    \Sources{\SourceFor{k}{spelling, meaning}}
+  }
+  \Sources{\SourceFor{zz-x}{spelling}}
+}
+% a scoped block prints nothing, a variant's first spelling neither, a
+% described scope with commas neither
+\Headword{ppi}{
+  \Pronunciation{p} \Variant{ppiv}{\Pronunciation{p}} \Grammar{adj.}
+  \Sense{tenth gloss.}
+  \Sources{\SourceFor{zz-x}{spelling}}
+  \Sources[variant: ppiv]{
+    \SourceFor{k}{spelling, stress}
+  }
+  \Sources[sense: tenth gloss, said so]{
+    \SourceFor{k}{meaning}
+  }
+}
+% a scoped block and no plain one
+\Headword{ppj}{
+  \Pronunciation{p} \Variant{ppjv}{\Pronunciation{p}} \Grammar{adj.}
+  \Sense{eleventh gloss.}
+  \Sources[variant: ppjv]{\SourceFor{zz-x}{spelling}}
+}
+% a converted entry: its lines a dated history, the spelling first, a later
+% change of the meaning, an unchecked audio, a use's own block; none printed
+\Headword{ppk}{
+  \Pronunciation{p} \Grammar{n.}
+  \Sense{twelfth gloss.
+    \Use[so used]{as said.}
+  }
+  \Sources{
+    \SourceFor{b-early}{spelling, meaning}
+    \SourceFor{zz-audio}{unchecked}
+    \SourceFor{b-later}{meaning changed}
+  }
+  \Sources[use: so used]{
+    \SourceFor{b-later}{usage}
+  }
+}
+% parts of unknown source print nothing, after the sources or alone in a
+% block, a piece of a part named in brackets neither; a word type the page
+% calls otherwise prints nothing either
+\Headword{ppl}{
+  \Pronunciation{p} \Variant{pplv}{\Pronunciation{p}} \Grammar{n.}
+  \Sense{thirteenth gloss.}
+  \Sources{
+    \SourceFor{b-early}{spelling, meaning, word type as adv.}
+    \SourceUnknown{etymology, stress}
+    \SourceUnknown[probably]{meaning}
+  }
+  \Sources[variant: pplv]{
+    \SourceUnknown{label}
+  }
+}
+% a raised dot between n and g in a Reef form
+\Headword{ppman\cp{kxan}}{
+  \Pronunciation{p.man."k'an} \Reef{ppman·\cp{gan}}{p.man."gan} \Grammar{n.}
+  \Sense{fourteenth gloss.}
+  \Sources{\SourceFor{zz-x}{spelling}}
+}
+% an entry without sources after it: nothing printed between the two
+\Headword{ppn}{\Pronunciation{p} \Grammar{n.} \Sense{fifteenth gloss.}}
+
+\end{Chapter}
+\end{document}
