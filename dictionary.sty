@@ -1023,9 +1023,10 @@
   }
 % \Headword<q7k2xm>[anchor]{display}{body}: the ID in angle brackets, the
 % stable ID of the headword, stands straight after the name, and the star, of
-% the macro of each headword, form, variant, sense, use, sub-use and example:
-% \Sense<..>{..}, \Variant*<..>[..]{..}{..}, \Example<..>{..}. It is written there by
-% scripts/assign_ids.py (docs/stable-ids-and-audio.md) and prints nothing.
+% the macro of each headword, form, variant, sense, use, sub-use and example,
+% and of each row of the Abbreviations chapter:
+% \Sense<..>{..}, \Variant*<..>[..]{..}{..}, \Example<..>{..},
+% \Abbreviation<..>{..}{..}. It is written there by scripts/assign_ids.py (docs/stable-ids-and-audio.md) and prints nothing.
 % The display set bold by the macro (see
 % \__dictionary_display:n); the anchor is derived from the display
 % (see \__dictionary_anchor:nn) and written only where another head has taken
@@ -3878,10 +3879,10 @@
 % The Abbreviations chapter: tables whose rows are paragraphs, so a row breaks
 % over lines and the columns of multicols as text does.
 % \begin{AbbreviationTable}{heading}{label width} .. \end{AbbreviationTable},
-% the heading kept with the first row. \Abbreviation{label}{meaning}: a label
-% written plain, as an entry writes it (adj., adp.+, flora, perf), printed as
+% the heading kept with the first row. An ID prints nothing (see \Headword).
+% \Abbreviation<q7k2xm>{label}{meaning}: a label written plain, as an entry writes it (adj., adp.+, flora, perf), printed as
 % the entries print it (\__dictionary_label_print:n).
-% \Abbreviation*{text}{meaning}: a first column printed as written (s.o., a
+% \Abbreviation*<q7k2xm>{text}{meaning}: a first column printed as written (s.o., a
 % code, a sign). The first column is a box of the table's width, then = in a
 % box of 1.5em, then the meaning, whose lines hang after both; a first column
 % wider than its box is reported.
@@ -3901,15 +3902,15 @@
     \int_set:Nn \tex_interlinepenalty:D { 10000 }
   }
   { \par }
-\NewDocumentCommand \Abbreviation { s m m }
+\NewDocumentCommand \Abbreviation { s D<>{} m m }
   {
     \par
     \hbox_set:Nn \l__dictionary_abbreviation_box
-      { \IfBooleanTF {#1} {#2} { \__dictionary_label_print:n {#2} } }
+      { \IfBooleanTF {#1} {#3} { \__dictionary_label_print:n {#3} } }
     \dim_compare:nNnT { \box_wd:N \l__dictionary_abbreviation_box } > { \l__dictionary_abbreviation_width_dim }
       {
         \__dictionary_warning:n
-          { Abbreviation~`\tl_to_str:n {#2}'~is~wider~than~its~table's~column }
+          { Abbreviation~`\tl_to_str:n {#3}'~is~wider~than~its~table's~column }
       }
     \hangindent \dim_eval:n { \l__dictionary_abbreviation_width_dim + \l__dictionary_abbreviation_equals_dim }
     \hangafter 1
@@ -3917,7 +3918,7 @@
     \hbox_to_wd:nn { \l__dictionary_abbreviation_width_dim }
       { \box_use_drop:N \l__dictionary_abbreviation_box \hfil }
     \hbox_to_wd:nn { \l__dictionary_abbreviation_equals_dim } { = \hfil }
-    #3 \par
+    #4 \par
   }
 \cs_new_protected:Npn \__dictionary_check_code:nn #1#2
   {

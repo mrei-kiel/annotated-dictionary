@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for assign_ids.py: IDs for the parts without one, sentences sharing
+"""Tests for assign_ids.py: IDs for the parts and rows without one, sentences sharing
 theirs, copies given new ones, deleted IDs retired, the letters written back
 as they were, line ends and all, a second run changing nothing, --check."""
 
@@ -15,7 +15,7 @@ from unittest import mock
 
 import assign_ids
 from assign_ids import main, read_letter, strip_ids, with_ids_joined
-from validate_dictionary import ID_ALPHABET, ID_PATTERN, WELL_FORMED_ID
+from validate_dictionary import ABBREVIATIONS_FILE, ID_ALPHABET, ID_PATTERN, WELL_FORMED_ID
 
 LETTER = "\n".join((
     r"\begin{Chapter}{T}{T}",
@@ -45,27 +45,32 @@ NAME = "10_t.tex"
 
 
 class Repository:
-    """A repository of one letter, in a temporary folder, under git."""
+    """A repository of one letter, in a temporary folder, under git, and of
+    the Abbreviations chapter where one is given."""
 
-    def __init__(self, test: unittest.TestCase, letter: str = LETTER, crlf: bool = False) -> None:
+    def __init__(
+        self, test: unittest.TestCase, letter: str = LETTER, crlf: bool = False, chapter: str | None = None
+    ) -> None:
         folder = tempfile.TemporaryDirectory()
         test.addCleanup(folder.cleanup)
         self.path = Path(folder.name)
         self.crlf = crlf
         self.write(letter)
+        if chapter is not None:
+            self.write(chapter, ABBREVIATIONS_FILE)
         # a file that is no letter is left alone
         (self.path / "00_dict.tex").write_bytes(b"\\input{10_t}\n")
 
-    def write(self, text: str) -> None:
+    def write(self, text: str, name: str = NAME) -> None:
         if self.crlf:
             text = text.replace("\n", "\r\n")
-        (self.path / NAME).write_bytes(text.encode("utf-8"))
+        (self.path / name).write_bytes(text.encode("utf-8"))
 
-    def raw(self) -> str:
-        return (self.path / NAME).read_bytes().decode("utf-8")
+    def raw(self, name: str = NAME) -> str:
+        return (self.path / name).read_bytes().decode("utf-8")
 
-    def text(self) -> str:
-        return self.raw().replace("\r\n", "\n")
+    def text(self, name: str = NAME) -> str:
+        return self.raw(name).replace("\r\n", "\n")
 
     def retired(self) -> str:
         path = self.path / "retired-ids.txt"
@@ -471,6 +476,117 @@ class PreviousTests(unittest.TestCase):
         status, output = self.repository.run("--previous", "nosuchrevision")
         self.assertEqual(status, 2)
         self.assertIn("cannot read revision", output)
+
+
+class RowTests(unittest.TestCase):
+    """The rows of the Abbreviations chapter have IDs, from one space with
+    the letters'; a row told by how it is written, then by its label."""
+
+    CHAPTER = "\n".join((
+        r"\FrontChapter{Abbreviations}",
+        r"\begin{AbbreviationTable}{Labels}{2.9cm}",
+        r"  \Abbreviation{evid}{evidential (form), with \Ref{<ats>}}",
+        r"  \Abbreviation{vin.}{intransitive verb} % a comment",
+        r"  \Abbreviation{vtr.}{transitive verb}",
+        r"  \Abbreviation*{s.o.}{someone, somebody}",
+        r"\end{AbbreviationTable}",
+        "",
+    ))
+
+    def setUp(self) -> None:
+        self.repository = Repository(self, crlf=True, chapter=self.CHAPTER)
+        status, output = self.repository.run()
+        self.assertEqual(status, 0, output)
+        self.assertIn("4 abbreviation", output)
+        self.repository.commit()
+        self.letter = self.repository.raw()
+        self.before = self.repository.text(ABBREVIATIONS_FILE)
+
+    def rows(self) -> dict[str, str | None]:
+        """Each row's label and ID, as the chapter stands now."""
+        items = read_letter(ABBREVIATIONS_FILE, self.repository.text(ABBREVIATIONS_FILE)).items
+        return {item.macro.arguments[0].text: item.value for item in items}
+
+    def change(self, *changes: tuple[str, str]) -> str:
+        """The chapter with the changes made, IDs assigned against HEAD; the
+        letter stays as it was. What the script printed."""
+        text = self.before
+        for old, new in changes:
+            self.assertEqual(text.count(old), 1, old)
+            text = text.replace(old, new)
+        self.repository.write(text, ABBREVIATIONS_FILE)
+        status, output = self.repository.run("--previous", "HEAD")
+        self.assertEqual(status, 0, output)
+        self.assertEqual(self.repository.raw(), self.letter)
+        return output
+
+    def test_a_row_without_an_id_gets_one_and_nothing_else_changes(self) -> None:
+        raw = self.repository.raw(ABBREVIATIONS_FILE)
+        self.assertEqual(strip_ids(raw), self.CHAPTER.replace("\n", "\r\n"))
+        self.assertRegex(raw, r"  \\Abbreviation<\w{6}>\{vtr\.\}\{transitive verb\}\r\n")
+        self.assertRegex(raw, r"  \\Abbreviation\*<\w{6}>\{s\.o\.\}\{someone")
+        values = [*self.rows().values(), *(value for _, _, value in ids(self.repository.text()))]
+        self.assertTrue(all(value and WELL_FORMED_ID.fullmatch(value) for value in values), values)
+        self.assertEqual(len(set(values)), 4 + 9)  # the letter's ten, two of them one sentence
+        # a second run changes nothing
+        for arguments in ((), ("--previous", "HEAD")):
+            status, output = self.repository.run(*arguments)
+            self.assertEqual(status, 0, output)
+            self.assertIn("IDs given: none; 0 retired", output)
+            self.assertEqual(self.repository.raw(ABBREVIATIONS_FILE), raw)
+
+    def test_a_row_renamed_or_explained_anew_keeps_its_id(self) -> None:
+        old = self.rows()
+        self.change(("{vin.}", "{v.itr.}"), ("{transitive verb}", "{verb with an object}"))
+        now = self.rows()
+        self.assertEqual((now["v.itr."], now["vtr."]), (old["vin."], old["vtr."]))
+        self.assertEqual(self.repository.retired(), "")
+
+    def test_a_removed_rows_id_is_retired(self) -> None:
+        old = self.rows()
+        line = next(line for line in self.before.split("\n") if "{vin.}" in line)
+        self.change((line + "\n", ""))
+        self.assertEqual(self.repository.retired(), f"{old['vin.']}\n")
+        self.assertEqual(self.rows(), {label: value for label, value in old.items() if label != "vin."})
+
+    def test_of_a_copied_row_the_one_written_as_before_keeps_the_id(self) -> None:
+        old = self.rows()
+        line = next(line for line in self.before.split("\n") if "{vtr.}" in line)
+        # the copy above the row and below it
+        for copied in (line.replace("vtr.", "vm.") + "\n" + line, line + "\n" + line.replace("vtr.", "vm.")):
+            with self.subTest(copied):
+                output = self.change((line, copied))
+                self.assertIn("1 copies", output)
+                now = self.rows()
+                self.assertEqual(now["vtr."], old["vtr."])
+                self.assertNotIn(now["vm."], (None, *old.values()))
+                self.assertEqual(self.repository.retired(), "")
+
+    def test_a_copied_row_is_told_by_its_label_where_none_is_written_as_before(self) -> None:
+        old = self.rows()
+        line = next(line for line in self.before.split("\n") if "{vtr.}" in line)
+        row = line.replace("transitive verb", "verb with an object")
+        self.change((line, line.replace("vtr.", "vm.").replace("transitive", "modal") + "\n" + row))
+        now = self.rows()
+        self.assertEqual(now["vtr."], old["vtr."])
+        self.assertNotIn(now["vm."], (None, *old.values()))
+
+    def test_a_row_given_a_senses_id_gets_a_new_one(self) -> None:
+        old = self.rows()
+        sense = id_of(self.repository.text(), "Sense")
+        self.change(("\\end{AbbreviationTable}", f"  \\Abbreviation<{sense}>{{vm.}}{{modal verb}}\n\\end{{AbbreviationTable}}"))
+        now = self.rows()
+        self.assertNotIn(now.pop("vm."), (None, sense, *old.values()))
+        self.assertEqual(now, old)
+
+    def test_a_chapter_the_previous_revision_lacked_is_read(self) -> None:
+        repository = Repository(self)
+        repository.commit()
+        repository.write(self.CHAPTER, ABBREVIATIONS_FILE)
+        status, output = repository.run("--previous", "HEAD")
+        self.assertEqual(status, 0, output)
+        self.assertIn("4 abbreviation", output)
+        self.assertIn("; 0 retired", output)
 
 
 if __name__ == "__main__":

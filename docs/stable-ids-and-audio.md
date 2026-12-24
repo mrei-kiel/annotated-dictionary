@@ -22,11 +22,25 @@ Rule: anything another system could attach data to, and that can change while st
 | Sense | yes | translations and learning material attach to a sense; senses are reordered and split |
 | Use, sub-use | yes | as a sense: translations attach to it, and uses are added, moved and relabelled; its label cannot tell it, since a sense may have two alike or none |
 | Example sentence | yes | recordings and translations attach to it; every copy of a sentence carries the same ID |
+| Label | yes, its row in the Abbreviations chapter | translations attach to it, and codes get renamed: `vin.` to `v.itr.` |
 | Source | its key | `b-value-worth` already is an ID; keys are never renamed |
+| Site, origin | its code | as a source's key: `ln` and `a3` are cited everywhere, and are never renamed |
 | Pronunciation | no | keyed by its content, see [Audio](#audio) |
-| Labels, lists, source lines | no | properties of their owner; an export replaces them whole |
+| Labels where they are used, lists, source lines | no | properties of their owner; an export replaces them whole |
 
-Headwords, forms and variants share one ID space, since a spelling can move between these roles.
+All IDs share one space, whatever they name. Headwords, forms and variants need that, since a spelling can move between these roles.
+
+### Labels
+
+A label is a word type, a category, a variant's label or a use's: `vtr.`, `flora`, `pl.`, `idiom`. Its row in the Abbreviations chapter (`05_abbr.tex`) ties its code to its ID and gives its explanation; the rows printed as written (`s.o.`, the signs) have IDs too. Without an ID, on purpose:
+
+- **A label where it is used** (`\Grammar{vtr.}`, `\Variant[coll.]`): the code points to its row.
+- **The lists in `validate_dictionary.py`** (`GRAMMAR`, `CATEGORIES`, `VARIANT_LABELS`, `USE_LABELS`): they hold the codes and their order.
+- **The codes of sites and origins** (`\DefineSite`, `\DefineOrigin`): each is its own ID, so it is never renamed.
+- **The parts a source can give** (`SOURCE_PARTS`: spelling, stress ..): words of the validator, with no row.
+- **Free labels of uses** (`\Use[with adp.s]`): text, not codes.
+
+To rename a label, change it in its list, its row and every entry in one commit. The row keeps its ID, and what is attached to the label stays attached.
 
 ## Rules
 
@@ -46,10 +60,10 @@ In angle brackets straight after the name of the macro of what it names, one rul
 ```tex
 \Headword<q7k2xm>[anchor]{...}   \Form<q7k2xm>[anchor]{...}   \Sense<q7k2xm>{...}
 \Variant<q7k2xm>[labels]{...}    \Use<q7k2xm>[labels]{...}     \SubUse<q7k2xm>[labels]{...}
-\Example<q7k2xm>{...}
+\Example<q7k2xm>{...}            \Abbreviation<q7k2xm>{vtr.}{transitive verb}
 ```
 
-After the star, where the macro has one: `\Example*<q7k2xm>{...}`. Before the square brackets, which hold a label or an anchor: that is why the ID has brackets of its own.
+After the star, where the macro has one: `\Example*<q7k2xm>{...}`, `\Abbreviation*<h3w9rt>{s.o.}{someone, somebody}`. Before the square brackets, which hold a label or an anchor: that is why the ID has brackets of its own.
 
 From `kame` and `'evengan`, with IDs (made up here) for each kind:
 
@@ -103,9 +117,9 @@ Options considered:
 
 So IDs are assigned by CI after the push:
 
-1. **On a push to `master`**, a CI job gives every new headword, form, variant, sense, use, sub-use and example sentence an ID (a new copy of a sentence already in the dictionary gets that sentence's ID), commits the change ("IDs for new entries") and then runs the validator with IDs required.
+1. **On a push to `master`**, a CI job gives every new headword, form, variant, sense, use, sub-use and example sentence, and every new row of the Abbreviations chapter, an ID (a new copy of a sentence already in the dictionary gets that sentence's ID), commits the change ("IDs for new entries") and then runs the validator with IDs required.
 2. **Before the next edit, pull.** That brings the IDs in. The job writes only on the lines of new parts, so it conflicts only if one of those was edited again before pulling.
-3. **Copies.** An entry copied as a template brings its IDs with it: delete the `<...>` in the copy, and the job gives it new ones after the push. A copy that keeps them fails the validator on every branch, the message saying which ID to delete. Pushed to `master` regardless, the job keeps the ID on the entry that held it before and gives the copy a new one.
+3. **Copies.** An entry or a row copied as a template brings its IDs with it: delete the `<...>` in the copy, and the job gives it new ones after the push. A copy that keeps them fails the validator on every branch, the message saying which ID to delete. Pushed to `master` regardless, the job keeps the ID on the entry or row that held it before and gives the copy a new one.
 4. **Deletions.** An ID that disappears from `master` is added to `retired-ids.txt` by the job. A merged word needs its `old -> new` pointer written by hand, since only a person knows which entry absorbed which.
 5. **Locally**, anyone with Python can run the same script (`scripts/assign_ids.py`) before committing. The CI job then finds nothing to do.
 

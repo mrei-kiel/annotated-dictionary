@@ -168,6 +168,10 @@ class DictionaryStyTest(unittest.TestCase):
         self.assertNotIn("Overfull \\vbox", built.log)
         self.assertGreater(len(pypdf.PdfReader(built.base.with_suffix(".pdf")).pages), 1)
         self.assertIn("row 160", built.text())
+        # a row's ID is not printed
+        solid = re.sub(r"\s+", "", built.text())
+        self.assertTrue("lenition\N{WHITE FLORETTE}=plant,floraperf=perfective(form)s.o.=someone,somebody" in solid, solid[:200])
+        self.assertFalse("q7k2xm" in solid or "h3w9rt" in solid)
         self.assertIn("Abbreviation `far wider than its column' is wider", built.log_joined)
         self.assertEqual(built.log_joined.count("is wider than its table's column"), 1)
 

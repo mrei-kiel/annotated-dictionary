@@ -273,6 +273,9 @@ class FormatTests(unittest.TestCase):
 
     def test_a_file_without_a_letter_is_left_alone(self) -> None:
         self.assertEqual(format_source("x  y \n\n\n"), "x  y \n\n\n")
+        # the Abbreviations chapter, its rows with their IDs
+        rows = "\\FrontChapter{Abbreviations}\n  \\Abbreviation<q7k2xm>{vtr.}{transitive verb}\n  \\Abbreviation*<h3w9rt>{s.o.}{someone}\n"
+        self.assertEqual(format_source(rows), rows)
 
     def test_main_keeps_each_files_line_endings(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

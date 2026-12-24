@@ -9,6 +9,7 @@ import re
 import tempfile
 import unittest
 from collections import Counter
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 from unittest import mock
@@ -16,6 +17,7 @@ from unittest import mock
 from validate_dictionary import (
     CATEGORIES,
     GRAMMAR,
+    ID_ALPHABET,
     LIST_SYMBOLS,
     MARK_ROWS,
     SOURCE_PARTS,
@@ -2584,6 +2586,15 @@ class LabelTests(unittest.TestCase):
         )
         self.assertEqual(labels, {"adj.": 2, "adp.+": 3})
         self.assertEqual(written, {"s.o.": 4, "\\ding{43}": 5})
+
+    def test_abbreviation_rows_are_read_with_an_id_as_without(self) -> None:
+        labels, written = abbreviation_rows(
+            "\\Abbreviation<q7k2xm>{adj.}{adjective}\n"
+            "\\Abbreviation{evid}{evidential (form), with \\Ref{<ats>}}\n"
+            "\\Abbreviation*<h3w9rt>{s.o.}{someone}\n"
+        )
+        self.assertEqual(labels, {"adj.": 1, "evid": 2})
+        self.assertEqual(written, {"s.o.": 3})
 
     def test_a_row_whose_label_one_entry_uses_is_a_notice(self) -> None:
         source = "\n".join((
@@ -6495,15 +6506,29 @@ class MainTests(unittest.TestCase):
     ))
     ROWS = frozenset(ALL_LABELS)
 
+    @staticmethod
+    def row_id(number: int) -> str:
+        """The ID of the table's row of that number."""
+        return "rw" + "".join(ID_ALPHABET[number // 32**place % 32] for place in (3, 2, 1, 0))
+
     def run_main(
-        self, letter: str, *arguments: str, rows: frozenset[str] = ROWS, files: dict[str, str] | None = None
+        self, letter: str, *arguments: str, rows: frozenset[str] = ROWS, files: dict[str, str] | None = None,
+        edit: Callable[[str], str] = lambda table: table,
     ) -> tuple[int, str]:
+        """main on a repository of the letter, the Abbreviations chapter with
+        rows, each with an ID (row_id), as edit leaves it, and files."""
         with tempfile.TemporaryDirectory() as folder:
             repository = Path(folder)
             for name, text in (files or {}).items():
                 (repository / name).write_text(text, encoding="utf-8")
-            table = "".join(rf"\Abbreviation{{{row}}}{{x}}" + "\n" for row in sorted(rows))
-            table += "".join(rf"\Abbreviation*{{{sign}}}{{x}}" + "\n" for sign in sorted(ALL_SIGNS))
+            table = "".join(
+                rf"\Abbreviation<{MainTests.row_id(number)}>{{{row}}}{{x}}" + "\n" for number, row in enumerate(sorted(rows))
+            )
+            table += "".join(
+                rf"\Abbreviation*<{MainTests.row_id(number)}>{{{sign}}}{{x}}" + "\n"
+                for number, sign in enumerate(sorted(ALL_SIGNS), len(rows))
+            )
+            table = edit(table)
             (repository / "05_abbr.tex").write_text(
                 "x\n" + r"\begin{AbbreviationTable}{Labels}{2cm}" + "\n" + table + r"\end{AbbreviationTable}" + "\n",
                 encoding="utf-8",
@@ -7622,7 +7647,7 @@ class IdTests(unittest.TestCase):
         self.assertEqual(len(errors), 1, errors)
         self.assertEqual(errors[0][0], 14)
         self.assertIn(r"the ID 4a4a4a of the \Sense at 18_k.tex:8", errors[0][1])
-        self.assertIn("a copied entry drops its IDs in < >", errors[0][1])
+        self.assertIn("a copied entry or row drops its IDs in < >", errors[0][1])
         # two sentences
         errors = self.shared([line.replace("<6a6a6a>", "<5a5a5a>") for line in WITH_IDS])
         self.assertEqual(len(errors), 1, errors)
@@ -7668,9 +7693,10 @@ class IdTests(unittest.TestCase):
                 self.assertEqual(errors[0][0], retired.count("\n"))
 
     def test_main_counts_missing_ids_and_requires_them_when_asked(self) -> None:
+        rows = len(MainTests.ROWS) + len(ALL_SIGNS)
         status, output = MainTests.run_main(self, MainTests.ENTRY)
         self.assertEqual(status, 0, output)
-        self.assertIn("sources and 0 IDs (4 without an ID) checked", output)
+        self.assertIn(f"sources and {rows} IDs (4 without an ID) checked", output)
         status, output = MainTests.run_main(self, MainTests.ENTRY, "--require-ids")
         self.assertEqual(status, 1, output)
         self.assertIn(r"10_t.tex:4: error: \Headword without an ID", output)
@@ -7683,7 +7709,7 @@ class IdTests(unittest.TestCase):
                 self.assertEqual(status, 1, output)
                 self.assertIn(r"10_t.tex:12: error: \Headword has the ID 2k2k2k of the \Headword at 10_t.tex:4", output)
         status, output = MainTests.run_main(self, entry)
-        self.assertIn("sources and 2 IDs (2 without an ID) checked", output)
+        self.assertIn(f"sources and {rows + 2} IDs (2 without an ID) checked", output)
 
     def test_main_passes_with_ids_required_after_the_assigner(self) -> None:
         import assign_ids
@@ -7700,10 +7726,86 @@ class IdTests(unittest.TestCase):
         entry = letter.split("\n", 1)[1].rsplit(r"\end{Chapter}", 1)[0][:-1]
         status, output = MainTests.run_main(self, entry, "--require-ids")
         self.assertEqual(status, 0, output)
-        self.assertIn("sources and 4 IDs checked", output)
+        self.assertIn(f"sources and {len(MainTests.ROWS) + len(ALL_SIGNS) + 4} IDs checked", output)
         status, output = MainTests.run_main(self, entry, "--require-ids", files={"retired-ids.txt": "zz\n"})
         self.assertEqual(status, 1, output)
         self.assertIn("retired-ids.txt:1: error: 'zz': a line of retired-ids.txt is an ID", output)
+
+
+class RowIdTests(unittest.TestCase):
+    """The rules for IDs hold for the rows of the Abbreviations chapter."""
+
+    ENTRY = MainTests.ENTRY.replace("\\Headword{", "\\Headword<2k2k2k>{", 1).replace("\\Headword{", "\\Headword<3k3k3k>{", 1)
+    # the table's first row, on line 3 of the chapter
+    FIRST = sorted(MainTests.ROWS)[0]
+    ROW = rf"\Abbreviation<{MainTests.row_id(0)}>{{{FIRST}}}{{x}}"
+
+    def run_with(self, row: str, *arguments: str, **files: str) -> tuple[int, str]:
+        """main with the table's first row written so."""
+        def edit(table: str) -> str:
+            self.assertEqual(table.count(self.ROW), 1)
+            return table.replace(self.ROW, row)
+
+        return MainTests.run_main(
+            self, self.ENTRY, *arguments, edit=edit, files={"retired-ids.txt": files["retired"]} if files else None
+        )
+
+    def test_a_row_without_an_id_is_counted_or_an_error_when_required(self) -> None:
+        row = rf"\Abbreviation{{{self.FIRST}}}{{x}}"
+        status, output = self.run_with(row)
+        self.assertEqual(status, 0, output)
+        self.assertIn("(3 without an ID)", output)  # the letter's two senses the others
+        status, output = self.run_with(row, "--require-ids")
+        self.assertEqual(status, 1, output)
+        self.assertIn(r"05_abbr.tex:3: error: \Abbreviation without an ID", output)
+
+    def test_an_id_not_well_formed_is_an_error(self) -> None:
+        status, output = self.run_with(rf"\Abbreviation<vtr>{{{self.FIRST}}}{{x}}")
+        self.assertEqual(status, 1, output)
+        self.assertIn(r"05_abbr.tex:3: error: \Abbreviation<vtr>: an ID is 6 characters", output)
+
+    def test_an_id_in_the_wrong_place_is_an_error(self) -> None:
+        for row, message in (
+            (rf"\Abbreviation<q7k2xm>*{{{self.FIRST}}}{{x}}", r"stands straight after the macro's name, \Abbreviation*<q7k2xm>"),
+            (rf"\Abbreviation <q7k2xm>{{{self.FIRST}}}{{x}}", r"stands straight after the macro's name, \Abbreviation<q7k2xm>"),
+            (rf"\Abbreviation{{{self.FIRST}}}<q7k2xm>{{x}}", r"stands straight after the macro's name, \Abbreviation<q7k2xm>"),
+            (rf"\Abbreviation{{{self.FIRST}}}{{x}}<q7k2xm>", r"stands straight after the macro's name, \Abbreviation<q7k2xm>"),
+            (rf"\Abbreviation<q7k2xm>{{{self.FIRST}}}{{\Sense<h3w9rt>{{x}}}}", r"after \Sense: only a row, \Abbreviation, has an ID"),
+        ):
+            with self.subTest(row):
+                status, output = self.run_with(row)
+                self.assertEqual(status, 1, output)
+                self.assertIn("05_abbr.tex:3: error: <", output)
+                self.assertIn(message, output)
+        # nor has a letter a row
+        errors, _ = id_errors(r"\Abbreviation<q7k2xm>{x}{y}")
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn(r"after \Abbreviation: only a headword", errors[0][1])
+
+    def test_a_row_never_shares_an_id(self) -> None:
+        # with a headword, with another row, the same whether required or not
+        for shared, at, message in (
+            ("2k2k2k", "10_t.tex:4", r"\Headword has the ID 2k2k2k of the \Abbreviation at 05_abbr.tex:3"),
+            (MainTests.row_id(1), "05_abbr.tex:4", rf"\Abbreviation has the ID {MainTests.row_id(1)} of the \Abbreviation at 05_abbr.tex:3"),
+        ):
+            for arguments in ((), ("--require-ids",)):
+                with self.subTest(shared, arguments=arguments):
+                    status, output = self.run_with(self.ROW.replace(MainTests.row_id(0), shared), *arguments)
+                    self.assertEqual(status, 1, output)
+                    self.assertIn(f"{at}: error: {message}", output)
+
+    def test_a_retired_id_is_no_rows(self) -> None:
+        status, output = self.run_with(self.ROW, retired=MainTests.row_id(0) + "\n")
+        self.assertEqual(status, 1, output)
+        self.assertIn(rf"05_abbr.tex:3: error: \Abbreviation has the ID {MainTests.row_id(0)}, retired", output)
+        # a merged label's points to the row that took it
+        status, output = self.run_with(self.ROW, retired=f"9z9z9z -> {MainTests.row_id(0)}\n")
+        self.assertEqual(status, 0, output)
+
+    def test_a_row_missing_an_argument_is_an_error(self) -> None:
+        status, output = self.run_with(rf"\Abbreviation<q7k2xm>{{{self.FIRST}}}")
+        self.assertEqual(status, 1, output)
+        self.assertIn(r"05_abbr.tex:3: error: \Abbreviation is missing an argument", output)
 
 
 if __name__ == "__main__":
