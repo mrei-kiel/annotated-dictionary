@@ -6331,7 +6331,8 @@ LAID_OUT = (
     "",
     "  % kame",
     r"  \Headword{\cp{ka}me}{",
-    r'    \Pronunciation{"ka.mE} \Grammar{vtr.}',
+    r'    \Pronunciation{"ka.mE}',
+    r"    \Grammar{vtr.}",
     r"    \Sense{see. \Note{spiritually}.",
     r"      \Example{Oel ngati kameie.}{I see you.}{k}",
     r"      \Use[idiom]{",
@@ -6339,11 +6340,18 @@ LAID_OUT = (
     r"      }",
     r"    }",
     r"    \Sense{understand.}",
-    r"    \Form{\cp{ka}mie}{-ie-}{\Pronunciation{x} \Grammar{vtr.} \Sense{see, as a wish.",
+    r"    \Form{\cp{ka}mie}{-ie-}{",
+    r"      \Pronunciation{x}",
+    r"      \Grammar{vtr.}",
+    r"      \Sense{see, as a wish.",
     r"        \Example{Kameie.}{I see.}{k}",
     r"      }",
     r"    }",
-    r"    \Form{\cp{ka}mo}{-o}{\Pronunciation{x} \Grammar{vtr.} \Sense{see sometime.}}",
+    r"    \Form{\cp{ka}mo}{-o}{",
+    r"      \Pronunciation{x}",
+    r"      \Grammar{vtr.}",
+    r"      \Sense{see sometime.}",
+    r"    }",
     r"    \Etymology{ka, me}",
     r"    \Derivatives{",
     r"      \Derivative{tìkameie}{understanding}",
@@ -6356,7 +6364,10 @@ LAID_OUT = (
     r"  }",
     "",
     "  % kan",
-    r"  \Headword{kan}{\Pronunciation{x} \Grammar{vtr.}}",
+    r"  \Headword{kan}{",
+    r"    \Pronunciation{x}",
+    r"    \Grammar{vtr.}",
+    r"  }",
     "",
 )
 
@@ -6367,35 +6378,35 @@ class SourceLayoutTests(unittest.TestCase):
 
     def test_tabs_trailing_and_double_spaces_are_errors(self) -> None:
         lines = list(LAID_OUT)
-        lines[3] = lines[3].replace("} ", "}  ")
         lines[4] = lines[4] + " "
-        lines[5] = "\t  " + lines[5].lstrip()
+        lines[5] = lines[5].replace(". ", ".  ")
+        lines[6] = "\t  " + lines[6].lstrip()
         found = layout_errors(*lines)
-        self.assertEqual([line for line, _ in found], [5, 6, 7], found)
-        self.assertIn("two spaces", found[0][1])
-        self.assertIn("trailing", found[1][1])
+        self.assertEqual([line for line, _ in found], [6, 7, 8], found)
+        self.assertIn("trailing", found[0][1])
+        self.assertIn("two spaces", found[1][1])
         self.assertIn("tab", found[2][1])
 
     def test_a_space_just_inside_a_brace_is_an_error(self) -> None:
         lines = list(LAID_OUT)
-        lines[10] = r"    \Sense{ understand.}"
-        lines[16] = r"    \Etymology{ka, me }"
-        lines[18] = r"      \Derivative{tìkameie}{understanding} % { a comment }"
+        lines[11] = r"    \Sense{ understand.}"
+        lines[24] = r"    \Etymology{ka, me }"
+        lines[26] = r"      \Derivative{tìkameie}{understanding} % { a comment }"
         found = layout_errors(*lines)
-        self.assertEqual([line for line, _ in found], [12, 18], found)
+        self.assertEqual([line for line, _ in found], [13, 26], found)
         self.assertIn("space just inside a brace", found[0][1])
         # a control space before a brace is a space that prints
         lines = list(LAID_OUT)
-        lines[10] = r"    \Sense{understand\ }"
+        lines[11] = r"    \Sense{understand\ }"
         self.assertEqual(layout_errors(*lines), [])
 
     def test_an_indent_not_two_spaces_per_open_brace_is_an_error(self) -> None:
         lines = list(LAID_OUT)
-        lines[7] = "  " + lines[7]
-        lines[9] = lines[9][2:]
+        lines[8] = "  " + lines[8]
+        lines[10] = lines[10][2:]
         lines[1] = lines[1][2:]
         found = layout_errors(*lines)
-        self.assertEqual([line for line, _ in found], [3, 9, 11], found)
+        self.assertEqual([line for line, _ in found], [3, 10, 12], found)
         self.assertIn("indented 10 spaces, not 8", found[1][1])
 
     def test_a_part_after_other_text_on_its_line_is_an_error(self) -> None:
@@ -6403,55 +6414,58 @@ class SourceLayoutTests(unittest.TestCase):
             (r"    \Sense{see. \Example{Kame.}{See.}{k}}", "Example"),
             (r"    \Sense{\Use[idiom]{see.}}", "Use"),
             (r"    \Sense{see.} \SeeAlso{nume}", "SeeAlso"),
-            (r"    \Pronunciation{x} \Grammar{vtr.} \Sense{see.}", "Sense"),
-            (r"    \Form{\cp{ka}mo}{-o}{\Pronunciation{x} \Sense{see.} \SeeAlso{nume}}", "SeeAlso"),
+            (r"    \Pronunciation{x} \Grammar{vtr.} \Sense{see.}", "Grammar"),
+            (r"    \Pronunciation{x} \Variant{kam}{\Pronunciation{kam}}", "Variant"),
+            (r"    \Grammar{vtr.} \Sense{see.}", "Sense"),
+            (r"    \Form{\cp{ka}mo}{-o}{\Pronunciation{x} \Sense{see.} \SeeAlso{nume}}", "Pronunciation"),
+            (r"    \Form{\cp{ka}mo}{-o}{\Sense{see.}}", "Sense"),
             (r"    \Sense{\Use[idiom]{\SubUse[x]{see.}}}", "Use"),
         ):
             with self.subTest(line):
                 lines = list(LAID_OUT)
-                lines[10] = line
+                lines[11] = line
                 found = layout_errors(*lines)
-                self.assertEqual([number for number, _ in found], [12], found)
+                self.assertEqual([number for number, _ in found], [13], found)
                 self.assertIn(f"\\{macro} after other text", found[0][1])
 
     def test_a_part_closed_after_other_text_is_an_error(self) -> None:
         lines = list(LAID_OUT)
-        lines[7:9] = [lines[7] + "}"]
-        lines[17:19] = [r"      \Derivative{tìkameie}{understanding}}"]
+        lines[8:10] = [lines[8] + "}"]
+        lines[25:27] = [r"      \Derivative{tìkameie}{understanding}}"]
         found = layout_errors(*lines)
-        self.assertEqual([line for line, _ in found], [9, 19], found)
+        self.assertEqual([line for line, _ in found], [10, 27], found)
         self.assertIn("closing brace", found[0][1])
 
     def test_an_argument_spanning_lines_may_close_after_text(self) -> None:
         lines = list(LAID_OUT)
-        lines[5:6] = [r"      \Example{Oel ngati", r"        kameie.}{I see you.}{k}"]
-        lines[19:20] = [r"      \Derivative{tìkameie}{understanding,", r"        insight}"]
+        lines[6:7] = [r"      \Example{Oel ngati", r"        kameie.}{I see you.}{k}"]
+        lines[27:28] = [r"      \Derivative{tìkameie}{understanding,", r"        insight}"]
         self.assertEqual(layout_errors(*lines), [])
 
     def test_two_closing_braces_on_a_line_are_an_error(self) -> None:
         lines = list(LAID_OUT)
-        lines[13:15] = ["      }}"]
+        lines[17:19] = ["      }}"]
         found = layout_errors(*lines)
-        self.assertEqual([line for line, _ in found], [15], found)
+        self.assertEqual([line for line, _ in found], [19], found)
 
     def test_blank_lines_stand_once_between_entries_only(self) -> None:
         inside = list(LAID_OUT)
-        inside.insert(10, "")
-        self.assertEqual([line for line, _ in layout_errors(*inside)], [12])
+        inside.insert(11, "")
+        self.assertEqual([line for line, _ in layout_errors(*inside)], [13])
         twice = list(LAID_OUT)
-        twice.insert(26, "")
+        twice.insert(34, "")
         found = layout_errors(*twice)
-        self.assertEqual([line for line, _ in found], [29], found)
+        self.assertEqual([line for line, _ in found], [37], found)
         self.assertIn("two blank lines", found[0][1])
         none = list(LAID_OUT)
-        del none[26]
+        del none[34]
         found = layout_errors(*none)
-        self.assertEqual([line for line, _ in found], [28], found)
+        self.assertEqual([line for line, _ in found], [36], found)
         self.assertIn("blank line", found[0][1])
 
     def test_the_file_ends_with_one_newline(self) -> None:
-        self.assertEqual([line for line, _ in layout_errors(*LAID_OUT, end="")], [32])
-        self.assertEqual([line for line, _ in layout_errors(*LAID_OUT, end="\n\n")], [33])
+        self.assertEqual([line for line, _ in layout_errors(*LAID_OUT, end="")], [43])
+        self.assertEqual([line for line, _ in layout_errors(*LAID_OUT, end="\n\n")], [44])
 
     def test_a_file_without_a_letter_is_not_checked(self) -> None:
         self.assertEqual(list(check_source_layout(Path("00_dict.tex"), "x  y \n\n\n")), [])
@@ -6465,13 +6479,16 @@ class MainTests(unittest.TestCase):
         "",
         "  % kxu",
         r"  \Headword{kxu}{",
-        r"    \Pronunciation{k'u} \Reef{gu}{gu} \Grammar{n.}",
+        r"    \Pronunciation{k'u}",
+        r"    \Reef{gu}{gu}",
+        r"    \Grammar{n.}",
         r"    \Sense{harm.}",
         "  }",
         "",
         "  % ta",
         r"  \Headword{ta}{",
-        r"    \Pronunciation{ta} \Grammar{adp.}",
+        r"    \Pronunciation{ta}",
+        r"    \Grammar{adp.}",
         r"    \Sense{from, unlike \B{kxu}.}",
         "  }",
         "",
@@ -6510,7 +6527,7 @@ class MainTests(unittest.TestCase):
     def test_notices_switch_lists_each_notice(self) -> None:
         status, output = self.run_main(self.ENTRY, "--notices")
         self.assertEqual(status, 0, output)
-        self.assertIn(r"10_t.tex:12: notice: \B{kxu} is spelled like 'kxu'", output)
+        self.assertIn(r"10_t.tex:15: notice: \B{kxu} is spelled like 'kxu'", output)
 
     SOURCES = "\n".join((
         r"\DefineSite{b}{b}{blog}",
@@ -6522,7 +6539,9 @@ class MainTests(unittest.TestCase):
         "",
         "  % kxu",
         r"  \Headword{kxu}{",
-        r"    \Pronunciation{k'u} \Reef{gu}{gu} \Grammar{n.}",
+        r"    \Pronunciation{k'u}",
+        r"    \Reef{gu}{gu}",
+        r"    \Grammar{n.}",
         r"    \Sense{harm.}",
         r"    \Sources{",
         r"      \SourceFor{b-x}{spelling, meaning}",
@@ -6532,13 +6551,15 @@ class MainTests(unittest.TestCase):
         "",
         "  % ta",
         r"  \Headword{ta}{",
-        r"    \Pronunciation{ta} \Grammar{adp.}",
+        r"    \Pronunciation{ta}",
+        r"    \Grammar{adp.}",
         r"    \Sense{from.}",
         "  }",
         "",
         "  % fo",
         r"  \Headword{fo}{",
-        r"    \Pronunciation{fo} \Grammar{pn.}",
+        r"    \Pronunciation{fo}",
+        r"    \Grammar{pn.}",
         r"    \Sense{they.}",
         r"    \Sources{",
         r"      \SourceFor{b-y}{spelling, meaning}",
@@ -6572,17 +6593,17 @@ class MainTests(unittest.TestCase):
         )
         status, output = self.run_main(entry, files={"05_sources.tex": self.SOURCES})
         self.assertEqual(status, 1, output)
-        self.assertIn(r"10_t.tex:8: error: \SourceFor{b-x}: unknown reason 'first appearance'", output)
-        self.assertIn(r"10_t.tex:9: error: \SourceFor{b-y}: unknown reason 'correction'", output)
-        self.assertIn(r"10_t.tex:16: error: \Source in the text", output)
-        self.assertIn(r"10_t.tex:24: error: \SourceFor{b-y}{}: no reasons", output)
+        self.assertIn(r"10_t.tex:10: error: \SourceFor{b-x}: unknown reason 'first appearance'", output)
+        self.assertIn(r"10_t.tex:11: error: \SourceFor{b-y}: unknown reason 'correction'", output)
+        self.assertIn(r"10_t.tex:19: error: \Source in the text", output)
+        self.assertIn(r"10_t.tex:28: error: \SourceFor{b-y}{}: no reasons", output)
         self.assertNotIn("Changeover", output)
 
     def test_one_way_see_also_is_an_error(self) -> None:
         entry = self.ENTRY.replace(r"\Sense{from, unlike \B{kxu}.}", "\\Sense{from.}\n    \\SeeAlso{kxu}")
         status, output = self.run_main(entry)
         self.assertEqual(status, 1, output)
-        self.assertIn(r"10_t.tex:13: error: \SeeAlso 'kxu' does not list 'ta'", output)
+        self.assertIn(r"10_t.tex:16: error: \SeeAlso 'kxu' does not list 'ta'", output)
 
     def test_unknown_argument_is_a_usage_error(self) -> None:
         status, output = self.run_main(self.ENTRY, "--all")
@@ -6592,12 +6613,12 @@ class MainTests(unittest.TestCase):
     def test_macro_missing_an_argument_is_an_error(self) -> None:
         status, output = self.run_main(self.ENTRY + "\n" + r"\Reef{tsa}")
         self.assertEqual(status, 1, output)
-        self.assertIn(r"10_t.tex:15: error: \Reef is missing an argument", output)
+        self.assertIn(r"10_t.tex:18: error: \Reef is missing an argument", output)
 
     def test_empty_anchor_is_an_error(self) -> None:
         status, output = self.run_main(self.ENTRY + "\n" + r"\Headword[]{x}{\Pronunciation{ta} \Grammar{n.}}")
         self.assertEqual(status, 1, output)
-        self.assertIn(r"10_t.tex:15: error: \Headword has an empty anchor", output)
+        self.assertIn(r"10_t.tex:18: error: \Headword has an empty anchor", output)
 
     def test_label_missing_from_the_abbreviations_table_is_an_error(self) -> None:
         status, output = self.run_main(self.ENTRY, rows=self.ROWS - {"dual"})
@@ -7446,19 +7467,16 @@ class LineBreakTests(unittest.TestCase):
             self.assertEqual([number for number, _ in errors], [line], errors)
             self.assertIn(message, errors[0][1])
 
-    def test_a_forms_lone_sense_goes_on_from_its_head(self) -> None:
-        self.check(
-            5, "lone \\Sense",
-            r"    \Form<3a3a3a>{kaa}{}{\Grammar{n.}",
-            r"      \Sense<4a4a4a>{x.}",
-            r"    }",
+    def test_each_macro_of_a_head_starts_a_line(self) -> None:
+        message = "after other text on its line"
+        self.check(5, message, r"    \Pronunciation{x} \Reef{y}{y}")
+        self.check(5, message, r"    \Pronunciation{x} \Variant<6a6a6a>[coll.]{kar}{\Pronunciation{y}} \Grammar{n.}")
+        self.check(6, message, r"    \Form<3a3a3a>{kaa}{}{", r"      \Pronunciation{x} \Note{rare}", r"    }")
+        good = (
+            r"    \Pronunciation{x}", r"    \Variant<6a6a6a>[coll.]{kar}{\Pronunciation{y} \Reef{z}{z}}",
+            r"    \Form<3a3a3a>{kaa}{}{", r"      \Grammar{n.}", r"      \Sense<4a4a4a>{\Category{coll.} x.}", r"    }",
         )
-
-    def test_a_forms_senses_each_start_a_line(self) -> None:
-        second = r"      \Sense<5a5a5a>{y.}"
-        self.check(5, "two or more \\Senses", r"    \Form<3a3a3a>{kaa}{}{\Grammar{n.} \Sense<4a4a4a>{x.}", second, r"    }")
-        good = self.errors(r"    \Form<3a3a3a>{kaa}{}{\Grammar{n.}", r"      \Sense<4a4a4a>{x.}", second, r"    }")
-        self.assertEqual(good, [[], []])
+        self.assertEqual(self.errors(*good), [[], []])
 
     def test_the_text_goes_on_from_the_opening(self) -> None:
         for opening in (r"\Use<5a5a5a>[dat.]{\Variant<6a6a6a>[short]{kar}{}", r"\Use<5a5a5a>[dat.]{"):
@@ -7486,7 +7504,9 @@ WITH_IDS = (
     "",
     "  % kame",
     r"  \Headword<2a2a2a>{\cp{ka}me}{",
-    r'    \Pronunciation{"ka.mE} \Variant<3a3a3a>[coll.]{\cp{ka}mie}{} \Grammar{vtr.}',
+    r'    \Pronunciation{"ka.mE}',
+    r"    \Variant<3a3a3a>[coll.]{\cp{ka}mie}{}",
+    r"    \Grammar{vtr.}",
     r"    \Sense<4a4a4a>{see. \Note{spiritually}.",
     r"      \Example<5a5a5a>{Oel ngati kameie.}{I see you.}{k}",
     r"      \Use<2b2b2b>[idiom]{",
@@ -7494,7 +7514,10 @@ WITH_IDS = (
     r"      }",
     r"    }",
     r"    \Sense<7a7a7a>{understand.}",
-    r"    \Form<8a8a8a>{\cp{ka}mie}{-ie-}{\Pronunciation{x} \Grammar{vtr.} \Sense<9a9a9a>{see, as a wish.",
+    r"    \Form<8a8a8a>{\cp{ka}mie}{-ie-}{",
+    r"      \Pronunciation{x}",
+    r"      \Grammar{vtr.}",
+    r"      \Sense<9a9a9a>{see, as a wish.",
     r"        \Example<5a5a5a>{Oel ngati kameie!}{I see you.}{k}",
     r"      }",
     r"    }",
@@ -7564,7 +7587,7 @@ class IdTests(unittest.TestCase):
             # after a macro that has none
             (r"\Etymology{ka", r"\Etymology<7b7b7b>{ka", r"after \Etymology: only a headword, form, variant, sense, use, sub-use or example"),
             (r"\Use<2b2b2b>[idiom]", r"\Use[idiom]<2b2b2b>", r"\Use<2b2b2b>, before its [..]"),
-            (r"\Grammar{vtr.} \Sense", r"\Grammar<7b7b7b>{vtr.} \Sense", r"after \Grammar: only"),
+            (r"\Pronunciation{x}", r"\Pronunciation<7b7b7b>{x}", r"after \Pronunciation: only"),
             # not straight after the name and star
             (r"\Variant<3a3a3a>[coll.]", r"\Variant[coll.]<3a3a3a>", r"\Variant<3a3a3a>, before its [..]"),
             (r"\Variant<3a3a3a>[coll.]", r"\Variant<3a3a3a>*[coll.]", r"\Variant*<3a3a3a>, before its [..]"),
@@ -7597,8 +7620,8 @@ class IdTests(unittest.TestCase):
         # an error on every branch: a copy drops its IDs
         errors = self.shared([line.replace("<7a7a7a>", "<4a4a4a>") for line in WITH_IDS])
         self.assertEqual(len(errors), 1, errors)
-        self.assertEqual(errors[0][0], 12)
-        self.assertIn(r"the ID 4a4a4a of the \Sense at 18_k.tex:6", errors[0][1])
+        self.assertEqual(errors[0][0], 14)
+        self.assertIn(r"the ID 4a4a4a of the \Sense at 18_k.tex:8", errors[0][1])
         self.assertIn("a copied entry drops its IDs in < >", errors[0][1])
         # two sentences
         errors = self.shared([line.replace("<6a6a6a>", "<5a5a5a>") for line in WITH_IDS])
@@ -7614,10 +7637,10 @@ class IdTests(unittest.TestCase):
     def test_the_copies_of_a_sentence_share_one_id(self) -> None:
         # the copy under the form is the same sentence, its mark aside
         lines = list(WITH_IDS)
-        lines[12] = lines[12].replace("<5a5a5a>", "<2c2c2c>")
+        lines[17] = lines[17].replace("<5a5a5a>", "<2c2c2c>")
         errors = self.shared(lines)
         self.assertEqual(len(errors), 1, errors)
-        self.assertEqual(errors[0][0], 14)
+        self.assertEqual(errors[0][0], 19)
         self.assertIn("the copies of a sentence share one", errors[0][1])
 
     def test_retired_ids(self) -> None:
@@ -7658,7 +7681,7 @@ class IdTests(unittest.TestCase):
             with self.subTest(arguments):
                 status, output = MainTests.run_main(self, entry, *arguments)
                 self.assertEqual(status, 1, output)
-                self.assertIn(r"10_t.tex:10: error: \Headword has the ID 2k2k2k of the \Headword at 10_t.tex:4", output)
+                self.assertIn(r"10_t.tex:12: error: \Headword has the ID 2k2k2k of the \Headword at 10_t.tex:4", output)
         status, output = MainTests.run_main(self, entry)
         self.assertIn("sources and 2 IDs (2 without an ID) checked", output)
 

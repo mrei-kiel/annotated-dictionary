@@ -56,12 +56,16 @@ From `kame` and `'evengan`, with IDs (made up here) for each kind:
 ```tex
   % kame
   \Headword<q7k2xm>{\cp{ka}me}{
-    \Pronunciation{"k*a.m*E} \Grammar{vtr.}
+    \Pronunciation{"k*a.m*E}
+    \Grammar{vtr.}
     \Sense<h3w9rt>{see \Note{spiritual sense}, acknowledge, see into, understand, connect.
       \Example<c5pz8n>{Säru'u a kame.}{A seeing glance.}{b-tskxekeng-mikyunfpi-pamrel-listening-exercise}
       ...
     }
-    \Form<t4fy6d>{kìye\cp{va}me}{<ìyev>}{\Pronunciation{kI.jE."va.mE} \Grammar{intj.} \Sense<w2jr9e>{\textsc{See} you again soon! Goodbye!
+    \Form<t4fy6d>{kìye\cp{va}me}{<ìyev>}{
+      \Pronunciation{kI.jE."va.mE}
+      \Grammar{intj.}
+      \Sense<w2jr9e>{\textsc{See} you again soon! Goodbye!
         \Example<m8ks3a>{Kìyevame ulte Eywa ngahu.}{Goodbye for now, and may \N{Eywa} be with you.}{ln-response-paul-frommer}
       }
       ...
@@ -70,12 +74,14 @@ From `kame` and `'evengan`, with IDs (made up here) for each kind:
 ```tex
   % 'evengan
   \Headword<d6vh4u>{\cp{'e}vengan}{
-    \Pronunciation{"PE.vEN.an} \Variant<r7bn2x>[coll., short]{\cp{'e}van}{\Pronunciation{"PE.van}} \Grammar{n.}
+    \Pronunciation{"PE.vEN.an}
+    \Variant<r7bn2x>[coll., short]{\cp{'e}van}{\Pronunciation{"PE.van}}
+    \Grammar{n.}
 ```
 
 Why inside the macro and not in one of its own before it, `\Id{...}`, as the IDs were written at first:
 
-- **It is plain what an ID names**, also where several variants stand on one line. The ID moves, is copied and is deleted with its part, and cannot be left behind.
+- **It is plain what an ID names.** The ID moves, is copied and is deleted with its part, and cannot be left behind.
 - **No lines of IDs** between the lines of an entry.
 - **LaTeX and the scripts have no special case for it.** The ID is an argument the macros do not print.
 

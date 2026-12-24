@@ -44,8 +44,6 @@ def break_parts(lines: list[str]) -> list[str]:
             out.append(line)
             continue
         comment = line[len(code):]
-        start = len(opened)
-        form_head = code.lstrip().startswith("\\Form")
         piece = ""  # the code of the output line being built
         index = 0
         while index < len(code):
@@ -53,10 +51,8 @@ def break_parts(lines: list[str]) -> list[str]:
             if character == "\\":
                 match = BLOCK_MACRO_PATTERN.match(code, index)
                 if match and piece.strip():
-                    form_sense = match.group(1) == "Sense" and form_head and len(opened) == start + 1
-                    if not form_sense:
-                        out.append(piece.rstrip())
-                        piece = ""
+                    out.append(piece.rstrip())
+                    piece = ""
                 piece += code[index:index + 2]
                 index += 2
                 continue
@@ -131,7 +127,7 @@ def format_source(source: str) -> str:
         return source
     lines = lay_out(break_parts(source.split("\n")))
     while (joined := rebreak(lines)) != lines:
-        lines = lay_out(joined)
+        lines = lay_out(break_parts(joined))
     return "\n".join(lines) + "\n"
 
 

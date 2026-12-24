@@ -7194,13 +7194,21 @@ def body_closes(clean: str, path: Path) -> set[int]:
     }
 
 
+# The macros of a headword's or form's head, each on a line of its own: two
+# changes to one entry then seldom meet on a line, where git cannot merge them.
+HEAD_ITEMS = frozenset({
+    "Pronunciation", "Reef", *VARIANTS, "Note", "Redirects", "Grammar", "Category", "InfixPositions", "InfixSlot",
+})
+MISPLACED_PART = "\\{} after other text on its line: a part starts a line of its own"
+
+
 def misplaced_breaks(source: str, path: Path) -> Iterator[tuple[int, int, str, str]]:
     """The line breaks between macros that stand where another layout has
     none, or lack where it has one; a line's comment keeps its break. Each
     as the start and end of the space in source, what stands there instead,
-    and the rule: a form's lone \\Sense goes on from its head, two or more start lines
-    of their own; a sense's, use's or sub-use's text goes on from its labels
-    and variants; a body of one line closes on it."""
+    and the rule: each macro of a headword's or form's head (HEAD_ITEMS) starts
+    a line of its own; a sense's, use's or sub-use's text goes on from its
+    labels and variants; its body of one line closes on that line."""
     # a comment as characters that are neither space nor macro, places kept
     clean = "\n".join(
         code + "\0" * (len(line) - len(code))
@@ -7220,21 +7228,15 @@ def misplaced_breaks(source: str, path: Path) -> Iterator[tuple[int, int, str, s
         return start, end
 
     for macro in macros:
-        if macro.name not in (*PARTS, FORM_MACRO) or not macro.complete:
+        if macro.name not in ("Headword", FORM_MACRO, *PARTS) or not macro.complete:
             continue
         body = macro.arguments[-1]
         inside = [child for child in children[macro] if child.container is body]
-        if macro.name == FORM_MACRO:
-            senses = [child for child in inside if child.name == "Sense"]
-            if senses:
-                start, end = space(body.start, senses[0].start)
-                broken = "\n" in clean[start:end]
-                if clean[start - 1] == "\0":
-                    pass
-                elif len(senses) == 1 and broken:
-                    yield start, end, " ", "a form's lone \\Sense goes on from the form's head, on its line"
-                elif len(senses) > 1 and not broken:
-                    yield start, end, "\n", "a form's two or more \\Senses each start a line of their own"
+        if macro.name not in PARTS:
+            for child in inside:
+                start, end = space(body.start, child.start)
+                if child.name in HEAD_ITEMS and "\n" not in clean[start:end]:
+                    yield start, end, "\n", MISPLACED_PART.format(child.name)
         else:
             place = body.start
             for child in inside:
@@ -7246,9 +7248,9 @@ def misplaced_breaks(source: str, path: Path) -> Iterator[tuple[int, int, str, s
                 yield start, end, " " if place > body.start else "", (
                     f"\\{macro.name}'s text goes on from its opening, on its line"
                 )
-        start, end = space(body.start, body.end)
-        if "\n" in clean[start:end] and clean[start - 1] != "\0" and "\n" not in clean[body.start:start]:
-            yield start, end, "", f"\\{macro.name}'s body of one line closes on that line"
+            start, end = space(body.start, body.end)
+            if "\n" in clean[start:end] and clean[start - 1] != "\0" and "\n" not in clean[body.start:start]:
+                yield start, end, "", f"\\{macro.name}'s body of one line closes on that line"
 
 
 def check_source_layout(path: Path, source: str) -> Iterator[tuple[Location, str]]:
@@ -7256,7 +7258,7 @@ def check_source_layout(path: Path, source: str) -> Iterator[tuple[Location, str
     no trailing space, no two spaces inside a line, no space just inside a
     brace (BRACE_SPACE_PATTERN); two spaces of indent per
     open brace, a line opening with } one level less; each part
-    (BLOCK_MACRO_PATTERN) starting its line, a brace that closes a part's body
+    (BLOCK_MACRO_PATTERN, HEAD_ITEMS) starting its line, a brace that closes a part's body
     (BODY_PARTS) begun on an earlier line alone on its line, an argument of
     text closing where it ends; the breaks of misplaced_breaks; one blank line before each entry and
     before the chapter's end, none inside an entry, never two; one newline at
@@ -7276,8 +7278,12 @@ def check_source_layout(path: Path, source: str) -> Iterator[tuple[Location, str
     clean = strip_comments("\n".join(lines))
     closes = body_closes(clean, path)
     written = "\n".join(lines)
+    said: set[int] = set()  # the lines a misplaced part is reported on, the first of each
     for start, _, _, rule in misplaced_breaks(written, path):
-        yield Location(path, written.count("\n", 0, start) + 1), rule
+        number = written.count("\n", 0, start) + 1
+        if number not in said:
+            said.add(number)
+            yield Location(path, number), rule
     offset = 0  # where the line starts in clean
     for number, (line, code) in enumerate(zip(lines, clean.split("\n")), 1):
         line_start, offset = offset, offset + len(code) + 1
@@ -7317,7 +7323,6 @@ def check_source_layout(path: Path, source: str) -> Iterator[tuple[Location, str
             yield location, f"indented {indent} spaces, not {expected}: two spaces per open brace"
         if BRACE_SPACE_PATTERN.search(code):
             yield location, "a space just inside a brace, { x or x }: delete it"
-        form_head = code.lstrip().startswith("\\Form")
         misplaced = None
         closes_earlier = False
         index = 0
@@ -7326,9 +7331,7 @@ def check_source_layout(path: Path, source: str) -> Iterator[tuple[Location, str
             if character == "\\":
                 match = BLOCK_MACRO_PATTERN.match(code, index)
                 if match and misplaced is None and code[:index].strip():
-                    name = match.group(1)
-                    if not (name == "Sense" and form_head and len(opened) == start + 1):
-                        misplaced = name
+                    misplaced = match.group(1)
                 index += 2
                 continue
             if character == "{":
@@ -7336,8 +7339,8 @@ def check_source_layout(path: Path, source: str) -> Iterator[tuple[Location, str
             elif character == "}" and opened and opened.pop() < number and line_start + index in closes:
                 closes_earlier = True
             index += 1
-        if misplaced is not None:
-            yield location, f"\\{misplaced} after other text on its line: a part starts a line of its own"
+        if misplaced is not None and number not in said:
+            yield location, MISPLACED_PART.format(misplaced)
         if closes_earlier and code.strip() != "}":
             yield location, (
                 "the closing brace of a part's body begun on an earlier line stands alone on its line, "
