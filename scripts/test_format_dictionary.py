@@ -199,39 +199,20 @@ class FormatTests(unittest.TestCase):
         source = letter(*lines)
         self.assertEqual(format_source(source), source)
 
-    def test_ids_stay_where_they_are(self) -> None:
+    def test_ids_stay_in_their_macros(self) -> None:
         source = letter(*WITH_IDS)
         self.assertEqual(format_source(source), source)
-
-    def test_an_id_goes_with_the_part_after_it(self) -> None:
-        source = letter(
-            "",
-            "  % ta",
-            r"  \Id{2a2a2a}",
-            r"  \Headword{ta}{",
-            r"    \Pronunciation{x} \Grammar{adp.} \Id{3a3a3a} \Sense{from. \Id{4a4a4a} \Example{Ta.}{From.}{k}}",
-            r"    \Id{5a5a5a} \Sense{off.} \Id{6a6a6a}",
-            r"    \Form{\cp{ta}y}{-y}{\Pronunciation{x} \Id{7a7a7a} \Sense{off again.}}",
-            "  }",
-            "",
-        )
+        source = letter("", "  % ta", r"  \Headword<2a2a2a>{ta}{", r"    \Grammar{adp.} \Sense<3a3a3a>{from. \Example*<4a4a4a>{Ta.}{From.}}", "  }", "")
         self.assertEqual(
             format_source(source),
             letter(
                 "",
                 "  % ta",
-                r"  \Id{2a2a2a}",
-                r"  \Headword{ta}{",
-                r"    \Pronunciation{x} \Grammar{adp.}",
-                r"    \Id{3a3a3a}",
-                r"    \Sense{from.",
-                r"      \Id{4a4a4a}",
-                r"      \Example{Ta.}{From.}{k}",
+                r"  \Headword<2a2a2a>{ta}{",
+                r"    \Grammar{adp.}",
+                r"    \Sense<3a3a3a>{from.",
+                r"      \Example*<4a4a4a>{Ta.}{From.}",
                 r"    }",
-                r"    \Id{5a5a5a}",
-                r"    \Sense{off.}",
-                r"    \Id{6a6a6a}",
-                r"    \Form{\cp{ta}y}{-y}{\Pronunciation{x} \Id{7a7a7a} \Sense{off again.}}",
                 "  }",
                 "",
             ),

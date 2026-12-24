@@ -14,8 +14,8 @@ from pathlib import Path
 from unittest import mock
 
 import assign_ids
-from assign_ids import main, read_letter, strip_ids
-from validate_dictionary import ID_ALPHABET, WELL_FORMED_ID
+from assign_ids import main, read_letter, strip_ids, with_ids_joined
+from validate_dictionary import ID_ALPHABET, ID_PATTERN, WELL_FORMED_ID
 
 LETTER = "\n".join((
     r"\begin{Chapter}{T}{T}",
@@ -120,17 +120,18 @@ class AssignTests(unittest.TestCase):
         self.assertIn("2 headword", output)
 
     def test_ids_stand_where_the_doc_puts_them(self) -> None:
-        repository = Repository(self)
+        repository = Repository(self, LETTER.replace(r"\Example{Taw lu!}{It is the sky.}{k}", r"\Example*{Taw lu!}{It is the sky.}"))
         repository.run()
-        lines = repository.text().splitlines()
-        heads = [index for index, line in enumerate(lines) if line.lstrip().startswith("\\Headword")]
-        for head in heads:
-            # under the comment, above the \Headword, at its indent
-            self.assertRegex(lines[head - 1], r"^  \\Id\{[2-9a-km-np-z]{6}\}$")
-            self.assertTrue(lines[head - 2].startswith("  % "))
-        self.assertRegex(lines[heads[0] + 1], r'^    \\Pronunciation\{taw\} \\Id\{\w{6}\} \\Variant\[pl\.\]')
-        self.assertRegex(repository.text(), r"\n    \\Id\{\w{6}\}\n    \\Sense\{sky\.\n      \\Id\{\w{6}\}\n      \\Example\{Taw lu\.\}")
-        self.assertRegex(repository.text(), r"\n    \\Id\{\w{6}\}\n    \\Form\{taw.*\\Grammar\{n\.\} \\Id\{\w{6}\} \\Sense\{little sky\.\}\}\n")
+        text = repository.text()
+        for part in (
+            r"  % taw\n  \\Headword<ID>\{taw\}\{\n",
+            r"    \\Pronunciation\{taw\} \\Variant<ID>\[pl\.\]\{",
+            r"\n    \\Sense<ID>\{sky\.\n      \\Example<ID>\{Taw lu\.\}",
+            r"\n    \\Form<ID>\{taw.*\\Grammar\{n\.\} \\Sense<ID>\{little sky\.\}\}\n",
+            r"\n      \\Example\*<ID>\{Taw lu!\}",
+        ):
+            with self.subTest(part):
+                self.assertRegex(text, part.replace("ID", "[2-9a-km-np-z]{6}"))
 
     def test_the_letter_is_written_back_as_it_was_but_for_the_ids(self) -> None:
         for crlf in (False, True):
@@ -144,27 +145,28 @@ class AssignTests(unittest.TestCase):
                     self.assertEqual(after.count("\n"), after.count("\r\n"))
                 else:
                     self.assertNotIn("\r", after)
-                self.assertGreater(after.count("\\Id{"), 8)
+                self.assertEqual(len(ID_PATTERN.findall(after)), 10)
                 self.assertEqual((repository.path / "00_dict.tex").read_bytes(), b"\\input{10_t}\n")
 
     def test_a_comment_after_a_part_keeps_its_place(self) -> None:
         letter = LETTER.replace(r"    \Sense{heaven.}", r"    \Sense{heaven.} % a comment {with braces}")
         repository = Repository(self, letter, crlf=True)
         repository.run()
-        self.assertIn("    \\Sense{heaven.} % a comment {with braces}\r\n", repository.raw())
+        self.assertRegex(repository.raw(), r"    \\Sense<\w{6}>\{heaven\.\} % a comment \{with braces\}\r\n")
         self.assertEqual(strip_ids(repository.raw()), letter.replace("\n", "\r\n"))
 
-    def test_an_id_on_its_own_line_takes_the_indent_and_line_end_of_its_part(self) -> None:
-        letter = LETTER.replace("    \\Sense{heaven.}", "\t\\Sense{heaven.}")
-        repository = Repository(self, letter)
-        repository.run()
-        self.assertRegex(repository.text(), r"\n\t\\Id\{\w{6}\}\n\t\\Sense\{heaven\.\}\n")
-        # the last line, without a line end, in a file of CRLF
-        letter = LETTER.rstrip("\n").replace("\\end{Chapter}", "  \\Headword{tun}{\\Sense{x.}} \\end{Chapter}")
-        repository = Repository(self, letter, crlf=True)
-        repository.run()
-        self.assertRegex(repository.raw(), r"\r\n  \\Id\{\w{6}\}\r\n  \\Headword\{tun\}\{\\Id\{\w{6}\} \\Sense\{x\.\}\} \\end\{Chapter\}$")
-        self.assertEqual(repository.raw().count("\n"), repository.raw().count("\r\n"))
+    def test_an_older_revisions_separate_ids_are_read(self) -> None:
+        # \Id{..} before the macro, as IDs were written first
+        separate = LETTER.replace("  \\Headword{taw}", "  \\Id{2a2a2a}\n  \\Headword{taw}").replace("\\Variant[", "\\Id{3a3a3a} \\Variant[")
+        repository = Repository(self, separate.replace("    \\Sense{heaven.}", "    \\Id{4a4a4a}\n    \\Sense{heaven.}"))
+        repository.commit()
+        joined = LETTER.replace("\\Headword{taw}", "\\Headword<2a2a2a>{taw}").replace("\\Variant[", "\\Variant<3a3a3a>[")
+        self.assertEqual(with_ids_joined(separate), joined)
+        repository.write(joined.replace("    \\Sense{heaven.}\n", ""))
+        status, output = repository.run("--previous", "HEAD")
+        self.assertEqual(status, 0, output)
+        self.assertEqual(repository.retired(), "4a4a4a\n")
+        self.assertEqual(id_of(repository.text(), "Headword"), "2a2a2a")
 
     def test_a_second_run_changes_nothing(self) -> None:
         repository = Repository(self, crlf=True)
@@ -213,8 +215,8 @@ class AssignTests(unittest.TestCase):
         sentence = id_of(repository.text(), "Example")
         # a new copy of a sentence in the dictionary, and two of a new one
         repository.write(repository.text().replace(
-            "    \\Sense{receiving.\n",
-            "    \\Sense{receiving.\n      \\Example{TAW, lu.}{It is the sky.}{k}\n"
+            "{receiving.\n",
+            "{receiving.\n      \\Example{TAW, lu.}{It is the sky.}{k}\n"
             "      \\Example*{Oe new.}{I want.}\n      \\Example*{Oe new.}{I want.}\n",
             1,
         ))
@@ -240,8 +242,8 @@ class PreviousTests(unittest.TestCase):
         start = text.index("  % taw")
         end = text.index("  % tel")
         entry = text[start:end]
-        copy = entry.replace("% taw", "% tawa").replace("\\Headword{taw}", "\\Headword{tawa}").replace("taw\\cp{tsyìp}", "tawa\\cp{tsyìp}")
-        copy = copy.replace("\\Sense{sky.", "\\Sense{blue.").replace("\\Example{Taw lu.}{It is the sky.}{k}", "\\Example*{Tawa lu.}{Blue.}")
+        copy = entry.replace("% taw", "% tawa").replace("{taw}{\n", "{tawa}{\n").replace("taw\\cp{tsyìp}", "tawa\\cp{tsyìp}")
+        copy = copy.replace("{sky.", "{blue.").replace("{Taw lu.}{It is the sky.}{k}", "{Tawa lu.}{It is blue.}{k}")
         self.repository.write(text[:end] + copy + text[end:])
         status, output = self.repository.run("--previous", "HEAD")
         self.assertEqual(status, 0, output)
@@ -261,7 +263,7 @@ class PreviousTests(unittest.TestCase):
     def test_a_sentence_copied_with_its_entry_keeps_sharing_its_id(self) -> None:
         text = self.before
         start, end = text.index("  % taw"), text.index("  % tel")
-        copy = text[start:end].replace("% taw", "% tawa").replace("\\Headword{taw}", "\\Headword{tawa}")
+        copy = text[start:end].replace("% taw", "% tawa").replace("{taw}{\n", "{tawa}{\n")
         copy = copy.replace("taw\\cp{tsyìp}", "tawa\\cp{tsyìp}")
         self.repository.write(text[:end] + copy + text[end:])
         self.repository.run("--previous", "HEAD")
@@ -275,7 +277,7 @@ class PreviousTests(unittest.TestCase):
         sky = id_of(self.before, "Sense", 0)
         # heaven copied below itself: the second sense is still heaven
         text = self.before.replace(
-            "    \\Sense{heaven.}\n", f"    \\Sense{{heaven.}}\n    \\Id{{{heaven}}}\n    \\Sense{{paradise.}}\n", 1
+            "{heaven.}\n", f"{{heaven.}}\n    \\Sense<{heaven}>{{paradise.}}\n", 1
         )
         self.repository.write(text)
         status, output = self.repository.run("--previous", "HEAD")
@@ -290,8 +292,8 @@ class PreviousTests(unittest.TestCase):
         sky = id_of(self.before, "Sense", 0)
         # heaven copied above sky and changed: no sense is in heaven's place,
         # the one written as before keeps its ID
-        block = f"    \\Id{{{heaven}}}\n    \\Sense{{paradise.}}\n"
-        text = self.before.replace(f"    \\Id{{{sky}}}\n", block + f"    \\Id{{{sky}}}\n", 1)
+        block = f"    \\Sense<{heaven}>{{paradise.}}\n"
+        text = self.before.replace(f"    \\Sense<{sky}>", block + f"    \\Sense<{sky}>", 1)
         self.repository.write(text)
         self.repository.run("--previous", "HEAD")
         senses = [value for macro, _, value in ids(self.repository.text()) if macro == "Sense"]
@@ -302,8 +304,8 @@ class PreviousTests(unittest.TestCase):
         heaven = id_of(self.before, "Sense", 1)
         # the copy, changed, now in heaven's place; heaven, as written before,
         # keeps its ID
-        block = f"    \\Id{{{heaven}}}\n    \\Sense{{paradise.}}\n"
-        text = self.before.replace(f"    \\Id{{{heaven}}}\n", block + f"    \\Id{{{heaven}}}\n", 1)
+        block = f"    \\Sense<{heaven}>{{paradise.}}\n"
+        text = self.before.replace(f"    \\Sense<{heaven}>", block + f"    \\Sense<{heaven}>", 1)
         self.repository.write(text)
         status, output = self.repository.run("--previous", "HEAD")
         self.assertEqual(status, 0, output)
@@ -315,7 +317,7 @@ class PreviousTests(unittest.TestCase):
         # taw copied as tawa, its form and that form's sense left as they were
         text = self.before
         start, end = text.index("  % taw"), text.index("  % tel")
-        copy = text[start:end].replace("% taw", "% tawa").replace("\\Headword{taw}", "\\Headword{tawa}")
+        copy = text[start:end].replace("% taw", "% tawa").replace("{taw}{\n", "{tawa}{\n")
         self.repository.write(text[:end] + copy + text[end:])
         status, output = self.repository.run("--previous", "HEAD")
         self.assertEqual(status, 0, output)
@@ -330,15 +332,15 @@ class PreviousTests(unittest.TestCase):
         self.assertTrue({value for _, _, value in original}.isdisjoint(copied), copied)
 
     def test_a_copied_sentence_changed_to_another_takes_that_ones_id(self) -> None:
-        text = self.before.replace("    \\Sense{receiving.\n", "    \\Sense{receiving.\n      \\Example*{Oe new.}{I want.}\n", 1)
+        text = self.before.replace("{receiving.\n", "{receiving.\n      \\Example*{Oe new.}{I want.}\n", 1)
         self.repository.write(text)
         self.repository.run()
         self.repository.commit()
         before = self.repository.text()
         new = id_of(before, "Example*")
         start, end = before.index("  % taw"), before.index("  % tel")
-        copy = before[start:end].replace("% taw", "% tawa").replace("\\Headword{taw}", "\\Headword{tawa}")
-        copy = copy.replace("\\Example{Taw lu.}{It is the sky.}{k}", "\\Example*{Oe new!}{I want.}")
+        copy = before[start:end].replace("% taw", "% tawa").replace("{taw}{\n", "{tawa}{\n")
+        copy = copy.replace("\\Example<", "\\Example*<").replace("{Taw lu.}{It is the sky.}{k}", "{Oe new!}{I want.}")
         self.repository.write(before[:end] + copy + before[end:])
         status, output = self.repository.run("--previous", "HEAD")
         self.assertEqual(status, 0, output)
@@ -350,7 +352,7 @@ class PreviousTests(unittest.TestCase):
 
     def test_an_id_not_well_formed_is_left_and_not_retired(self) -> None:
         tel = id_of(self.before, "Headword", 1)
-        text = self.before.replace(f"\\Id{{{tel}}}", "\\Id{tel}", 1)
+        text = self.before.replace(f"<{tel}>", "<tel>", 1)
         self.repository.write(text)
         status, output = self.repository.run("--previous", "HEAD")
         self.assertEqual(status, 0, output)
@@ -362,8 +364,8 @@ class PreviousTests(unittest.TestCase):
     def test_a_copy_neither_place_nor_text_tells_apart_is_left_and_reported(self) -> None:
         heaven = id_of(self.before, "Sense", 1)
         sky = id_of(self.before, "Sense", 0)
-        block = f"    \\Id{{{heaven}}}\n    \\Sense{{heaven.}}\n"
-        text = self.before.replace(f"    \\Id{{{sky}}}\n", block + f"    \\Id{{{sky}}}\n", 1)
+        block = f"    \\Sense<{heaven}>{{heaven.}}\n"
+        text = self.before.replace(f"    \\Sense<{sky}>", block + f"    \\Sense<{sky}>", 1)
         self.repository.write(text)
         status, output = self.repository.run("--previous", "HEAD")
         self.assertEqual(status, 0)
@@ -373,7 +375,7 @@ class PreviousTests(unittest.TestCase):
 
     def test_without_previous_a_copy_is_left_and_reported(self) -> None:
         heaven = id_of(self.before, "Sense", 1)
-        text = self.before.replace("    \\Sense{heaven.}\n", f"    \\Sense{{heaven.}}\n    \\Id{{{heaven}}}\n    \\Sense{{heaven too.}}\n", 1)
+        text = self.before.replace("{heaven.}\n", f"{{heaven.}}\n    \\Sense<{heaven}>{{heaven too.}}\n", 1)
         self.repository.write(text)
         status, output = self.repository.run()
         self.assertEqual(status, 0)

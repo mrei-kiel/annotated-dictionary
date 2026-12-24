@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Give each headword, form, variant, sense and example sentence of the letters
-that has none an ID (docs/stable-ids-and-audio.md): \\Id{q7k2xm} straight
-before its macro, alone on a line above it where the macro starts its line,
-else before it on its line. CI runs it after each push to master; anyone may
-run it before a commit, and CI then finds nothing to do.
+that has none an ID (docs/stable-ids-and-audio.md): \\Sense<q7k2xm>{..}, in
+angle brackets straight after its macro's name and star. CI runs it after each
+push to master; anyone may run it before a commit, and CI then finds nothing
+to do.
 
 - A new ID is 6 characters of 23456789abcdefghijkmnpqrstuvwxyz drawn at
   random, never one in use, in the previous revision or in retired-ids.txt.
@@ -43,6 +43,7 @@ from validate_dictionary import (
     ID_ALPHABET,
     ID_ITEMS,
     ID_LENGTH,
+    ID_PATTERN,
     RETIRED_IDS,
     SENTENCES,
     WELL_FORMED_ID,
@@ -58,9 +59,9 @@ from validate_dictionary import (
 )
 
 REPOSITORY = Path(__file__).resolve().parents[1]
-# an \Id alone on its line, and one before a macro on its line, as put in
-OWN_LINE_ID = re.compile(r"^[ \t]*\\Id\{[^{}\n]*\}[ \t]*\r?\n", re.MULTILINE)
-INLINE_ID = re.compile(r"\\Id\{[^{}\n]*\} ?")
+# an ID as written before it was the macro's own argument, a macro before the
+# item's, on its line or the line above: \Id{q7k2xm} \Sense{..}
+SEPARATE_ID = re.compile(r"\\Id\{([^{}\n]*)\}\s*(\\(?:Headword|Form|Sense|(?:Variant|Example)\*?))(?![A-Za-z*])")
 KINDS = {
     "Headword": "headword", FORM_MACRO: "form", "Variant": "variant", "Variant*": "variant",
     "Sense": "sense", "Example": "example", "Example*": "example",
@@ -69,7 +70,13 @@ KINDS = {
 
 def strip_ids(text: str) -> str:
     """The text without the IDs put in: as it was before assign_ids ran."""
-    return INLINE_ID.sub("", OWN_LINE_ID.sub("", text))
+    return ID_PATTERN.sub(lambda match: match["macro"], text)
+
+
+def with_ids_joined(text: str) -> str:
+    """The text of an older revision, its separate IDs as they are written
+    now: \\Sense<q7k2xm>{..} for \\Id{q7k2xm} \\Sense{..}."""
+    return SEPARATE_ID.sub(r"\2<\1>", text)
 
 
 def new_id(taken: set[str]) -> str:
@@ -102,7 +109,6 @@ class Letter:
     text: str  # as read, line ends kept
     source: str  # without comments
     items: list[Item]
-    stray: list[str]  # IDs written but naming no item
 
 
 def owner_of(macro: Macro) -> Macro | None:
@@ -147,18 +153,17 @@ def read_letter(name: str, text: str) -> Letter:
     blanked = blank_ids(source)
     macros = [macro for macro in walk(blanked, path, 0, len(blanked)) if macro.complete]
     marks, _ = id_marks(path, source, macros)
-    named = {id(mark.item): mark for mark in marks if mark.item is not None}
+    named = {id(mark.item): mark for mark in marks}
     items = []
     for macro in macros:
         if macro.name not in ID_ITEMS:
             continue
         mark = named.get(id(macro))
         if mark is not None and WELL_FORMED_ID.fullmatch(mark.value):
-            items.append(Item(macro, mark.value, mark.end - 1 - len(mark.value)))
+            items.append(Item(macro, mark.value, mark.start))
         else:
             items.append(Item(macro, None, None, mark.value if mark is not None else None))
-    stray = [mark.value for mark in marks if mark.item is None]
-    return Letter(name, text, source, items, stray)
+    return Letter(name, text, source, items)
 
 
 def is_letter(text: str) -> bool:
@@ -186,7 +191,7 @@ def previous_letters(repository: Path, revision: str) -> list[Letter]:
     names = [name for name in git(repository, "ls-tree", "--name-only", revision).splitlines() if name.endswith(".tex")]
     letters = []
     for name in sorted(names):
-        text = git(repository, "show", f"{revision}:{name}")
+        text = with_ids_joined(git(repository, "show", f"{revision}:{name}"))
         if is_letter(text):
             letters.append(read_letter(name, text))
     return letters
@@ -207,34 +212,23 @@ def line_starts(text: str) -> list[int]:
 
 
 def apply(letter: Letter, changes: list[Change]) -> str:
-    """The letter's text with the changes made: an ID put in alone on a line
-    above a macro starting its line, with its indent and line end, else
-    before it with a space; a copy's ID written over. Comments end lines, so
-    a place in the source without them is the same line and column in the
+    """The letter's text with the changes made: an ID put in straight after
+    its macro's name and star; a copy's ID written over. Comments end lines,
+    so a place in the source without them is the same line and column in the
     text."""
     text_starts = line_starts(letter.text)
     source_starts = line_starts(letter.source)
     edits: list[tuple[int, int, str]] = []  # start, end, text
     for change in changes:
         macro = change.item.macro
-        line = macro.line - 1
+        # where the ID goes: a copy's in the place of the one it has
+        place = change.item.id_start if change.copy else macro.start + 1 + len(macro.name)
+        line = letter.source.count("\n", 0, place)
+        at = text_starts[line] + place - source_starts[line]
         if change.copy:
-            column = change.item.id_start - source_starts[letter.source.count("\n", 0, change.item.id_start)]
-            at = text_starts[letter.source.count("\n", 0, change.item.id_start)] + column
             edits.append((at, at + ID_LENGTH, change.value))
-            continue
-        column = macro.start - source_starts[line]
-        line_start = text_starts[line]
-        if letter.source[source_starts[line]:macro.start].strip():
-            edits.append((line_start + column, line_start + column, f"\\Id{{{change.value}}} "))
         else:
-            end = letter.text.find("\n", line_start)
-            if end < 0:  # the last line, without a line end
-                ending = "\r\n" if "\r\n" in letter.text else "\n"
-            else:
-                ending = "\r\n" if end > 0 and letter.text[end - 1] == "\r" else "\n"
-            indent = letter.text[line_start:line_start + column]
-            edits.append((line_start, line_start, f"{indent}\\Id{{{change.value}}}{ending}"))
+            edits.append((at, at, f"<{change.value}>"))
     text = letter.text
     for start, end, insert in sorted(edits, key=lambda edit: edit[0], reverse=True):
         text = text[:start] + insert + text[end:]
@@ -259,9 +253,9 @@ def holder_units(held: list[tuple[Letter, Item]]) -> list[list[tuple[Letter, Ite
 
 
 def written(item: Item) -> str:
-    """An item's source as written, IDs and runs of spaces aside."""
+    """An item's source as written, IDs and spaces aside."""
     macro = item.macro
-    return " ".join(macro.source[macro.start:macro.end].split())
+    return "".join(macro.source[macro.start:macro.end].split())
 
 
 def matching_unit(
@@ -308,11 +302,9 @@ def plan(letters: list[Letter], retired_text: str | None, previous: list[Letter]
     taken = retired | {new for _, _, new in retired_lines if new}
     for letter in letters:
         taken.update(item.value for item in letter.items if item.value)
-        taken.update(letter.stray)
     previous_values: list[str] = []
     for letter in previous or []:
         previous_values.extend(item.value for item in letter.items if item.value)
-        previous_values.extend(letter.stray)
     taken.update(previous_values)
 
     holders: defaultdict[str, list[tuple[Letter, Item]]] = defaultdict(list)
@@ -396,7 +388,6 @@ def plan(letters: list[Letter], retired_text: str | None, previous: list[Letter]
     # retired: an ID of the previous revision written nowhere now, but for
     # one whose item has an ID not well formed now, as mistyped
     now = {item.value for letter in letters for item in letter.items if item.value}
-    now.update(value for letter in letters for value in letter.stray)
     mistyped = {item_key(item, letter.items) for letter in letters for item in letter.items if item.malformed is not None}
     to_retire = []
     for value in dict.fromkeys(previous_values):

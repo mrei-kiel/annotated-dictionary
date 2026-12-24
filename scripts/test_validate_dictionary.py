@@ -7448,24 +7448,17 @@ def id_errors(*lines: str, retired: str | None = None, require: bool = False) ->
 WITH_IDS = (
     "",
     "  % kame",
-    r"  \Id{2a2a2a}",
-    r"  \Headword{\cp{ka}me}{",
-    r'    \Pronunciation{"ka.mE} \Id{3a3a3a} \Variant[coll.]{\cp{ka}mie}{} \Grammar{vtr.}',
-    r"    \Id{4a4a4a}",
-    r"    \Sense{see. \Note{spiritually}.",
-    r"      \Id{5a5a5a}",
-    r"      \Example{Oel ngati kameie.}{I see you.}{k}",
+    r"  \Headword<2a2a2a>{\cp{ka}me}{",
+    r'    \Pronunciation{"ka.mE} \Variant<3a3a3a>[coll.]{\cp{ka}mie}{} \Grammar{vtr.}',
+    r"    \Sense<4a4a4a>{see. \Note{spiritually}.",
+    r"      \Example<5a5a5a>{Oel ngati kameie.}{I see you.}{k}",
     r"      \Use[idiom]{",
-    r"        \Id{6a6a6a}",
-    r"        \Example{Kame.}{See.}{k}[see]",
+    r"        \Example<6a6a6a>{Kame.}{See.}{k}[see]",
     r"      }",
     r"    }",
-    r"    \Id{7a7a7a}",
-    r"    \Sense{understand.}",
-    r"    \Id{8a8a8a}",
-    r"    \Form{\cp{ka}mie}{-ie-}{\Pronunciation{x} \Grammar{vtr.} \Id{9a9a9a} \Sense{see, as a wish.",
-    r"        \Id{5a5a5a}",
-    r"        \Example{Oel ngati kameie!}{I see you.}{k}",
+    r"    \Sense<7a7a7a>{understand.}",
+    r"    \Form<8a8a8a>{\cp{ka}mie}{-ie-}{\Pronunciation{x} \Grammar{vtr.} \Sense<9a9a9a>{see, as a wish.",
+    r"        \Example<5a5a5a>{Oel ngati kameie!}{I see you.}{k}",
     r"      }",
     r"    }",
     r"    \Etymology{ka, me}",
@@ -7492,10 +7485,9 @@ class IdTests(unittest.TestCase):
         self.assertEqual(list(check_hand_markup(Path("18_k.tex"), blank_ids(strip_comments(text)))), [])
 
     def test_ids_change_nothing_else_reads(self) -> None:
-        plain = "\n".join(line for line in WITH_IDS if not line.strip().startswith(r"\Id{"))
-        plain = re.sub(r"\\Id\{\w+\} ", "", plain)
         with_ids = "\n".join(WITH_IDS)
-        self.assertNotIn(r"\Id", plain)
+        plain = re.sub(r"<\w{6}>", "", with_ids)
+        self.assertNotIn("<", plain)
 
         def read(text: str) -> list[tuple[str, int, tuple[str, ...]]]:
             source = blank_ids(strip_comments(text))
@@ -7513,7 +7505,7 @@ class IdTests(unittest.TestCase):
         self.assertEqual(blank_ids(with_ids).count("\n"), with_ids.count("\n"))
 
     def test_a_missing_id_is_counted_or_an_error_when_required(self) -> None:
-        lines = [line for line in WITH_IDS if line.strip() not in (r"\Id{7a7a7a}", r"\Id{6a6a6a}")]
+        lines = [re.sub("<[67]a[67]a[67]a>", "", line) for line in WITH_IDS]
         errors, report = id_errors(*lines)
         self.assertEqual(errors, [])
         self.assertEqual(report.missing, 2)
@@ -7532,33 +7524,28 @@ class IdTests(unittest.TestCase):
 
     def test_an_id_out_of_place_is_an_error(self) -> None:
         for old, new, message in (
-            # before no part, or before another ID
-            (r"    \Id{7a7a7a}", r"    \Id{7a7a7a} \Id{7b7b7b}", "before another \\Id"),
-            (r"    \Sense{understand.}", r"    \Sources{}", "before no headword, form, variant, sense or example"),
-            # a part on a line of others has it on that line, one space before it
-            (r"\Id{3a3a3a} \Variant", r"\Id{3a3a3a}\Variant", "one space before it"),
-            (r"\Id{9a9a9a} \Sense", r"\Id{9a9a9a}  \Sense", "one space before it"),
-            (r"  \Id{2a2a2a}", r"  \Id", "without its ID in braces"),
-            (r"  \Id{2a2a2a}", r"  \Id {2a2a2a}", "without its ID in braces"),
-            # nothing between an ID and its part on the line below: an ID
-            # left behind names nothing beyond a blank or comment line
-            (r"  \Id{2a2a2a}", "  \\Id{2a2a2a}\n", "alone on the line straight above it"),
-            (r"      \Id{5a5a5a}", "      \\Id{5a5a5a}\n      % sky", "alone on the line straight above it"),
+            # after a macro that has none
+            (r"\Use[idiom]{", r"\Use<7b7b7b>[idiom]{", r"after \Use: only a headword, form, variant, sense or example"),
+            (r"\Grammar{vtr.} \Sense", r"\Grammar<7b7b7b>{vtr.} \Sense", r"after \Grammar: only"),
+            # not straight after the name and star
+            (r"\Variant<3a3a3a>[coll.]", r"\Variant[coll.]<3a3a3a>", r"\Variant<3a3a3a>, before its [..]"),
+            (r"\Variant<3a3a3a>[coll.]", r"\Variant<3a3a3a>*[coll.]", r"\Variant*<3a3a3a>, before its [..]"),
+            (r"\Sense<7a7a7a>", r"\Sense <7a7a7a>", r"\Sense<7a7a7a>, before its [..]"),
         ):
             with self.subTest(new):
                 lines = [line.replace(old, new) for line in WITH_IDS]
+                self.assertNotEqual(lines, list(WITH_IDS))
                 errors, _ = id_errors(*lines)
-                self.assertTrue(errors, lines)
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn("ID", errors[0][1])
                 self.assertIn(message, errors[0][1])
-        # an ID inline before a part that starts its line
-        lines = [line for line in WITH_IDS if line.strip() != r"\Id{7a7a7a}"]
-        lines = [line.replace(r"    \Sense{understand.}", r"    \Id{7a7a7a} \Sense{understand.}") for line in lines]
-        errors, _ = id_errors(*lines)
-        self.assertEqual(len(errors), 1, errors)
-        self.assertIn("alone on the line straight above it", errors[0][1])
-        # a comment after an ID is nothing
-        lines = [line.replace(r"  \Id{2a2a2a}", r"  \Id{2a2a2a} % kame") for line in WITH_IDS]
-        self.assertEqual(id_errors(*lines)[0], [])
+        # an infix's own < > is no ID
+        errors, report = id_errors("  % ‹us›", r"  \Headword{<us>}{", r"    \Etymology{<us>}", "  }")
+        self.assertEqual((errors, report.missing), ([], 1))
+        # the starred macros have theirs after the star
+        lines = [line.replace(r"\Variant<", r"\Variant*<").replace("{Kame.}{See.}{k}", "{Kame.}{See.}").replace(r"\Example<6", r"\Example*<6") for line in WITH_IDS]
+        errors, report = id_errors(*lines, require=True)
+        self.assertEqual((errors, report.items), ([], 9))
 
     def shared(self, lines: list[str]) -> list[tuple[int, str]]:
         """The errors of lines, the same whether IDs are required or not."""
@@ -7569,18 +7556,18 @@ class IdTests(unittest.TestCase):
         return errors
 
     def test_two_items_never_share_an_id_but_a_sentences_copies_do(self) -> None:
-        # an error on every branch: a copy drops its \Id lines
-        errors = self.shared([line.replace(r"\Id{7a7a7a}", r"\Id{4a4a4a}") for line in WITH_IDS])
+        # an error on every branch: a copy drops its IDs
+        errors = self.shared([line.replace("<7a7a7a>", "<4a4a4a>") for line in WITH_IDS])
         self.assertEqual(len(errors), 1, errors)
-        self.assertEqual(errors[0][0], 17)
-        self.assertIn(r"the ID 4a4a4a of the \Sense at 18_k.tex:8", errors[0][1])
-        self.assertIn(r"a copied entry drops its \Id lines", errors[0][1])
+        self.assertEqual(errors[0][0], 12)
+        self.assertIn(r"the ID 4a4a4a of the \Sense at 18_k.tex:6", errors[0][1])
+        self.assertIn("a copied entry drops its IDs in < >", errors[0][1])
         # two sentences
-        errors = self.shared([line.replace(r"\Id{6a6a6a}", r"\Id{5a5a5a}") for line in WITH_IDS])
+        errors = self.shared([line.replace("<6a6a6a>", "<5a5a5a>") for line in WITH_IDS])
         self.assertEqual(len(errors), 1, errors)
         self.assertIn("two sentences never share one", errors[0][1])
         # a sentence and a headword
-        errors = self.shared([line.replace(r"\Id{6a6a6a}", r"\Id{2a2a2a}") for line in WITH_IDS])
+        errors = self.shared([line.replace("<6a6a6a>", "<2a2a2a>") for line in WITH_IDS])
         self.assertEqual(len(errors), 1, errors)
         self.assertIn("an ID names one", errors[0][1])
         # the copies of a sentence: none
@@ -7589,10 +7576,10 @@ class IdTests(unittest.TestCase):
     def test_the_copies_of_a_sentence_share_one_id(self) -> None:
         # the copy under the form is the same sentence, its mark aside
         lines = list(WITH_IDS)
-        lines[18] = lines[18].replace(r"\Id{5a5a5a}", r"\Id{2c2c2c}")
+        lines[12] = lines[12].replace("<5a5a5a>", "<2c2c2c>")
         errors = self.shared(lines)
         self.assertEqual(len(errors), 1, errors)
-        self.assertEqual(errors[0][0], 21)
+        self.assertEqual(errors[0][0], 14)
         self.assertIn("the copies of a sentence share one", errors[0][1])
 
     def test_retired_ids(self) -> None:
@@ -7628,12 +7615,12 @@ class IdTests(unittest.TestCase):
         self.assertIn(r"10_t.tex:4: error: \Headword without an ID", output)
         self.assertIn("4 error(s)", output)
         # an ID copied with its entry: an error whether required or not
-        entry = MainTests.ENTRY.replace("  % kxu\n", "  % kxu\n  \\Id{2k2k2k}\n").replace("  % ta\n", "  % ta\n  \\Id{2k2k2k}\n")
+        entry = MainTests.ENTRY.replace("\\Headword{", "\\Headword<2k2k2k>{")
         for arguments in ((), ("--require-ids",)):
             with self.subTest(arguments):
                 status, output = MainTests.run_main(self, entry, *arguments)
                 self.assertEqual(status, 1, output)
-                self.assertIn(r"10_t.tex:12: error: \Headword has the ID 2k2k2k of the \Headword at 10_t.tex:5", output)
+                self.assertIn(r"10_t.tex:10: error: \Headword has the ID 2k2k2k of the \Headword at 10_t.tex:4", output)
         status, output = MainTests.run_main(self, entry)
         self.assertIn("sources and 2 IDs (2 without an ID) checked", output)
 
@@ -7648,7 +7635,7 @@ class IdTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(assign_ids.main([], repository), 0)
             letter = (repository / "10_t.tex").read_text(encoding="utf-8")
-        self.assertEqual(letter.count(r"\Id{"), 4)
+        self.assertEqual(len(re.findall(r"<\w{6}>", letter)), 4)
         entry = letter.split("\n", 1)[1].rsplit(r"\end{Chapter}", 1)[0][:-1]
         status, output = MainTests.run_main(self, entry, "--require-ids")
         self.assertEqual(status, 0, output)

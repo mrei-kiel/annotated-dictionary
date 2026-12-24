@@ -288,7 +288,7 @@ class DictionaryStyTest(unittest.TestCase):
         plain = self.directory / "plain"
         plain.mkdir()
         (plain / "ids_letter.tex").write_text(strip_ids(letter), encoding="utf-8")
-        self.assertNotIn("\\Id", (plain / "ids_letter.tex").read_text(encoding="utf-8"))
+        self.assertIsNone(ID_PATTERN.search((plain / "ids_letter.tex").read_text(encoding="utf-8")))
         with_ids = build(self.directory, "ids", passes=2)
         without = build(self.directory, "ids", passes=2, job="ids-plain", inputs=(plain,))
         self.assertEqual(with_ids.returncode, 0, with_ids.log[-2000:])
@@ -311,7 +311,7 @@ class DictionaryStyTest(unittest.TestCase):
             ]
 
         # every page's text and links in the same places, the redirects
-        # (the variants' labels carried past an ID) and the sources too
+        # (the variants' labels carried on) and the sources too
         self.assertEqual(pages(with_ids), pages(without))
         solid = re.sub(r"\s+", "", with_ids.text())
         for printed in (

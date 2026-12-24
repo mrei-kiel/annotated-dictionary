@@ -30,7 +30,7 @@ Headwords, forms and variants share one ID space, since a spelling can move betw
 ## Rules
 
 - **The ID names the word, not its spelling.** When a headword's spelling is corrected, it keeps its ID. If the old spelling stays as a variant, that variant gets a new one.
-- **Opaque.** Not built from the spelling, the order or the homograph number. Six random characters from a reduced alphabet (no 0/o, 1/l), for example `q7k2xm`. Random rather than counted, because work happens on several branches at once and two branches would hand out the same next number.
+- **Opaque.** Not built from the spelling, the order or the homograph number. Six random characters from a reduced alphabet (no 0/o, 1/l), for example `q7k2xm`. That makes about 1.07 billion (32⁶); the dictionary uses about 10,000, and a new one is drawn again if it is in use or retired, so length is no limit. Random rather than counted, because work happens on several branches at once and two branches would hand out the same next number.
 - **Never changed, never reused.**
 - **Split:** the part that keeps the main meaning keeps the ID; the other part gets a new one.
 - **Merge:** of two words, one ID survives, the other is retired with a pointer to it.
@@ -40,50 +40,46 @@ Headwords, forms and variants share one ID space, since a spelling can move betw
 
 ## Where an ID sits
 
-A macro that prints nothing, `\Id{...}`, straight before the macro of what it names, one rule for all five kinds:
+In angle brackets straight after the name of the macro of what it names, one rule for all five kinds:
 
-- where that macro starts its line, the `\Id` stands alone on the line above it, at its indent;
-- where it does not, the `\Id` stands before it on its line, one space between.
+```tex
+\Headword<q7k2xm>[anchor]{...}   \Form<q7k2xm>[anchor]{...}   \Sense<q7k2xm>{...}
+\Variant<q7k2xm>[labels]{...}    \Example<q7k2xm>{...}
+```
 
-Nothing stands between an `\Id` and its macro but spaces, and the line break of one on its own line: no blank line, no comment line. A headword's `\Id` comes between its comment line and the `\Headword`.
+After the star, where the macro has one: `\Example*<q7k2xm>{...}`. Before the square brackets, which hold a label or an anchor: that is why the ID has brackets of its own.
 
 From `kame` and `'evengan`, with IDs (made up here) for each kind:
 
 ```tex
   % kame
-  \Id{q7k2xm}
-  \Headword{\cp{ka}me}{
+  \Headword<q7k2xm>{\cp{ka}me}{
     \Pronunciation{"k*a.m*E} \Grammar{vtr.}
-    \Id{h3w9rt}
-    \Sense{see \Note{spiritual sense}, acknowledge, see into, understand, connect.
-      \Id{c5pz8n}
-      \Example{Säru'u a kame.}{A seeing glance.}{b-tskxekeng-mikyunfpi-pamrel-listening-exercise}
+    \Sense<h3w9rt>{see \Note{spiritual sense}, acknowledge, see into, understand, connect.
+      \Example<c5pz8n>{Säru'u a kame.}{A seeing glance.}{b-tskxekeng-mikyunfpi-pamrel-listening-exercise}
       ...
     }
-    \Id{t4fy6d}
-    \Form{kìye\cp{va}me}{<ìyev>}{\Pronunciation{kI.jE."va.mE} \Grammar{intj.} \Id{w2jr9e} \Sense{\textsc{See} you again soon! Goodbye!
-        \Id{m8ks3a}
-        \Example{Kìyevame ulte Eywa ngahu.}{Goodbye for now, and may \N{Eywa} be with you.}{ln-response-paul-frommer}
+    \Form<t4fy6d>{kìye\cp{va}me}{<ìyev>}{\Pronunciation{kI.jE."va.mE} \Grammar{intj.} \Sense<w2jr9e>{\textsc{See} you again soon! Goodbye!
+        \Example<m8ks3a>{Kìyevame ulte Eywa ngahu.}{Goodbye for now, and may \N{Eywa} be with you.}{ln-response-paul-frommer}
       }
       ...
 ```
 
 ```tex
   % 'evengan
-  \Id{d6vh4u}
-  \Headword{\cp{'e}vengan}{
-    \Pronunciation{"PE.vEN.an} \Id{r7bn2x} \Variant[coll., short]{\cp{'e}van}{\Pronunciation{"PE.van}} \Grammar{n.}
+  \Headword<d6vh4u>{\cp{'e}vengan}{
+    \Pronunciation{"PE.vEN.an} \Variant<r7bn2x>[coll., short]{\cp{'e}van}{\Pronunciation{"PE.van}} \Grammar{n.}
 ```
 
-Why before the macro and not inside its body:
+Why inside the macro and not in one of its own before it, `\Id{...}`, as the IDs were written at first:
 
-- **No line anyone writes changes**, wherever the macro starts its line: every headword, form and example sentence, and 3008 of the 3333 senses. Only the variants, which stand in the head's line, and the 325 senses on their form's line get an `\Id` inside a line, as they would with any rule. As the first thing in the body, every `\Sense{` line and every `\Form` line would change, as their bodies open on them, and an `\Example` has no body, only its sentence, translation and key.
-- **One rule** fits all five kinds.
-- **An `\Id` names one thing**, found without guessing: the macro after it. The validator and the assigner read it so; the PDF does not show it.
+- **It is plain what an ID names**, also where several variants stand on one line. The ID moves, is copied and is deleted with its part, and cannot be left behind.
+- **No lines of IDs** between the lines of an entry.
+- **LaTeX and the scripts have no special case for it.** The ID is an argument the macros do not print.
 
-An `\Id` belongs to the macro below it or after it: moving, copying or deleting a part takes its `\Id` with it. An `\Id` left behind stands before another `\Id`, before something that is not one of the five, or above a blank or comment line, as between two entries. The validator reports all three.
+The price, paid once: giving a part its ID changes that part's line, so `git blame` shows the commit that gave the IDs.
 
-In TeX, `\Id` prints nothing and skips the spaces after it, so an entry sets exactly as without it. The lookahead after a pronunciation, variant or list reads past it, and so does a sense that opens with an example.
+An ID after another macro, or out of its place, is an error in the validator.
 
 If the dictionary moves to an XML data file, the ID becomes an `id` attribute instead.
 
@@ -100,8 +96,8 @@ Options considered:
 So IDs are assigned by CI after the push:
 
 1. **On a push to `master`**, a CI job gives every new headword, form, variant, sense and example sentence an ID (a new copy of a sentence already in the dictionary gets that sentence's ID), commits the change ("IDs for new entries") and then runs the validator with IDs required.
-2. **Before the next edit, pull.** That brings the IDs in. Since an ID sits on its own line in an entry that was just written, it conflicts only if that same entry was edited again before pulling.
-3. **Copies.** An entry copied as a template brings its IDs with it: delete the copy's `\Id` lines, and the job gives it new ones after the push. A copy that keeps them fails the validator on every branch, the message saying which `\Id` to delete. Pushed to `master` regardless, the job keeps the ID on the entry that held it before and gives the copy a new one.
+2. **Before the next edit, pull.** That brings the IDs in. The job writes only on the lines of new parts, so it conflicts only if one of those was edited again before pulling.
+3. **Copies.** An entry copied as a template brings its IDs with it: delete the `<...>` in the copy, and the job gives it new ones after the push. A copy that keeps them fails the validator on every branch, the message saying which ID to delete. Pushed to `master` regardless, the job keeps the ID on the entry that held it before and gives the copy a new one.
 4. **Deletions.** An ID that disappears from `master` is added to `retired-ids.txt` by the job. A merged word needs its `old -> new` pointer written by hand, since only a person knows which entry absorbed which.
 5. **Locally**, anyone with Python can run the same script (`scripts/assign_ids.py`) before committing. The CI job then finds nothing to do.
 
