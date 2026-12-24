@@ -1023,8 +1023,8 @@
   }
 % \Headword<q7k2xm>[anchor]{display}{body}: the ID in angle brackets, the
 % stable ID of the headword, stands straight after the name, and the star, of
-% the macro of each headword, form, variant, sense and example: \Sense<..>{..},
-% \Variant*<..>[..]{..}{..}, \Example<..>{..}. It is written there by
+% the macro of each headword, form, variant, sense, use, sub-use and example:
+% \Sense<..>{..}, \Variant*<..>[..]{..}{..}, \Example<..>{..}. It is written there by
 % scripts/assign_ids.py (docs/stable-ids-and-audio.md) and prints nothing.
 % The display set bold by the macro (see
 % \__dictionary_display:n); the anchor is derived from the display
@@ -2298,20 +2298,20 @@
       }
       { \__dictionary_lone_body:nn { Sense } {#1} }
   }
-\NewDocumentCommand{\Use}{O{} m}
+\NewDocumentCommand{\Use}{D<>{} O{} m}
   {
     \__dictionary_if_part:nF { Sense }
       { \__dictionary_part_error:nn { Use } { outside~a~\iow_char:N \\Sense } }
     \int_gincr:N \g__dictionary_use_int
     \int_gzero:N \g__dictionary_subuse_int
-    \__dictionary_count:NnN \SubUse {#2} \g__dictionary_subuses_int
+    \__dictionary_count:NnN \SubUse {#3} \g__dictionary_subuses_int
     \tl_clear:N \l__dictionary_number_tl
     \int_compare:nNnT { \g__dictionary_uses_int } > { 1 }
       { \tl_set:Nx \l__dictionary_number_tl { \int_to_alph:n { \g__dictionary_use_int }. } }
-    \__dictionary_label:n {#1}
-    \__dictionary_body:nn { Use } {#2}
+    \__dictionary_label:n {#2}
+    \__dictionary_body:nn { Use } {#3}
   }
-\NewDocumentCommand{\SubUse}{O{} m}
+\NewDocumentCommand{\SubUse}{D<>{} O{} m}
   {
     \__dictionary_if_part:nF { Use }
       { \__dictionary_part_error:nn { SubUse } { outside~a~\iow_char:N \\Use } }
@@ -2323,8 +2323,8 @@
           { \tl_set:Nx \l__dictionary_number_tl { \int_to_alph:n { \g__dictionary_use_int }.\int_use:N \g__dictionary_subuse_int } }
           { \tl_set:Nx \l__dictionary_number_tl { \int_use:N \g__dictionary_subuse_int. } }
       }
-    \__dictionary_label:n {#1}
-    \__dictionary_body:nn { SubUse } {#2}
+    \__dictionary_label:n {#2}
+    \__dictionary_body:nn { SubUse } {#3}
   }
 % A word formed from the headword, its formation and meaning predictable
 % (see the authoring reference): \Form[anchor]{display}{affixes}{body}, the anchor
@@ -2776,7 +2776,8 @@
     \cs_set_protected:Npn \Grammar ##1 { \__dictionary_dry_labels:nn { Grammar } {##1} }
     \cs_set_protected:Npn \Category ##1 { \__dictionary_dry_labels:nn { Category } {##1} }
     \cs_set_protected:Npn \Sense { \__dictionary_dry_id:n { \__dictionary_dry_read:n } }
-    \cs_set_protected:Npn \Use { \__dictionary_dry_opt:n { \__dictionary_dry_read:n } }
+    \cs_set_protected:Npn \Use
+      { \__dictionary_dry_id:n { \__dictionary_dry_opt:n { \__dictionary_dry_read:n } } }
     \cs_set_eq:NN \SubUse \Use
     \cs_set_protected:Npn \Example
       {
@@ -4168,7 +4169,7 @@
 %   \end{Chapter}, none inside an entry, never two; on the line straight
 %   above every \Headword, % and its spelling as displayed (% Kiri,
 %   % ‹eyk›, % tì- + ‹us›, % tute for tute²: no homograph number, no variants)
-% \Headword<q7k2xm>{..}, \Form<..>, \Variant<..>, \Sense<..>, \Example<..>: the part's ID, straight after
+% \Headword<q7k2xm>{..}, \Form<..>, \Variant<..>, \Sense<..>, \Use<..>, \SubUse<..>, \Example<..>: the part's ID, straight after
 %   the name and star, written by scripts/assign_ids.py, never by hand; new parts are written without
 % An entry holds the package's macros and of other commands only \emph, \textsc,
 %   \$ and \- (English); a plain - between English words (well-being,
@@ -4649,8 +4650,11 @@
 %   and each example on a line of its own, one opening a sense or use too (on the
 %   line after \Use[idiom]{, a level deeper), the body of a \Headword, \Form, \Sense,
 %   \Use, \SubUse or \Derivatives spanning lines closed by its brace alone (an
-%   argument of text closes where it ends), two spaces per brace level (a form's
-%   head and sense may share a line);
+%   argument of text closes where it ends), two spaces per brace level;
+%   each macro of a headword's or form's head (\Pronunciation, \Reef, \Variant, \Note,
+%   \Redirects, \Grammar, \Category, \InfixPositions, \InfixSlot) starts its line, so that
+%   two changes to an entry seldom meet on one, a variant's own on the variant's; a \Sense's, \Use's or \SubUse's text goes on from its opening, its
+%   labels and variants, and a body of one line closes on it;
 %   every part (\Headword, \Sense, \Use, \SubUse, \Example, \Form,
 %   \Etymology, \SeeAlso, \Opposite, \Synonym, \Derivatives, \Derivative) starts
 %   its line; no tab, no trailing space, no two spaces in a line (comments too), no

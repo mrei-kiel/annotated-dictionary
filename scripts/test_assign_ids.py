@@ -228,6 +228,64 @@ class AssignTests(unittest.TestCase):
         self.assertEqual(others[0], others[1])
 
 
+class UseTests(unittest.TestCase):
+    """Uses and sub-uses have IDs, each told by its place in its sense or use."""
+
+    BODY = "\n".join((
+        r"    \Sense{heaven.",
+        r"      \Use[idiom]{luck.}",
+        r"      \Use[with \Ref{tel}]{",
+        r"        \SubUse[negated]{none.}",
+        r"        \SubUse[pl.]{many.}",
+        r"      }",
+        r"    }",
+    ))
+
+    def setUp(self) -> None:
+        self.repository = Repository(self, LETTER.replace(r"    \Sense{heaven.}", self.BODY))
+        status, output = self.repository.run()
+        self.assertEqual(status, 0, output)
+        self.assertIn("2 use", output)
+        self.assertIn("2 sub-use", output)
+        self.repository.commit()
+        self.before = self.repository.text()
+
+    def test_the_id_stands_before_the_label(self) -> None:
+        self.assertRegex(self.before, r"\\Use<\w{6}>\[idiom\]\{luck")
+        self.assertRegex(self.before, r"\\SubUse<\w{6}>\[negated\]\{none")
+
+    def test_a_use_copied_below_itself_gets_a_new_id(self) -> None:
+        for name, line in (("Use", "luck."), ("SubUse", "many.")):
+            with self.subTest(name):
+                written = next(each for each in self.before.split("\n") if line in each)
+                text = self.before.replace(written, written + "\n" + written.replace(line, "new."), 1)
+                self.repository.write(text)
+                status, output = self.repository.run("--previous", "HEAD")
+                self.assertEqual(status, 0, output)
+                self.assertNotIn("left for a person", output)
+                old = [value for macro, _, value in ids(self.before) if macro == name]
+                now = [value for macro, _, value in ids(self.repository.text()) if macro == name]
+                place = 1 if name == "Use" else 2
+                self.assertEqual(now[:place] + now[place + 1:], old)
+                self.assertNotIn(now[place], (*old, None))
+
+    def test_a_use_moved_to_another_sense_keeps_its_id(self) -> None:
+        written = next(each for each in self.before.split("\n") if "luck." in each)
+        text = self.before.replace(written + "\n", "", 1).replace("{sky.\n", "{sky.\n" + written + "\n", 1)
+        self.repository.write(text)
+        self.repository.run("--previous", "HEAD")
+        self.assertEqual(self.repository.text(), text)
+        self.assertEqual(self.repository.retired(), "")
+
+    def test_a_deleted_use_is_retired_with_its_sub_uses(self) -> None:
+        start = self.before.index("      \\Use<", self.before.index("luck."))
+        end = self.before.index("      }\n", start) + len("      }\n")
+        gone = [value for macro, _, value in ids(self.before) if macro in ("Use", "SubUse")][1:]
+        self.repository.write(self.before[:start] + self.before[end:])
+        self.repository.run("--previous", "HEAD")
+        self.assertEqual(self.repository.retired().split(), gone)
+
+
 class PreviousTests(unittest.TestCase):
     """--previous: copies given new IDs, deleted IDs retired."""
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Give each headword, form, variant, sense and example sentence of the letters
-that has none an ID (docs/stable-ids-and-audio.md): \\Sense<q7k2xm>{..}, in
+"""Give each headword, form, variant, sense, use, sub-use and example sentence
+of the letters that has none an ID (docs/stable-ids-and-audio.md): \\Sense<q7k2xm>{..}, in
 angle brackets straight after its macro's name and star. CI runs it after each
 push to master; anyone may run it before a commit, and CI then finds nothing
 to do.
@@ -12,8 +12,8 @@ to do.
 - With --previous <rev>, the revision before the push:
   an ID on two items where <rev> had it on one stays on the one that matches
   <rev>'s (the one written as before; failing that, a headword's anchor, a
-  form's anchor, a variant's spelling or a sense's place, under the anchors
-  of the headword and form it stands in); the other, a copy, gets a new one. The copies of a
+  form's anchor, a variant's spelling or a sense's, use's or sub-use's place,
+  under the anchors of the headword and form it stands in); the other, a copy, gets a new one. The copies of a
   sentence share its ID; a copy whose words were changed is another
   sentence, and gets that one's ID or a new one.
   An ID of <rev>'s that no letter has now is added to retired-ids.txt, one a
@@ -44,6 +44,7 @@ from validate_dictionary import (
     ID_ITEMS,
     ID_LENGTH,
     ID_PATTERN,
+    PARTS,
     RETIRED_IDS,
     SENTENCES,
     WELL_FORMED_ID,
@@ -64,7 +65,7 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 SEPARATE_ID = re.compile(r"\\Id\{([^{}\n]*)\}\s*(\\(?:Headword|Form|Sense|(?:Variant|Example)\*?))(?![A-Za-z*])")
 KINDS = {
     "Headword": "headword", FORM_MACRO: "form", "Variant": "variant", "Variant*": "variant",
-    "Sense": "sense", "Example": "example", "Example*": "example",
+    "Sense": "sense", "Use": "use", "SubUse": "sub-use", "Example": "example", "Example*": "example",
 }
 
 
@@ -112,7 +113,7 @@ class Letter:
 
 
 def owner_of(macro: Macro) -> Macro | None:
-    """The headword or form a variant or sense stands in."""
+    """The headword or form a variant, sense, use or sub-use stands in."""
     parent = macro.parent
     while parent is not None and parent.name not in ("Headword", FORM_MACRO):
         parent = parent.parent
@@ -132,7 +133,8 @@ def owners(macro: Macro) -> tuple[str, ...]:
 
 def item_key(item: Item, letter_items: list[Item]) -> tuple[str, ...]:
     """What makes an item the same one in two revisions: a headword's or
-    form's anchor; a variant's spelling, a sense's place among its owner's;
+    form's anchor; a variant's spelling, a sense's place among its owner's, a
+    use's in its sense, a sub-use's in its use;
     each with the anchors of the headword and form it stands in; a
     sentence's Na'vi words."""
     macro = item.macro
@@ -140,10 +142,17 @@ def item_key(item: Item, letter_items: list[Item]) -> tuple[str, ...]:
         return ("Example", sentence_of(macro))
     if macro.name in ("Headword", FORM_MACRO):
         return (macro.name, *owners(macro), anchor_of(macro))
-    if macro.name == "Sense":
-        owner = owner_of(macro)
-        senses = [other.macro for other in letter_items if other.macro.name == "Sense" and owner_of(other.macro) is owner]
-        return ("Sense", *owners(macro), str(senses.index(macro)))
+    if macro.name in PARTS:
+        places: list[str] = []
+        part: Macro | None = macro
+        while part is not None and part.name in PARTS:
+            alike = [
+                other.macro for other in letter_items
+                if other.macro.name == part.name and other.macro.parent is part.parent
+            ]
+            places.insert(0, str(alike.index(part)))
+            part = part.parent
+        return (macro.name, *owners(macro), *places)
     return ("Variant", *owners(macro), spelling(macro.arguments[0].text))
 
 
@@ -236,8 +245,8 @@ def apply(letter: Letter, changes: list[Change]) -> str:
 
 
 def holder_units(held: list[tuple[Letter, Item]]) -> list[list[tuple[Letter, Item]]]:
-    """The things holding one ID: each headword, form, variant and sense
-    alone, the copies of a sentence together."""
+    """The things holding one ID: each headword, form, variant, sense,
+    use and sub-use alone, the copies of a sentence together."""
     units: list[list[tuple[Letter, Item]]] = []
     sentences: dict[str, list[tuple[Letter, Item]]] = {}
     for letter, item in held:
@@ -264,8 +273,8 @@ def matching_unit(
     """The one of units that is the thing before held the ID in the previous
     revision: the sentence of the same words; the one of the same kind
     written the same, as a copy edited is not; failing that, the headword or
-    form of the same anchor, the variant of the same spelling, the sense in
-    the same place, under the same headword and form. None if not one
+    form of the same anchor, the variant of the same spelling, the sense, use
+    or sub-use in the same place, under the same headword and form. None if not one
     alone."""
     letter, item = before[0]
     if item.sentence:
@@ -412,7 +421,7 @@ def retired_with(retired_text: str | None, values: list[str]) -> str:
 
 
 def main(arguments: list[str], repository: Path = REPOSITORY) -> int:
-    parser = argparse.ArgumentParser(description="Give the letters' headwords, forms, variants, senses and examples IDs.")
+    parser = argparse.ArgumentParser(description="Give the letters' headwords, forms, variants, senses, uses, sub-uses and examples IDs.")
     parser.add_argument("--previous", metavar="REV", help="the revision before the push: copies and retired IDs")
     parser.add_argument("--check", action="store_true", help="print what would change, change nothing; exit 1 if anything would")
     options = parser.parse_args(arguments)

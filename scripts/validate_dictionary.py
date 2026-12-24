@@ -7194,14 +7194,73 @@ def body_closes(clean: str, path: Path) -> set[int]:
     }
 
 
+# The macros of a headword's or form's head, each on a line of its own: two
+# changes to one entry then seldom meet on a line, where git cannot merge them.
+HEAD_ITEMS = frozenset({
+    "Pronunciation", "Reef", *VARIANTS, "Note", "Redirects", "Grammar", "Category", "InfixPositions", "InfixSlot",
+})
+MISPLACED_PART = "\\{} after other text on its line: a part starts a line of its own"
+
+
+def misplaced_breaks(source: str, path: Path) -> Iterator[tuple[int, int, str, str]]:
+    """The line breaks between macros that stand where another layout has
+    none, or lack where it has one; a line's comment keeps its break. Each
+    as the start and end of the space in source, what stands there instead,
+    and the rule: each macro of a headword's or form's head (HEAD_ITEMS) starts
+    a line of its own; a sense's, use's or sub-use's text goes on from its
+    labels and variants; its body of one line closes on that line."""
+    # a comment as characters that are neither space nor macro, places kept
+    clean = "\n".join(
+        code + "\0" * (len(line) - len(code))
+        for line, code in zip(source.split("\n"), strip_comments(source).split("\n"))
+    )
+    blanked = blank_ids(clean)  # a macro with an ID starts after the spaces for it
+    macros = list(walk(blanked, path, 0, len(blanked)))
+    children = children_of(macros)
+
+    def space(start: int, end: int) -> tuple[int, int]:
+        """The space before end, not before start."""
+        while end > start and blanked[end - 1].isspace():
+            end -= 1
+        start = end
+        while end < len(clean) and clean[end].isspace():
+            end += 1
+        return start, end
+
+    for macro in macros:
+        if macro.name not in ("Headword", FORM_MACRO, *PARTS) or not macro.complete:
+            continue
+        body = macro.arguments[-1]
+        inside = [child for child in children[macro] if child.container is body]
+        if macro.name not in PARTS:
+            for child in inside:
+                start, end = space(body.start, child.start)
+                if child.name in HEAD_ITEMS and "\n" not in clean[start:end]:
+                    yield start, end, "\n", MISPLACED_PART.format(child.name)
+        else:
+            place = body.start
+            for child in inside:
+                if child.name not in ("Grammar", "Category", "Control", *VARIANTS) or blanked[place:child.start].strip():
+                    break
+                place = child.end
+            start, end = space(place, place)
+            if end < body.end and clean[end] != "\0" and "\n" in clean[start:end] and not BLOCK_MACRO_PATTERN.match(clean, end):
+                yield start, end, " " if place > body.start else "", (
+                    f"\\{macro.name}'s text goes on from its opening, on its line"
+                )
+            start, end = space(body.start, body.end)
+            if "\n" in clean[start:end] and clean[start - 1] != "\0" and "\n" not in clean[body.start:start]:
+                yield start, end, "", f"\\{macro.name}'s body of one line closes on that line"
+
+
 def check_source_layout(path: Path, source: str) -> Iterator[tuple[Location, str]]:
     """A letter's source laid out one way, though none of it prints: no tab,
     no trailing space, no two spaces inside a line, no space just inside a
     brace (BRACE_SPACE_PATTERN); two spaces of indent per
     open brace, a line opening with } one level less; each part
-    (BLOCK_MACRO_PATTERN) starting its line, a brace that closes a part's body
+    (BLOCK_MACRO_PATTERN, HEAD_ITEMS) starting its line, a brace that closes a part's body
     (BODY_PARTS) begun on an earlier line alone on its line, an argument of
-    text closing where it ends; one blank line before each entry and
+    text closing where it ends; the breaks of misplaced_breaks; one blank line before each entry and
     before the chapter's end, none inside an entry, never two; one newline at
     the file's end. source is the file as written."""
     if not CHAPTER_PATTERN.search(source):
@@ -7218,6 +7277,13 @@ def check_source_layout(path: Path, source: str) -> Iterator[tuple[Location, str
     in_chapter = False
     clean = strip_comments("\n".join(lines))
     closes = body_closes(clean, path)
+    written = "\n".join(lines)
+    said: set[int] = set()  # the lines a misplaced part is reported on, the first of each
+    for start, _, _, rule in misplaced_breaks(written, path):
+        number = written.count("\n", 0, start) + 1
+        if number not in said:
+            said.add(number)
+            yield Location(path, number), rule
     offset = 0  # where the line starts in clean
     for number, (line, code) in enumerate(zip(lines, clean.split("\n")), 1):
         line_start, offset = offset, offset + len(code) + 1
@@ -7257,7 +7323,6 @@ def check_source_layout(path: Path, source: str) -> Iterator[tuple[Location, str
             yield location, f"indented {indent} spaces, not {expected}: two spaces per open brace"
         if BRACE_SPACE_PATTERN.search(code):
             yield location, "a space just inside a brace, { x or x }: delete it"
-        form_head = code.lstrip().startswith("\\Form")
         misplaced = None
         closes_earlier = False
         index = 0
@@ -7266,9 +7331,7 @@ def check_source_layout(path: Path, source: str) -> Iterator[tuple[Location, str
             if character == "\\":
                 match = BLOCK_MACRO_PATTERN.match(code, index)
                 if match and misplaced is None and code[:index].strip():
-                    name = match.group(1)
-                    if not (name == "Sense" and form_head and len(opened) == start + 1):
-                        misplaced = name
+                    misplaced = match.group(1)
                 index += 2
                 continue
             if character == "{":
@@ -7276,8 +7339,8 @@ def check_source_layout(path: Path, source: str) -> Iterator[tuple[Location, str
             elif character == "}" and opened and opened.pop() < number and line_start + index in closes:
                 closes_earlier = True
             index += 1
-        if misplaced is not None:
-            yield location, f"\\{misplaced} after other text on its line: a part starts a line of its own"
+        if misplaced is not None and number not in said:
+            yield location, MISPLACED_PART.format(misplaced)
         if closes_earlier and code.strip() != "}":
             yield location, (
                 "the closing brace of a part's body begun on an earlier line stands alone on its line, "
@@ -7360,15 +7423,15 @@ def abbreviation_notices(
 
 # Stable IDs (docs/stable-ids-and-audio.md): \Headword<q7k2xm>{..}, in angle
 # brackets straight after the name, and the star, of the macro of each
-# headword, form, variant, sense and example sentence of a letter, before its
+# headword, form, variant, sense, use, sub-use and example sentence of a letter, before its
 # [..] and {..}. Written by scripts/assign_ids.py, never by hand. Every other
 # check reads the entries as without them (blank_ids).
 ID_ALPHABET = "23456789abcdefghijkmnpqrstuvwxyz"
 ID_LENGTH = 6
 # a macro that has an ID with its ID as written, well formed or not
-ID_PATTERN = re.compile(r"(?P<macro>\\(?:Headword|Form|Sense|(?:Variant|Example)\*?))<(?P<id>[^<>{}\n]*)>")
+ID_PATTERN = re.compile(r"(?P<macro>\\(?:Headword|Form|Sense|Use|SubUse|(?:Variant|Example)\*?))<(?P<id>[^<>{}\n]*)>")
 WELL_FORMED_ID = re.compile(rf"[{ID_ALPHABET}]{{{ID_LENGTH}}}")
-ID_ITEMS = ("Headword", FORM_MACRO, "Variant", "Variant*", "Sense", "Example", "Example*")
+ID_ITEMS = ("Headword", FORM_MACRO, "Variant", "Variant*", *PARTS, "Example", "Example*")
 SENTENCES = ("Example", "Example*")
 # IDs no longer used, one a line: the ID of a thing deleted, or old -> new for
 # a word merged into another, the pointer written by hand
@@ -7416,7 +7479,7 @@ def id_marks(path: Path, source: str, macros: Iterable[Macro]) -> tuple[list[IdM
         written = ID_PATTERN.match(source, match.start())
         if match["name"] not in names:
             errors.append((Location(path, line), (
-                f"<{match['id']}> after \\{match['name']}: only a headword, form, variant, sense or example has an ID"
+                f"<{match['id']}> after \\{match['name']}: only a headword, form, variant, sense, use, sub-use or example has an ID"
             )))
         elif written is None or match["star"]:
             star = "*" if match["star"] or match["between"].startswith("*") else ""
@@ -7452,7 +7515,7 @@ def sentence_of(macro: Macro) -> str:
 @dataclass
 class IdReport:
     errors: list[tuple[Macro | Location, str]]
-    items: int  # headwords, forms, variants, senses and examples of the letters
+    items: int  # headwords, forms, variants, senses, uses, sub-uses and examples of the letters
     missing: int  # those without an ID
     shared: int  # those with the ID of another, or of a copy of theirs another
 
@@ -7498,7 +7561,7 @@ def check_ids(
             else:
                 shared.append((macro, (
                     f"\\{macro.name} has the ID {value} of the \\{first.name} at {first.path.name}:{first.line}: "
-                    "an ID names one headword, form, variant, sense or sentence; "
+                    "an ID names one headword, form, variant, sense, use, sub-use or sentence; "
                     "a copied entry drops its IDs in < >, CI gives it new ones"
                 )))
     copies: dict[str, dict[str, Macro]] = defaultdict(dict)

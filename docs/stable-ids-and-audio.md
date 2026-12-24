@@ -20,6 +20,7 @@ Rule: anything another system could attach data to, and that can change while st
 | Form | yes | has its own anchor, senses and incoming links |
 | Variant | yes | can be promoted to headword; carries redirects and scoped sources |
 | Sense | yes | translations and learning material attach to a sense; senses are reordered and split |
+| Use, sub-use | yes | as a sense: translations attach to it, and uses are added, moved and relabelled; its label cannot tell it, since a sense may have two alike or none |
 | Example sentence | yes | recordings and translations attach to it; every copy of a sentence carries the same ID |
 | Source | its key | `b-value-worth` already is an ID; keys are never renamed |
 | Pronunciation | no | keyed by its content, see [Audio](#audio) |
@@ -40,11 +41,12 @@ Headwords, forms and variants share one ID space, since a spelling can move betw
 
 ## Where an ID sits
 
-In angle brackets straight after the name of the macro of what it names, one rule for all five kinds:
+In angle brackets straight after the name of the macro of what it names, one rule for all kinds:
 
 ```tex
 \Headword<q7k2xm>[anchor]{...}   \Form<q7k2xm>[anchor]{...}   \Sense<q7k2xm>{...}
-\Variant<q7k2xm>[labels]{...}    \Example<q7k2xm>{...}
+\Variant<q7k2xm>[labels]{...}    \Use<q7k2xm>[labels]{...}     \SubUse<q7k2xm>[labels]{...}
+\Example<q7k2xm>{...}
 ```
 
 After the star, where the macro has one: `\Example*<q7k2xm>{...}`. Before the square brackets, which hold a label or an anchor: that is why the ID has brackets of its own.
@@ -54,12 +56,16 @@ From `kame` and `'evengan`, with IDs (made up here) for each kind:
 ```tex
   % kame
   \Headword<q7k2xm>{\cp{ka}me}{
-    \Pronunciation{"k*a.m*E} \Grammar{vtr.}
+    \Pronunciation{"k*a.m*E}
+    \Grammar{vtr.}
     \Sense<h3w9rt>{see \Note{spiritual sense}, acknowledge, see into, understand, connect.
       \Example<c5pz8n>{Säru'u a kame.}{A seeing glance.}{b-tskxekeng-mikyunfpi-pamrel-listening-exercise}
       ...
     }
-    \Form<t4fy6d>{kìye\cp{va}me}{<ìyev>}{\Pronunciation{kI.jE."va.mE} \Grammar{intj.} \Sense<w2jr9e>{\textsc{See} you again soon! Goodbye!
+    \Form<t4fy6d>{kìye\cp{va}me}{<ìyev>}{
+      \Pronunciation{kI.jE."va.mE}
+      \Grammar{intj.}
+      \Sense<w2jr9e>{\textsc{See} you again soon! Goodbye!
         \Example<m8ks3a>{Kìyevame ulte Eywa ngahu.}{Goodbye for now, and may \N{Eywa} be with you.}{ln-response-paul-frommer}
       }
       ...
@@ -68,12 +74,14 @@ From `kame` and `'evengan`, with IDs (made up here) for each kind:
 ```tex
   % 'evengan
   \Headword<d6vh4u>{\cp{'e}vengan}{
-    \Pronunciation{"PE.vEN.an} \Variant<r7bn2x>[coll., short]{\cp{'e}van}{\Pronunciation{"PE.van}} \Grammar{n.}
+    \Pronunciation{"PE.vEN.an}
+    \Variant<r7bn2x>[coll., short]{\cp{'e}van}{\Pronunciation{"PE.van}}
+    \Grammar{n.}
 ```
 
 Why inside the macro and not in one of its own before it, `\Id{...}`, as the IDs were written at first:
 
-- **It is plain what an ID names**, also where several variants stand on one line. The ID moves, is copied and is deleted with its part, and cannot be left behind.
+- **It is plain what an ID names.** The ID moves, is copied and is deleted with its part, and cannot be left behind.
 - **No lines of IDs** between the lines of an entry.
 - **LaTeX and the scripts have no special case for it.** The ID is an argument the macros do not print.
 
@@ -95,7 +103,7 @@ Options considered:
 
 So IDs are assigned by CI after the push:
 
-1. **On a push to `master`**, a CI job gives every new headword, form, variant, sense and example sentence an ID (a new copy of a sentence already in the dictionary gets that sentence's ID), commits the change ("IDs for new entries") and then runs the validator with IDs required.
+1. **On a push to `master`**, a CI job gives every new headword, form, variant, sense, use, sub-use and example sentence an ID (a new copy of a sentence already in the dictionary gets that sentence's ID), commits the change ("IDs for new entries") and then runs the validator with IDs required.
 2. **Before the next edit, pull.** That brings the IDs in. The job writes only on the lines of new parts, so it conflicts only if one of those was edited again before pulling.
 3. **Copies.** An entry copied as a template brings its IDs with it: delete the `<...>` in the copy, and the job gives it new ones after the push. A copy that keeps them fails the validator on every branch, the message saying which ID to delete. Pushed to `master` regardless, the job keeps the ID on the entry that held it before and gives the copy a new one.
 4. **Deletions.** An ID that disappears from `master` is added to `retired-ids.txt` by the job. A merged word needs its `old -> new` pointer written by hand, since only a person knows which entry absorbed which.
