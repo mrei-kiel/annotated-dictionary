@@ -1562,8 +1562,8 @@
 \tl_new:N \g__dictionary_list_symbol_tl
 \tl_new:N \l__dictionary_symbol_tl
 % The lookahead of lists, pronunciations and variants: #2 if the next token,
-% past spaces, is one of the commands #1; else #3, and a space if one stood
-% before it.
+% past spaces and any \Id with the spaces after it, is one of the commands
+% #1; else #3, and a space if one stood before it.
 \bool_new:N \l__dictionary_space_after_bool
 \bool_new:N \l__dictionary_next_found_bool
 \tl_new:N \l__dictionary_next_tl
@@ -1587,6 +1587,14 @@
 \cs_new_protected:Npn \__dictionary_next_yes: { }
 \cs_new_protected:Npn \__dictionary_next_no: { }
 \cs_new_protected:Npn \__dictionary_next_test:
+  {
+    \token_if_eq_meaning:NNTF \l_peek_token \Id
+      { \__dictionary_next_past_id:Nn }
+      { \__dictionary_next_found: }
+  }
+\cs_new_protected:Npn \__dictionary_next_past_id:Nn #1#2
+  { \peek_remove_spaces:n { \peek_after:Nw \__dictionary_next_test: } }
+\cs_new_protected:Npn \__dictionary_next_found:
   {
     \bool_set_false:N \l__dictionary_next_found_bool
     \tl_map_inline:Nn \l__dictionary_next_tl
@@ -1824,6 +1832,14 @@
 % form it stands in, generated as any other; it prints nothing, and the
 % spaces after it are skipped, so the head reads as without it.
 \NewDocumentCommand \Redirects { O{} m } { \ignorespaces }
+% \Id{q7k2xm}: the stable ID of the headword, form, variant, sense or example
+% whose macro follows it, nothing but spaces between, written there by
+% scripts/assign_ids.py (docs/stable-ids-and-audio.md). It prints nothing and
+% the spaces after it are skipped, so an entry reads as without it: the
+% lookahead after a pronunciation, variant or list reads past it
+% (\__dictionary_next_in:nnn, \__dictionary_dry_variant:nnnn), and a sense
+% opening with one is read from the token after it (\Sense).
+\cs_new_protected:Npn \Id #1 { \ignorespaces }
 % A variant's word: its display bold, then its body (\Pronunciation, \Reef)
 % after a space.
 \cs_new_protected:Npn \__dictionary_variant_word:nn #1#2
@@ -2253,9 +2269,27 @@
     )
   }
 % The body read without its outer spaces, so one opening on a new line (an
-% example under \Sense{) is read by its first token as one on the \Sense line.
+% example under \Sense{) is read by its first token as one on the \Sense line;
+% and without an \Id it opens with (an example's), which prints nothing.
+\tl_new:N \l__dictionary_sense_tl
 \NewDocumentCommand{\Sense}{m}
-  { \exp_args:Ne \__dictionary_sense:n { \tl_trim_spaces:n {#1} } }
+  {
+    \tl_set:Nn \l__dictionary_sense_tl {#1}
+    \__dictionary_drop_ids:N \l__dictionary_sense_tl
+    \exp_args:NV \__dictionary_sense:n \l__dictionary_sense_tl
+  }
+% The token list #1 without its outer spaces and the \Id{..}s it opens with.
+\cs_new_protected:Npn \__dictionary_drop_ids:N #1
+  {
+    \tl_trim_spaces:N #1
+    \tl_if_head_eq_meaning:VNT #1 \Id
+      {
+        \tl_set:Ne #1 { \tl_tail:N #1 }
+        \tl_set:Ne #1 { \tl_tail:N #1 }
+        \__dictionary_drop_ids:N #1
+      }
+  }
+\prg_generate_conditional_variant:Nnn \tl_if_head_eq_meaning:nN { V } { T }
 \cs_new_protected:Npn \__dictionary_sense:n #1
   {
     % the space after the head is the sense's own, whatever the source has;
@@ -2692,9 +2726,21 @@
         \__dictionary_word_gset:Vnn \l__dictionary_dry_word_tl { labels } {#2}
       }
     \__dictionary_dry_body:n {#4}
-    \peek_remove_spaces:n
-      { \peek_meaning:NF \Variant { \tl_gclear:N \g__dictionary_dry_carried_tl } }
+    \__dictionary_dry_variant_next:
   }
+% Past spaces and any \Id: the carried labels forgotten unless a \Variant
+% follows.
+\cs_new_protected:Npn \__dictionary_dry_variant_next:
+  {
+    \peek_remove_spaces:n
+      {
+        \peek_meaning:NTF \Id
+          { \__dictionary_dry_variant_past_id:Nn }
+          { \peek_meaning:NF \Variant { \tl_gclear:N \g__dictionary_dry_carried_tl } }
+      }
+  }
+\cs_new_protected:Npn \__dictionary_dry_variant_past_id:Nn #1#2
+  { \__dictionary_dry_variant_next: }
 % Labels #1 as a string, items trimmed and parted by ", ".
 \cs_new_protected:Npn \__dictionary_labels_str:n #1
   {
@@ -4153,8 +4199,9 @@
 %   whose first grapheme is another letter's is set there with a warning; one
 %   blank line before each entry and before
 %   \end{Chapter}, none inside an entry, never two; on the line straight
-%   above every \Headword, % and its spelling as displayed (% Kiri,
+%   above every \Headword, or above its \Id there, % and its spelling as displayed (% Kiri,
 %   % ‹eyk›, % tì- + ‹us›, % tute for tute²: no homograph number, no variants)
+% \Id{q7k2xm}: the ID of the part after it, written by scripts/assign_ids.py, never by hand
 % An entry holds the package's macros and of other commands only \emph, \textsc,
 %   \$ and \- (English); a plain - between English words (well-being,
 %   \on{24}-hour), which the build sets as \hyp, never \hyp by hand; tipa's \textcorner \t \ae \s \~

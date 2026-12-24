@@ -2,7 +2,9 @@
 """Lay out the letters' source as validate_dictionary's check_source_layout
 wants it: each part on a line of its own, a closing brace of a part's body
 begun on an earlier line alone (an argument of text stays whole), two spaces of indent per open brace, single spaces,
-one blank line round each entry, one newline at the end. Nothing of it prints.
+one blank line round each entry, one newline at the end. An \Id goes with
+the part after it: alone on the line above where the part starts its line,
+the line above a headword's \Id kept. Nothing of it prints.
 
 usage: format_dictionary.py [file.tex ...]   (default: every letter)
 """
@@ -10,15 +12,30 @@ usage: format_dictionary.py [file.tex ...]   (default: every letter)
 from __future__ import annotations
 
 import sys
+import re
 from pathlib import Path
 
 from validate_dictionary import (
     BLOCK_MACRO_PATTERN,
     BRACE_SPACE_PATTERN,
     CHAPTER_PATTERN,
+    ID_PATTERN,
     body_closes,
     strip_comments,
 )
+
+# an \Id at the end of a piece, to go with the part after it
+TRAILING_ID = re.compile(r"(?:^|[ \t])(\\Id\{[^{}\n]*\})[ \t]*$")
+
+
+def split_id(piece: str) -> list[str]:
+    """A piece as lines, an \\Id at its end on a line of its own, as it
+    goes with the part starting the next line."""
+    trailing = TRAILING_ID.search(piece)
+    if trailing is None:
+        return [piece.rstrip()]
+    before = piece[:trailing.start()].rstrip()
+    return ([before] if before.strip() else []) + [trailing.group(1)]
 
 
 def break_parts(lines: list[str]) -> list[str]:
@@ -53,7 +70,7 @@ def break_parts(lines: list[str]) -> list[str]:
                 if match and piece.strip():
                     form_sense = match.group(1) == "Sense" and form_head and len(opened) == start + 1
                     if not form_sense:
-                        out.append(piece.rstrip())
+                        out.extend(split_id(piece))
                         piece = ""
                 piece += code[index:index + 2]
                 index += 2
@@ -69,6 +86,9 @@ def break_parts(lines: list[str]) -> list[str]:
                 continue
             piece += character
             index += 1
+        if not comment:
+            *before, piece = split_id(piece)
+            out.extend(before)
         if piece.strip() or comment or not text:
             out.append(piece.rstrip() + (" " if piece.strip() and comment else "") + comment.lstrip())
     return out
@@ -100,7 +120,8 @@ def lay_out(lines: list[str]) -> list[str]:
         code = strip_comments(text)
         trimmed = BRACE_SPACE_PATTERN.sub(lambda space: space.group().strip(), code)
         text, code = trimmed + text[len(code):], trimmed
-        if depth == 0 and out and out[-1] != "" and not out[-1].lstrip().startswith("%"):
+        last = out[-1].strip() if out else ""
+        if depth == 0 and last and not last.startswith("%") and not ID_PATTERN.fullmatch(last):
             out.append("")
         out.append(" " * (2 * (depth + 1) - (2 if code.startswith("}") else 0)) + text)
         index = 0

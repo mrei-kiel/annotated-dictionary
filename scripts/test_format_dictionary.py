@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from format_dictionary import format_source, main
-from test_validate_dictionary import LAID_OUT
+from test_validate_dictionary import LAID_OUT, WITH_IDS
 from validate_dictionary import check_source_layout
 
 
@@ -198,6 +198,44 @@ class FormatTests(unittest.TestCase):
         lines[5:6] = [r"      \Example{Oel ngati", r"        kameie.}{I see you.}{k}"]
         source = letter(*lines)
         self.assertEqual(format_source(source), source)
+
+    def test_ids_stay_where_they_are(self) -> None:
+        source = letter(*WITH_IDS)
+        self.assertEqual(format_source(source), source)
+
+    def test_an_id_goes_with_the_part_after_it(self) -> None:
+        source = letter(
+            "",
+            "  % ta",
+            r"  \Id{2a2a2a}",
+            r"  \Headword{ta}{",
+            r"    \Pronunciation{x} \Grammar{adp.} \Id{3a3a3a} \Sense{from. \Id{4a4a4a} \Example{Ta.}{From.}{k}}",
+            r"    \Id{5a5a5a} \Sense{off.} \Id{6a6a6a}",
+            r"    \Form{\cp{ta}y}{-y}{\Pronunciation{x} \Id{7a7a7a} \Sense{off again.}}",
+            "  }",
+            "",
+        )
+        self.assertEqual(
+            format_source(source),
+            letter(
+                "",
+                "  % ta",
+                r"  \Id{2a2a2a}",
+                r"  \Headword{ta}{",
+                r"    \Pronunciation{x} \Grammar{adp.}",
+                r"    \Id{3a3a3a}",
+                r"    \Sense{from.",
+                r"      \Id{4a4a4a}",
+                r"      \Example{Ta.}{From.}{k}",
+                r"    }",
+                r"    \Id{5a5a5a}",
+                r"    \Sense{off.}",
+                r"    \Id{6a6a6a}",
+                r"    \Form{\cp{ta}y}{-y}{\Pronunciation{x} \Id{7a7a7a} \Sense{off again.}}",
+                "  }",
+                "",
+            ),
+        )
 
     def test_a_file_without_a_letter_is_left_alone(self) -> None:
         self.assertEqual(format_source("x  y \n\n\n"), "x  y \n\n\n")

@@ -831,7 +831,8 @@ def bracketed_label(
 
 
 def find_macros(path: Path, repository: Path) -> list[Macro]:
-    source = strip_comments(path.read_text(encoding="utf-8"))
+    """The macros of a file, read without its comments and its IDs."""
+    source = blank_ids(strip_comments(path.read_text(encoding="utf-8")))
     return list(walk(source, path.relative_to(repository), 0, len(source)))
 
 
@@ -6469,7 +6470,7 @@ IPA_COMMANDS = frozenset({"textcorner", "t", "ae", "aeE", "optP", "s", "~", "uU"
 OWN_MESSAGE_COMMANDS = frozenset(
     {
         "em", "cb", "Source", "See", "ding", "slash", "FormMark", "Redirect", "DialectForm", "\\", "textup", "textsuperscript", "frac",
-        "HL", "subitem", "hyp",
+        "HL", "subitem", "hyp", "Id",
     }
 )
 # \I{..} and \I*{..}: IPA in free text.
@@ -7149,8 +7150,9 @@ def head_comment(macro: Macro) -> str:
 
 
 def check_head_comments(path: Path, source: str) -> Iterator[tuple[Location, str]]:
-    """In a letter, the line straight above each \\Headword is % and the
-    head's spelling as displayed. source is the file as written."""
+    """In a letter, the line straight above each \\Headword, or above its
+    \\Id standing there, is % and the head's spelling as displayed. source is
+    the file as written."""
     if not CHAPTER_PATTERN.search(source):
         return
     lines = source.splitlines()
@@ -7159,7 +7161,10 @@ def check_head_comments(path: Path, source: str) -> Iterator[tuple[Location, str
         if macro.name != "Headword" or not macro.complete:
             continue
         want = head_comment(macro)
-        above = lines[macro.line - 2].strip() if macro.line > 1 else ""
+        index = macro.line - 2
+        if index > 0 and ID_PATTERN.fullmatch(lines[index].strip()):
+            index -= 1
+        above = lines[index].strip() if index >= 0 else ""
         if above != want:
             said = f"{above!r} stands" if above.startswith("%") else "no comment line stands"
             yield Location(path, macro.line), (
@@ -7282,7 +7287,8 @@ def check_source_layout(path: Path, source: str) -> Iterator[tuple[Location, str
                 "the closing brace of a part's body begun on an earlier line stands alone on its line, "
                 "one brace a line"
             )
-        previous = kind
+        # a headword's \Id, between its comment and its line, is read as the comment
+        previous = "comment" if ID_PATTERN.fullmatch(code.strip()) else kind
 
 
 def abbreviation_rows(source: str) -> tuple[dict[str, int], dict[str, int]]:
@@ -7357,6 +7363,211 @@ def abbreviation_notices(
             yield Location(path, line), "rarely used abbreviations", f"the label {label!r} is used {how}"
 
 
+# Stable IDs (docs/stable-ids-and-audio.md): \Id{q7k2xm} straight before the
+# macro of each headword, form, variant, sense and example sentence of a
+# letter: alone on the line straight above where that macro starts its line,
+# else on the macro's line with one space before it. Written by scripts/assign_ids.py, never by hand. Every other check reads
+# the entries as without them (blank_ids).
+ID_ALPHABET = "23456789abcdefghijkmnpqrstuvwxyz"
+ID_LENGTH = 6
+# an \Id and its ID as written, well formed or not, braces not nested
+ID_PATTERN = re.compile(r"\\Id\{([^{}\n]*)\}")
+ID_COMMAND_PATTERN = re.compile(r"\\Id(?![A-Za-z])")
+WELL_FORMED_ID = re.compile(rf"[{ID_ALPHABET}]{{{ID_LENGTH}}}")
+ID_ITEMS = ("Headword", FORM_MACRO, "Variant", "Variant*", "Sense", "Example", "Example*")
+SENTENCES = ("Example", "Example*")
+# IDs no longer used, one a line: the ID of a thing deleted, or old -> new for
+# a word merged into another, the pointer written by hand
+RETIRED_IDS = "retired-ids.txt"
+RETIRED_PATTERN = re.compile(rf"(?P<old>[{ID_ALPHABET}]{{{ID_LENGTH}}})(?: -> (?P<new>[{ID_ALPHABET}]{{{ID_LENGTH}}}))?")
+
+
+def blank_ids(source: str) -> str:
+    """The source with each \\Id{..} written over by spaces: places and line
+    numbers kept, nothing of it left for the other checks."""
+    return ID_PATTERN.sub(lambda match: " " * len(match.group()), source)
+
+
+@dataclass(frozen=True)
+class IdMark:
+    """An \\Id in a letter: where it stands in the source without comments,
+    its ID as written, and the item it names, if any."""
+
+    path: Path
+    line: int
+    start: int
+    end: int
+    value: str
+    item: Macro | None
+
+
+def id_marks(path: Path, source: str, macros: Iterable[Macro]) -> tuple[list[IdMark], list[tuple[Location, str]]]:
+    """The \\Ids of a letter's source without comments, each with the item
+    whose macro stands straight after it, and the errors of their writing and
+    places: a bare \\Id, an \\Id before none of the five or before another
+    \\Id, one not alone on the line straight above a macro starting its
+    line, or not one space before a macro on its line."""
+    starts = {macro.start: macro for macro in macros if macro.name in ID_ITEMS}
+    found = list(ID_PATTERN.finditer(source))
+    written = {match.start() for match in found}
+    marks: list[IdMark] = []
+    errors: list[tuple[Location, str]] = []
+    for match in ID_COMMAND_PATTERN.finditer(source):
+        if match.start() not in written:
+            errors.append((
+                Location(path, source.count("\n", 0, match.start()) + 1),
+                "\\Id without its ID in braces straight after it: \\Id{..} is written by scripts/assign_ids.py",
+            ))
+    for match in found:
+        line = source.count("\n", 0, match.start()) + 1
+        location = Location(path, line)
+        shown = match.group()
+        after = len(source) - len(source[match.end():].lstrip())
+        item = starts.get(after)
+        if source.startswith("\\Id", after) and ID_COMMAND_PATTERN.match(source, after):
+            errors.append((location, f"{shown} stands before another \\Id: a part has one ID"))
+            item = None
+        elif item is None:
+            errors.append((location, (
+                f"{shown} stands before no headword, form, variant, sense or example: "
+                "an ID stands straight before the macro of what it names"
+            )))
+        else:
+            line_start = source.rfind("\n", 0, item.start) + 1
+            starts_line = not blank_ids(source[line_start:item.start]).strip()
+            own_start = source.rfind("\n", 0, match.start()) + 1
+            own_end = source.find("\n", match.end())
+            alone = not source[own_start:match.start()].strip() and not source[match.end():own_end if own_end >= 0 else None].strip()
+            if starts_line and (not alone or source.count("\n", match.end(), item.start) != 1):
+                errors.append((location, (
+                    f"{shown} of the \\{item.name}: alone on the line straight above it, as the \\{item.name} "
+                    "starts its line"
+                )))
+            elif not starts_line and source[match.end():item.start] != " ":
+                errors.append((location, (
+                    f"{shown} of the \\{item.name}: on its line, one space before it"
+                )))
+        marks.append(IdMark(path, line, match.start(), match.end(), match.group(1), item))
+    return marks, errors
+
+
+def read_retired(text: str | None) -> tuple[list[tuple[int, str, str | None]], list[tuple[int, str]]]:
+    """The lines of retired-ids.txt, each (line, old, new or None), and the
+    lines not written as an ID or old -> new."""
+    retired: list[tuple[int, str, str | None]] = []
+    malformed: list[tuple[int, str]] = []
+    for number, line in enumerate((text or "").splitlines(), 1):
+        match = RETIRED_PATTERN.fullmatch(line)
+        if match is None:
+            malformed.append((number, line))
+        else:
+            retired.append((number, match.group("old"), match.group("new")))
+    return retired, malformed
+
+
+def sentence_of(macro: Macro) -> str:
+    """The sentence an example quotes, as check_example_copies finds its
+    copies: its Na'vi words."""
+    return navi_words(macro.arguments[0].text)
+
+
+@dataclass
+class IdReport:
+    errors: list[tuple[Macro | Location, str]]
+    items: int  # headwords, forms, variants, senses and examples of the letters
+    missing: int  # those without an ID
+    shared: int  # those with the ID of another, or of a copy of theirs another
+
+
+def check_ids(
+    letters: Iterable[tuple[Path, str, list[Macro]]], retired_text: str | None, require: bool
+) -> IdReport:
+    """The IDs of the letters, each (path, source without comments, its
+    macros): each well formed, standing where it belongs and naming one
+    item; no two items with one ID but the copies of a sentence, which share
+    one, two sentences never; none retired; retired-ids.txt's lines an ID or
+    old -> new, new an ID in use. One shared where it should not be is an
+    error on every branch: a copy drops its \\Id lines. A missing ID is
+    counted, an error only if required: CI gives it after the push to
+    master, and only there, so that no two branches assign IDs."""
+    errors: list[tuple[Macro | Location, str]] = []
+    shared: list[tuple[Macro | Location, str]] = []
+    holders: defaultdict[str, list[Macro]] = defaultdict(list)
+    items: list[Macro] = []
+    named: set[int] = set()
+    for path, source, macros in letters:
+        marks, placement = id_marks(path, source, macros)
+        errors.extend(placement)
+        items.extend(macro for macro in macros if macro.name in ID_ITEMS)
+        for mark in marks:
+            if not WELL_FORMED_ID.fullmatch(mark.value):
+                errors.append((Location(mark.path, mark.line), (
+                    f"\\Id{{{mark.value}}}: an ID is {ID_LENGTH} characters of {ID_ALPHABET}"
+                )))
+            elif mark.item is not None:
+                holders[mark.value].append(mark.item)
+            if mark.item is not None:
+                named.add(id(mark.item))
+    for value, macros in holders.items():
+        first = macros[0]
+        for macro in macros[1:]:
+            if macro.name in SENTENCES and first.name in SENTENCES:
+                if sentence_of(macro) != sentence_of(first):
+                    shared.append((macro, (
+                        f"\\{macro.name} {spelling(macro.arguments[0].text)!r} has the ID {value} of another sentence, "
+                        f"{spelling(first.arguments[0].text)!r} ({first.path.name}:{first.line}): "
+                        "two sentences never share one; delete the copied \\Id, CI gives the sentence its own"
+                    )))
+            else:
+                shared.append((macro, (
+                    f"\\{macro.name} has the ID {value} of the \\{first.name} at {first.path.name}:{first.line}: "
+                    "an ID names one headword, form, variant, sense or sentence; "
+                    "a copied entry drops its \\Id lines, CI gives it new ones"
+                )))
+    copies: dict[str, dict[str, Macro]] = defaultdict(dict)
+    for value, macros in holders.items():
+        for macro in macros:
+            if macro.name in SENTENCES:
+                copies[sentence_of(macro)].setdefault(value, macro)
+    for sentence, carried in copies.items():
+        if len(carried) > 1:
+            (value, first), *others = carried.items()
+            for other_value, macro in others:
+                shared.append((macro, (
+                    f"\\{macro.name} {spelling(macro.arguments[0].text)!r} has the ID {other_value}, "
+                    f"its copy at {first.path.name}:{first.line} {value}: the copies of a sentence share one; "
+                    "delete this \\Id, CI gives the copy the sentence's"
+                )))
+    retired, malformed = read_retired(retired_text)
+    retired_path = Path(RETIRED_IDS)
+    for number, line in malformed:
+        errors.append((Location(retired_path, number), (
+            f"{line!r}: a line of {RETIRED_IDS} is an ID, or old -> new for a merged word"
+        )))
+    listed: dict[str, int] = {}
+    for number, old, new in retired:
+        if old in listed:
+            errors.append((Location(retired_path, number), f"{old} is retired twice (line {listed[old]})"))
+        listed.setdefault(old, number)
+        if new is not None and new not in holders:
+            errors.append((Location(retired_path, number), f"{old} -> {new}: {new} is no ID in use"))
+    for value, macros in holders.items():
+        if value in listed:
+            for macro in macros:
+                errors.append((macro, (
+                    f"\\{macro.name} has the ID {value}, retired ({RETIRED_IDS}:{listed[value]}): "
+                    "an ID is never used again"
+                )))
+    errors.extend(shared)
+    missing = [macro for macro in items if id(macro) not in named]
+    if require:
+        for macro in missing:
+            errors.append((macro, (
+                f"\\{macro.name} without an ID: CI gives it one after the push to master (scripts/assign_ids.py)"
+            )))
+    return IdReport(errors, len(items), len(missing), len(shared))
+
+
 def annotation_escape(value: str, *, property_value: bool = False) -> str:
     value = value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
     if property_value:
@@ -7375,12 +7586,16 @@ def report_error(reference: Reference | Macro | Location, message: str) -> None:
 
 def main(arguments: list[str], repository: Path | None = None) -> int:
     """Errors fail the run; notices never do: a normal run prints their count,
-    --notices prints each. The repository is this script's, unless given."""
-    unknown = [argument for argument in arguments if argument != "--notices"]
+    --notices prints each. A part of a letter without an ID is counted, and
+    an error under --require-ids (CI on master, after assigning them); an
+    ID shared where it should not be is an error everywhere. The
+    repository is this script's, unless given."""
+    unknown = [argument for argument in arguments if argument not in ("--notices", "--require-ids")]
     if unknown:
-        print(f"usage: validate_dictionary.py [--notices]; unknown {' '.join(unknown)}")
+        print(f"usage: validate_dictionary.py [--notices] [--require-ids]; unknown {' '.join(unknown)}")
         return 2
     show_notices = "--notices" in arguments
+    require_ids = "--require-ids" in arguments
     if repository is None:
         repository = Path(__file__).resolve().parents[1]
     source_files = sorted(repository.glob("*.tex"))
@@ -7465,14 +7680,16 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
             (location, kind, message)
             for path in letters
             for location, kind, message in bold_notices(
-                path.relative_to(repository), strip_comments(path.read_text(encoding="utf-8")), spellings
+                path.relative_to(repository), blank_ids(strip_comments(path.read_text(encoding="utf-8"))), spellings
             )
         ),
         (
             (location, kind, message)
             for path in letters
             for location, kind, message in italic_notices(
-                path.relative_to(repository), strip_comments(path.read_text(encoding="utf-8")), set(head_spellings)
+                path.relative_to(repository),
+                blank_ids(strip_comments(path.read_text(encoding="utf-8"))),
+                set(head_spellings),
             )
         ),
     )
@@ -7558,13 +7775,29 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         source = strip_comments(text)
         relative = path.relative_to(repository)
         for location, message in chain(
-            check_hand_markup(relative, source),
+            check_hand_markup(relative, blank_ids(source)),
             check_leftovers(relative, text),
             check_head_comments(relative, text),
             check_source_layout(relative, text),
         ):
             report_error(location, message)
             errors += 1
+
+    by_path: defaultdict[Path, list[Macro]] = defaultdict(list)
+    for macro in macros:
+        by_path[macro.path].append(macro)
+    retired_file = repository / RETIRED_IDS
+    id_report = check_ids(
+        (
+            (path.relative_to(repository), strip_comments(path.read_text(encoding="utf-8")), by_path[path.relative_to(repository)])
+            for path in letters
+        ),
+        retired_file.read_text(encoding="utf-8") if retired_file.is_file() else None,
+        require_ids,
+    )
+    for location, message in id_report.errors:
+        report_error(location, message)
+        errors += 1
 
     # A missing row is reported at the start of the table it belongs in.
     table_line = table.count("\n", 0, max(table.find("\\begin{AbbreviationTable}"), 0)) + 1
@@ -7582,9 +7815,11 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
     checked = (
         f"{len(targets)} targets, {len(links)} links, {references} references, "
         f"{lists} lists, {derivatives} derivatives, {pronunciations} "
-        f"pronunciations, {word_types} word types, {examples} examples and "
-        f"{sources} sources"
+        f"pronunciations, {word_types} word types, {examples} examples, "
+        f"{sources} sources and {id_report.items - id_report.missing} IDs"
     )
+    if id_report.missing and not require_ids:
+        checked += f" ({id_report.missing} without an ID)"
     if notices:
         hint = "" if show_notices else "; run with --notices to list them"
         kinds = ", ".join(f"{count} {kind}" for kind, count in notices.items())
