@@ -2,7 +2,7 @@ name: Assign IDs
 
 # After each push to master: an ID for every new headword, form, variant,
 # sense, use, sub-use and example sentence of the letters and every new row of
-# the Abbreviations chapter (scripts/assign_ids.py, docs/stable-ids-and-audio.md),
+# the Abbreviations chapter (scripts/assign_ids.py),
 # committed as "IDs for new entries", then the validator with IDs required.
 # A commit pushed with the workflow's own token starts no workflow, so the
 # job never runs on its own commit, and "Validate and build dictionary" does

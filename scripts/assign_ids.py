@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Give each headword, form, variant, sense, use, sub-use and example sentence
-of the letters, and each row of the Abbreviations chapter, that has none an ID
-(docs/stable-ids-and-audio.md): \\Sense<q7k2xm>{..}, \\Abbreviation<h3w9rt>{..}{..}, in
+of the letters, and each row of the Abbreviations chapter, that has none an ID:
+\\Sense<q7k2xm>{..}, \\Abbreviation<h3w9rt>{..}{..}, in
 angle brackets straight after its macro's name and star. CI runs it after each
 push to master; anyone may run it before a commit, and CI then finds nothing
 to do.
