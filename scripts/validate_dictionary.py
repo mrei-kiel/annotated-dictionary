@@ -7453,7 +7453,7 @@ def abbreviation_notices(
             yield Location(path, line), "rarely used abbreviations", f"the label {label!r} is used {how}"
 
 
-# Stable IDs (docs/stable-ids-and-audio.md): \Headword<q7k2xm>{..}, in angle
+# Stable IDs: \Headword<q7k2xm>{..}, in angle
 # brackets straight after the name, and the star, of the macro of each
 # headword, form, variant, sense, use, sub-use and example sentence of a letter, before its
 # [..] and {..}, and of each row of the Abbreviations chapter
