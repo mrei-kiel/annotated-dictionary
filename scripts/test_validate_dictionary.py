@@ -80,7 +80,9 @@ from validate_dictionary import (
     date_interval,
     headword_displays,
     headword_keys,
+    colour_message,
     ipa_notices,
+    syllable_notice,
     ipa_words,
     italic_notices,
     relation_notices,
@@ -92,6 +94,7 @@ from validate_dictionary import (
     walk,
     first_letter,
     gloss_words,
+    spelling_notice,
 )
 from navi_hyphenation import hyphenate as hyphenated, rule_breaks, syllables
 
@@ -1198,6 +1201,37 @@ class IpaInventoryTests(unittest.TestCase):
         ):
             with self.subTest(ipa=ipa):
                 self.assertEqual(ipa_errors(ipa_entry(ipa)), [])
+
+    def test_ejective_before_its_nasal_is_an_error(self) -> None:
+        for ipa, ejective in (
+            ("\"tap'.ma", "p'"),
+            ("\"tat'.na", "t'"),
+            ("tok'.\"NaP", "k'"),
+            ("\"tok' Na", "k'"),
+        ):
+            with self.subTest(ipa=ipa):
+                messages = [m for m in head_errors(ipa_entry(ipa)) if "before its nasal" in m]
+                self.assertEqual(len(messages), 1)
+                self.assertIn(f"write {ejective[0]}\\textcorner", messages[0])
+
+    def test_ejective_before_another_consonant_is_no_error(self) -> None:
+        for ipa in ("\"tap'.na", "\"tat'.ma", "\"tak'.na", "\"Ek'.t'u", "\"tok\\textcorner.NaP", "\"na.k'a"):
+            with self.subTest(ipa=ipa):
+                self.assertFalse([m for m in head_errors(ipa_entry(ipa)) if "before its nasal" in m])
+
+    def test_plain_stop_spells_an_ejective_before_its_nasal(self) -> None:
+        for word, ipa in (("tokxnga", r"tok\textcorner.Na"), ("tapxma", r"tap\textcorner.ma"), ("tatxna", r"tat\textcorner.na")):
+            with self.subTest(word):
+                self.assertIsNone(spelling_notice(word, ipa, False))
+        self.assertIsNone(spelling_notice("toknga", r"tok\textcorner.Na", False))
+        self.assertIsNotNone(spelling_notice("tokxna", r"tok\textcorner.na", False))
+
+    def test_colour_and_syllables_of_an_ejective_said_plain(self) -> None:
+        ipa = r'fpom."tok\textcorner.NaP'
+        self.assertIsNone(colour_message(r"fpom\cp{tokx}nga'", ipa, False))
+        self.assertIsNotNone(colour_message(r"fpom\cp{tok}xnga'", ipa, False))
+        self.assertIsNone(syllable_notice("fpomtokxnga'", ipa))
+        self.assertIsNotNone(syllable_notice("fpomtokxnga'", r'fpo."mtok\textcorner.NaP'))
 
     def test_sound_outside_the_forest_inventory_is_an_error(self) -> None:
         for ipa, sound in (

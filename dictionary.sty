@@ -913,6 +913,7 @@
     \tl_if_head_eq_charcode:nNTF {#2} .
       { \tl_set:Ne \l__dictionary_ipa_tl { \tl_tail:n {#2} } }
       { \tl_set:Nn \l__dictionary_ipa_tl {#2} }
+    \tl_if_in:nnT {#2} { ' } { \__dictionary_ejectives: }
     \tl_replace_all:Nnn \l__dictionary_ipa_tl { . } { \__dictionary_ipa_dot: }
     \tl_replace_all:Nnn \l__dictionary_ipa_tl { * } { $ \cdot $ }
     \tl_if_head_eq_charcode:nNT {#2} .
@@ -926,6 +927,37 @@
     \bool_if:NTF \l__dictionary_ipa_upright_bool { \textup } { \use:n }
       { \exp_args:NV \__dictionary_textipa:n \l__dictionary_ipa_tl }
   }
+% The ejectives of \l__dictionary_ipa_tl before a consonant, across a syllable
+% dot, a stress mark or a space too: each may be said as the plain stop
+% (Dr. Frommer, naviteri.org, 2014-10-02) and is set as (k'~k\textcorner), an
+% ejective there always closing its syllable. The entries write only the k'.
+% A {} after it keeps the ejective alone, for a form nobody says (at'{}."gE).
+% p' before m, t' before n and k' before N are always said as the plain stop,
+% written as one (tok\textcorner.NaP): an ejective there is an error.
+% scripts/validate_dictionary.py checks the same (PLAIN_EJECTIVE_PATTERN).
+\regex_const:Nn \c__dictionary_plain_ejective_regex
+  { p ' [\.\"\s\-]* m | t ' [\.\"\s\-]* n | k ' [\.\"\s\-]* N }
+\regex_const:Nn \c__dictionary_ejective_regex
+  { ([ptk]) ' ( [\.\"\s\-]* (?: [ptkPfshvzmnNlRwjbdgS] | \c{t} | \c{optP} ) ) }
+\cs_new_protected:Npn \__dictionary_ejectives:
+  {
+    \regex_match:NVT \c__dictionary_plain_ejective_regex \l__dictionary_ipa_tl
+      {
+        \__dictionary_error:nn
+          { Ejective~before~its~nasal~in~`\tl_to_str:N \l__dictionary_ipa_tl' }
+          { p'm,~t'n~and~k'N~are~said~pm,~tn~and~kN:~write~the~plain~stop~with~\iow_char:N \\textcorner. }
+      }
+    \__dictionary_ejective_pairs:
+  }
+% Again until none is left: a match takes the consonant after it, which may be
+% an ejective before a consonant itself.
+\cs_new_protected:Npn \__dictionary_ejective_pairs:
+  {
+    \regex_replace_all:NnNT \c__dictionary_ejective_regex
+      { \c{__dictionary_ejective_pair:N} \1 \2 } \l__dictionary_ipa_tl
+      { \__dictionary_ejective_pairs: }
+  }
+\cs_new_protected:Npn \__dictionary_ejective_pair:N #1 { ( #1 ' $ \sim $ #1 \textcorner ) }
 % Marks where the IPA's own symbols end, before a closing bracket: no break
 % after a dot there. It sets nothing.
 \cs_new_protected:Npn \__dictionary_ipa_end: { }
@@ -1759,7 +1791,10 @@
 % fragment starting or ending in . or -) and one secondary "" at most;
 % eanean, txankeltrrtrr and nìtxankeltrrtrr have two ". A pronunciation of
 % one word of one syllable has no " (an affix may). A p, t or k closing its syllable takes
-% \textcorner (an affix may end in a released stop); no space follows a
+% \textcorner (an affix may end in a released stop); an ejective before a
+% consonant is written plain (Ek'."t'u) and printed (k'~k\textcorner), but p'
+% before m, t' before n and k' before N are errors: write the plain stop
+% (tok\textcorner.NaP); no space follows a
 % syllable dot. A prefix's IPA ends with a dot (fI.mE.), a suffix's that
 % makes a syllable starts with one (.tu); -l, -r, -t have none. The head's
 % display colours with \cp the syllable its first pronunciation stresses,

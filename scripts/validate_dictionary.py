@@ -511,6 +511,12 @@ MISPLACED_STRESS_PATTERN = re.compile(r'(?<=[^."])"')
 DOT_SPACE_PATTERN = re.compile(r"\.\s(?!\s*\+)")
 # Stops that are unreleased where they close a syllable, written \textcorner.
 UNRELEASED_STOPS = ("p", "t", "k")
+# An ejective before its nasal, across a dot, a stress mark or a space too, is
+# always said as the plain stop, and the IPA writes that (Dr. Frommer,
+# naviteri.org, 2014-10-02: pxm > pm, txn > tn, kxng > kng). Before any other
+# consonant it may be: written an ejective, printed (k'~k) by dictionary.sty.
+PLAIN_EJECTIVE_PATTERN = re.compile(r"""(?:p'(?=[."\s-]*m)|t'(?=[."\s-]*n)|k'(?=[."\s-]*N))""")
+PLAIN_EJECTIVES = (("p", "m"), ("t", "n"), ("k", "N"))
 TWO_STRESS_WORDS = (
     '"E.an."E.an',
     r'''"t'an.kEl."t\s{r}.t\s{r}''',
@@ -2561,6 +2567,16 @@ def check_ipa(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
         yield macro, f"\\{macro.name} has an empty pronunciation"
     elif "[" in ipa or "]" in ipa:
         yield macro, f"\\{macro.name} pronunciation must not hold brackets; the macro sets them"
+    yield from check_plain_ejectives(macro, ipa)
+
+
+def check_plain_ejectives(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
+    """No ejective before the nasal it is always said as a plain stop before."""
+    for match in PLAIN_EJECTIVE_PATTERN.finditer(ipa):
+        yield macro, (
+            f"\\{macro.name} {ipa.strip()!r} has the ejective {match[0]!r} before its nasal, "
+            f"where it is said as the plain stop: write {match[0][0]}\\textcorner"
+        )
 
 
 def ipa_syllables(ipa: str) -> Iterator[tuple[str, list[re.Match[str]]]]:
@@ -2977,6 +2993,23 @@ def spelled_sounds(ipa: str) -> list[str]:
     ]
 
 
+def written_ejectives(syllables: list[list[str]]) -> list[list[str]]:
+    """The sounds of each syllable with an ejective for every plain stop
+    before its nasal, as pxm, txn and kxng are spelled but not said."""
+    return [
+        [
+            written
+            for index, sound in enumerate(sounds)
+            for written in (
+                (sound, "'")
+                if (sound, next(chain(sounds[index + 1 :], *syllables[place + 1 :]), "")) in PLAIN_EJECTIVES
+                else (sound,)
+            )
+        ]
+        for place, sounds in enumerate(syllables)
+    ]
+
+
 def spelling_matches(
     spelling: str, sounds: list[str], table: dict[str, tuple[tuple[str, ...], ...]]
 ) -> bool:
@@ -3036,7 +3069,10 @@ def spelling_notice(display: str, ipa: str, reef: bool) -> str | None:
         "".join(letter for letter in form.replace("’", "'") if letter.isalpha() or letter in f"' {REEF_DOT}")
         for form in word_forms(display)
     )
-    if not spellings or any(spelling_matches(spelling, sounds, table) for spelling in spellings):
+    readings = (sounds, *written_ejectives([sounds]))
+    if not spellings or any(
+        spelling_matches(spelling, reading, table) for spelling in spellings for reading in readings
+    ):
         return None
 
     def difference(spelling: str) -> tuple[float, str, list[str]]:
@@ -3088,6 +3124,8 @@ def syllable_notice(display: str, ipa: str) -> str | None:
         for syllable in rule
     ]
     have = ipa_syllable_sounds(ipa)
+    if list(chain(*wanted)) == list(chain(*(written := written_ejectives(have)))):
+        have = written
     if wanted == have or list(chain(*wanted)) != list(chain(*have)):
         return None
     return f"{word!r}: the syllable rule breaks it {'.'.join(rule)}, its IPA {ipa.strip()!r} elsewhere"
@@ -3634,7 +3672,10 @@ def colour_message(display: str, ipa: str, reef: bool) -> str | None:
                     f"where its IPA {ipa.strip()!r} stresses it"
                 )
             continue
-        if not spelling_matches(letters(word), list(chain(*(s for s, _ in parts))), table):
+        written = written_ejectives([sounds for sounds, _ in parts])
+        if spelling_matches(letters(word), list(chain(*written)), table):
+            parts = [(sounds, stress) for sounds, (_, stress) in zip(written, parts)]
+        elif not spelling_matches(letters(word), list(chain(*(s for s, _ in parts))), table):
             continue
         stressed = [index for index, (_, stress) in enumerate(parts) if stress == 1]
         coloured = [index for index, (_, colour) in enumerate(runs) if colour]
@@ -6500,6 +6541,7 @@ def free_ipa_errors(name: str, ipa: str) -> Iterator[str]:
     macro = Macro(name, (), ipa, 0, len(ipa), Path(), 0, None, None)
     for check in (
         lambda: check_ipa_sounds(macro, ipa, "Na'vi", REEF_SOUNDS),
+        lambda: check_plain_ejectives(macro, ipa),
         lambda: check_swallowed_space(macro, ipa),
         lambda: check_dot_spaces(macro, ipa),
         lambda: check_stresses(macro, ipa, needs_stress=True),
