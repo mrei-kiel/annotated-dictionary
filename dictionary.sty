@@ -1729,7 +1729,7 @@
 % A list item's reference, anchor and display, and the spaces after it skipped.
 \cs_new_protected:Npn \__dictionary_list_reference:nn #1#2 { \__dictionary_reference:nn {#1} {#2} \ignorespaces }
 % The outline triangle before a \Form, and \FormMark, which sets it between
-% a headword and its form in a \Redirect's target: trr ▹ fìtrr. The next
+% a headword and its form in a \Redirect's target: pam ▹ pamtsyìp. The next
 % item then takes no comma.
 \cs_new_protected:Npn \__dictionary_form_symbol: { \ensuremath { \triangleright } }
 \NewDocumentCommand \FormMark { }
@@ -1812,8 +1812,9 @@
 % generates (\DictionaryLetters), never written, is a line of its own, no link target:
 % the display in bold, the labels, " : ", the targets with commas between
 % them, and the period. The targets are anchors; one left out is the anchor
-% the display spells, a form's (fìtrr). A form prints after its headword:
-% trr ▹ fìtrr. Labels come from the closed list in
+% the display spells, a form's (fìtrr). A form spelled as the redirect prints
+% as its headword alone, linked to the form (fìtrr : trr); any other form
+% after its headword: pamtsìp : pam ▹ pamtsyìp. Labels come from the closed list in
 % scripts/validate_dictionary.py, printed by \__dictionary_label_print:n.
 \bool_new:N \g__dictionary_in_variants_bool
 \tl_new:N \l__dictionary_label_sep_tl
@@ -1943,6 +1944,8 @@
 % A redirect is a paragraph of its own, as a headword is.
 \int_new:N \g__dictionary_redirect_int
 \tl_new:N \l__dictionary_redirect_tl
+% The redirect's spelling, to know a form it repeats.
+\str_new:N \l__dictionary_redirect_key_str
 \NewDocumentCommand{\Redirect}{O{} m o}
   {
     \par
@@ -1955,6 +1958,8 @@
       \textbf { \__dictionary_display_text:n {#2} \__dictionary_homograph_number: }
       \tl_if_blank:nF {#1} { \c_space_tl \__dictionary_labels:n {#1} }
       \nobreakspace : \nobreakspace
+      \__dictionary_homograph_key:n {#2}
+      \str_set_eq:NN \l__dictionary_redirect_key_str \l__dictionary_key_str
       \__dictionary_anchor:nn {#3} {#2}
       \group_begin:
         \bool_set_true:N \l__dictionary_first_item_bool
@@ -1964,15 +1969,31 @@
       . \par
     \group_end:
   }
-% A redirect's target #1: a headword, or a form after its headword.
+% A redirect's target #1: a headword, or a form, as its headword linked to
+% the form where the redirect spells the form already, else after its headword.
 \cs_new_protected:Npn \__dictionary_redirect_target:n #1
   {
-    \tl_if_exist:cT { g__dictionary_formhead_ \tl_to_str:n {#1} _tl }
+    \tl_if_exist:cTF { g__dictionary_formhead_ \tl_to_str:n {#1} _tl }
       {
-        \exp_args:Nv \__dictionary_list_item:nn { g__dictionary_formhead_ \tl_to_str:n {#1} _tl } { }
-        \FormMark
+        \str_clear:N \l__dictionary_key_str
+        \tl_if_exist:cT { g__dictionary_display_ \tl_to_str:n {#1} _tl }
+          { \exp_args:Nv \__dictionary_homograph_key:n { g__dictionary_display_ \tl_to_str:n {#1} _tl } }
+        \str_if_eq:NNTF \l__dictionary_key_str \l__dictionary_redirect_key_str
+          {
+            \group_begin:
+              % the headword's reference, its link led to the form
+              \cs_set_protected:Npn \__dictionary_entry_link:nn ##1##2 { \HL {#1} {##2} }
+              \exp_args:Nv \__dictionary_list_item:nn { g__dictionary_formhead_ \tl_to_str:n {#1} _tl } { }
+            \group_end:
+            \bool_set_false:N \l__dictionary_first_item_bool
+          }
+          {
+            \exp_args:Nv \__dictionary_list_item:nn { g__dictionary_formhead_ \tl_to_str:n {#1} _tl } { }
+            \FormMark
+            \__dictionary_list_item:nn {#1} { }
+          }
       }
-    \__dictionary_list_item:nn {#1} { }
+      { \__dictionary_list_item:nn {#1} { } }
   }
 % Read from the .aux: the form #1 stands in the entry of headword #2.
 \cs_new_protected:Npn \Dictionary@formhead #1#2
@@ -2401,8 +2422,8 @@
 % numbered i., ii. of its own, with \Use in them as in a headword.
 % Every form has a redirect of its own spelling, generated
 % (\DictionaryLetters): \Redirect{fì\cp{trr}}[fìtrr]
-% prints "fìtrr : trr ▹ fìtrr.", the headword written to the .aux by the
-% form (\Dictionary@formhead); none where it would stand right beside its
+% prints "fìtrr : trr.", trr linked to the form, the headword written to the
+% .aux by the form (\Dictionary@formhead); none where it would stand right beside its
 % headword, nothing between them, and none for a regular number form, ay+,
 % me+ or pxe+ on its headword (aynga under nga, ayfo under po): the reader
 % takes the prefix off.
