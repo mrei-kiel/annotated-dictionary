@@ -46,6 +46,8 @@ from validate_dictionary import (
     check_leftovers,
     check_source_layout,
     check_marks,
+    bracketed_label,
+    check_name_links,
     check_names,
     check_anchors,
     check_homographs,
@@ -63,6 +65,8 @@ from validate_dictionary import (
     check_entry_structure,
     check_parts,
     check_lists,
+    REPLACED_MARKUP,
+    check_reference_stress,
     check_references,
     check_relations,
     check_derivative_glosses,
@@ -84,7 +88,10 @@ from validate_dictionary import (
     part_order_notices,
     source_notices,
     strip_comments,
+    unstressed_names,
     walk,
+    first_letter,
+    gloss_words,
 )
 from navi_hyphenation import hyphenate as hyphenated, rule_breaks, syllables
 
@@ -158,7 +165,7 @@ class DerivativeItemTests(unittest.TestCase):
             (r"\Derivatives{\Derivative{kxu}{harm} \Derivative{kxu}{hurt}}", "repeats within the list"),
             (r"\Derivatives{\Derivative{kxu}{harm.}}", "period"),
             (r"\Sense{x. \Derivative{kxu}{harm}}", "inside \\Derivatives"),
-            (r"\textsc{Deriv.} \Ref{kxu}", "must use \\Derivatives"),
+            (r"\textsc{Deriv.} \N!{kxu}", "must use \\Derivatives"),
         ):
             with self.subTest(derivatives=derivatives):
                 messages = errors(derivatives)
@@ -221,7 +228,7 @@ class DerivativeGlossTests(unittest.TestCase):
     def test_a_cut_may_drop_one_note_of_two(self) -> None:
         target = (
             r"\Headword{\B{fula}}{\I{fu.la} \Grammar{conj.}"
-            r" \Sense{that \Note{to introduce a clause} \Note{\Ref{tsala} exists but is rarely in use}.}}"
+            r" \Sense{that \Note{to introduce a clause} \Note{\N!{tsala} exists but is rarely in use}.}}"
         )
         for gloss, errors in (("that \\Note{to introduce a clause}", 0), ("that", 0), ("that \\Note{to form}", 1)):
             with self.subTest(gloss=gloss):
@@ -283,12 +290,12 @@ class VariantDisplayTests(unittest.TestCase):
                 self.assertTrue(any("variants" in message for message in messages), messages)
 
     def test_reference_display_listing_variants_is_an_error(self) -> None:
-        messages = reference_errors(r"\Ref{tute}{tute / pesu}")
+        messages = reference_errors(r"\N![tute]{tute / pesu}")
         self.assertTrue(any("variants" in message for message in messages), messages)
 
     def test_phrase_mention_with_alternatives_passes(self) -> None:
-        # fa's use: \Ref{pxek}{pxek kinamfa / pxunfa}, a phrase, not the target's variants
-        messages = reference_errors(r"\Ref{tute}{tute fa / tsengfa}")
+        # fa's use: \N![pxek]{pxek kinamfa / pxunfa}, a phrase, not the target's variants
+        messages = reference_errors(r"\N![tute]{tute fa / tsengfa}")
         self.assertFalse(any("variants" in message for message in messages), messages)
 
 
@@ -342,7 +349,7 @@ class AgreementTests(unittest.TestCase):
         self.assertDisagree("ioi fa si", r"\B{ioi si}")
 
     def test_a_link_in_the_headword_counts_by_its_display(self) -> None:
-        self.assertAgree(r"tì\texttt{-} + ‹us›", r"\Ref{tì-}{\mbox{tì-}}")
+        self.assertAgree(r"tì\texttt{-} + ‹us›", r"\N![tì-]{\mbox{tì-}}")
         self.assertAgree(r"tì\texttt{-} + ‹us›", r"\HL{tì-}{\B{\mbox{tì-}}}")
 
     def test_a_different_form_disagrees(self) -> None:
@@ -351,15 +358,15 @@ class AgreementTests(unittest.TestCase):
 
 class ReferenceTests(unittest.TestCase):
     def test_agreeing_reference_passes(self) -> None:
-        self.assertEqual(reference_errors(r"\Ref{tute}{tute,}"), [])
+        self.assertEqual(reference_errors(r"\N![tute]{tute,}"), [])
 
     def test_reference_without_a_display_passes(self) -> None:
-        self.assertEqual(reference_errors(r"\Ref{tute}"), [])
-        self.assertEqual(reference_errors(r"\SeeAlso{\Ref{tute}, \Ref{tseng}}"), [])
+        self.assertEqual(reference_errors(r"\N!{tute}"), [])
+        self.assertEqual(reference_errors(r"\SeeAlso{\N!{tute}, \N!{tseng}}"), [])
 
     def test_display_is_taken_only_straight_after_the_target(self) -> None:
-        source = r"\Ref{tute} {x}"
-        refs = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.name == "Ref"]
+        source = r"\N!{tute} {x}"
+        refs = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.name == "N!"]
         self.assertEqual(len(refs), 1)
         self.assertTrue(refs[0].complete)
         self.assertEqual(len(refs[0].arguments), 1)
@@ -371,53 +378,72 @@ class ReferenceTests(unittest.TestCase):
         self.assertIn("display", messages[0])
 
     def test_display_differing_from_its_target_only_in_capitals_is_an_error(self) -> None:
-        for body in (r"\Ref{tute}{Tu\-te}", r"\Derivatives{\Derivative{tute}[TUTE]{person}}"):
-            with self.subTest(body=body):
-                messages = reference_errors(body)
-                self.assertEqual(len(messages), 1, messages)
-                self.assertIn("capitals", messages[0])
-        self.assertEqual(reference_errors(r"\Ref{tute}{tute,}"), [])
+        messages = reference_errors(r"\Derivatives{\Derivative{tute}[TUTE]{person}}")
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("capitals", messages[0])
+        # a reference writes its anchor, so its display differs on purpose
+        self.assertEqual(reference_errors(r"\N![tute]{Tu\-te}"), [])
+        self.assertEqual(reference_errors(r"\N![tute]{tute,}"), [])
 
-    def test_form_reference_without_a_display_is_an_error(self) -> None:
-        messages = reference_errors(r"\Ref[form]{tseng}")
+    def test_a_reference_shows_a_form_by_its_anchor_alone(self) -> None:
+        self.assertEqual(reference_errors(r"\N![tseng]{tse\-nge}"), [])
+
+    def test_an_anchor_without_a_display_is_incomplete(self) -> None:
+        source = r"\N![tute] x"
+        refs = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.name == "N!"]
+        self.assertFalse(refs[0].complete)
+
+    def test_a_forms_reference_shows_its_stress(self) -> None:
+        head = r"\Headword{\cp{tu}te}{} "
+        for body, count in ((r"\N![tute]{tuteru}", 1), (r"\N![tute]{\cp{tu}teru}", 0), (r"\N![tute]{ftu sat}", 0), (r"\N!{tute}", 0)):
+            with self.subTest(body=body):
+                source = head + body
+                macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
+                self.assertEqual(len(list(check_reference_stress(macros))), count)
+
+    def test_ref_is_replaced_markup(self) -> None:
+        self.assertTrue(any(pattern.search(r"\Ref{tute}") for pattern, _ in REPLACED_MARKUP))
+
+    def test_form_derivative_without_a_display_is_an_error(self) -> None:
+        messages = reference_errors(r"\Derivatives{\Derivative[form]{tseng}{place}}")
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("display", messages[0])
 
     def test_reference_to_an_alternative_form_passes(self) -> None:
-        self.assertEqual(reference_errors(r"\Ref{zau}{zau,}"), [])
+        self.assertEqual(reference_errors(r"\N![zau]{zau,}"), [])
 
     def test_disagreement_without_form_is_an_error(self) -> None:
-        messages = reference_errors(r"\Ref{tseng}{tse\-nge}")
+        messages = reference_errors(r"\Derivatives{\Derivative{tseng}[tse\-nge]{place}}")
         self.assertEqual(len(messages), 1)
         self.assertIn("'tseng'", messages[0])
         self.assertIn("[form]", messages[0])
 
     def test_disagreement_with_form_passes(self) -> None:
-        self.assertEqual(reference_errors(r"\Ref[form]{tseng}{tse\-nge}"), [])
+        self.assertEqual(reference_errors(r"\N![tseng]{tse\-nge}"), [])
 
     def test_form_on_an_agreeing_pair_is_an_error(self) -> None:
-        self.assertEqual(len(reference_errors(r"\Ref[form]{tseng}{tseng,}")), 1)
+        self.assertEqual(len(reference_errors(r"\Derivatives{\Derivative[form]{tseng}[tseng,]{place}}")), 1)
 
     def test_unknown_option_is_an_error(self) -> None:
-        messages = reference_errors(r"\Ref[sic]{tseng}{tseng,}")
+        messages = reference_errors(r"\Derivatives{\Derivative[sic]{tseng}[tseng,]{place}}")
         self.assertEqual(len(messages), 1)
         self.assertIn("'sic'", messages[0])
 
     def test_empty_display_is_an_error(self) -> None:
-        self.assertEqual(len(reference_errors(r"\Ref{tseng}{ }")), 1)
+        self.assertEqual(len(reference_errors(r"\N![tseng]{ }")), 1)
 
     def test_slash_command_in_the_display_is_an_error(self) -> None:
-        messages = reference_errors(r"\Ref{tseng}{win\slash tseng}")
+        messages = reference_errors(r"\N![tseng]{win\slash tseng}")
         self.assertEqual(len(messages), 1)
         self.assertIn("\\slash", messages[0])
 
     def test_unknown_target_is_left_to_the_link_check(self) -> None:
-        self.assertEqual(reference_errors(r"\Ref{kxu}{kxu}"), [])
+        self.assertEqual(reference_errors(r"\N![kxu]{kxu}"), [])
 
     def test_hyperlink_in_an_entry_is_an_error(self) -> None:
         messages = reference_errors(r"\HL{tseng}{\B{tseng}}")
         self.assertEqual(len(messages), 1)
-        self.assertIn("\\Ref", messages[0])
+        self.assertIn("\\N!", messages[0])
 
     def test_hyperlink_outside_an_entry_passes(self) -> None:
         source = r"\item \HL{tseng}{\B{tseng}}"
@@ -453,7 +479,7 @@ class ListTests(unittest.TestCase):
                 r"""
                 \SeeAlso{
                   win,
-                  \Ref[form]{tseng}{tsenge}
+                  \N![tseng]{tsenge}
                 }
                 \SeeAlso{win}
                 \Opposite{tseng}
@@ -463,10 +489,10 @@ class ListTests(unittest.TestCase):
         )
 
     def test_list_items_are_references(self) -> None:
-        source = r"\Etymology{win, \Ref[form]{tseng}{tsenge}, toruk makto}"
-        refs = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.name == "Ref"]
+        source = r"\Etymology{win, \N![tseng]{tsenge}, toruk makto}"
+        refs = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.name == "N!"]
         self.assertEqual([anchor_of(ref) for ref in refs], ["win", "tseng", "toruk makto"])
-        self.assertEqual(refs[1].option, "form")
+        self.assertEqual(refs[1].arguments[1].text, "tsenge")
 
     def test_empty_list_is_an_error(self) -> None:
         messages = list_errors(r"\SeeAlso{ }")
@@ -474,18 +500,18 @@ class ListTests(unittest.TestCase):
         self.assertIn("empty", messages[0])
 
     def test_anything_but_references_is_an_error(self) -> None:
-        self.assertEqual(len(list_errors(r"\SeeAlso{\Ref{win}{win} with}")), 1)
+        self.assertEqual(len(list_errors(r"\SeeAlso{\N![win]{win} with}")), 1)
         self.assertIn("\\Opposite may hold only anchors", list_errors(r"\Opposite{\B{win}}"))
 
     def test_items_without_commas_are_an_error(self) -> None:
         self.assertIn(
             "\\SeeAlso items are separated by commas",
-            list_errors(r"\SeeAlso{\Ref{win}{x} \Ref{tseng}{y}}"),
+            list_errors(r"\SeeAlso{\N![win]{x} \N![tseng]{y}}"),
         )
 
     def test_see_also_after_opposite_is_an_error(self) -> None:
         messages = list_errors(
-            r"\Opposite{\Ref{win}{win}}" "\n" r"\SeeAlso{\Ref{tseng}{tseng}}"
+            r"\Opposite{\N![win]{win}}" "\n" r"\SeeAlso{\N![tseng]{tseng}}"
         )
         self.assertEqual(len(messages), 1)
         self.assertIn("\\SeeAlso", messages[0])
@@ -493,7 +519,7 @@ class ListTests(unittest.TestCase):
 
     def test_lists_past_a_blank_line_are_two_brackets(self) -> None:
         messages = list_errors(
-            r"\SeeAlso{\Ref{win}{win}}" "\n  \n" r"\Opposite{\Ref{tseng}{tseng}}"
+            r"\SeeAlso{\N![win]{win}}" "\n  \n" r"\Opposite{\N![tseng]{tseng}}"
         )
         self.assertEqual(len(messages), 1)
         self.assertIn("one bracket", messages[0])
@@ -502,11 +528,11 @@ class ListTests(unittest.TestCase):
         self.assertEqual(
             list_errors(
                 r"""
-                \Etymology{\Ref{win}{win}}
-                \Synonym{\Ref{tseng}{tseng}}
-                \SeeAlso{\Ref{<us>}{us}}
-                \SeeAlso{\Ref{nì-}{nì-}}
-                \Opposite{\Ref{tute}{tu\-te}}
+                \Etymology{\N![win]{win}}
+                \Synonym{\N![tseng]{tseng}}
+                \SeeAlso{\N![<us>]{us}}
+                \SeeAlso{\N![nì-]{nì-}}
+                \Opposite{\N![tute]{tu\-te}}
                 """
             ),
             [],
@@ -514,9 +540,9 @@ class ListTests(unittest.TestCase):
 
     def test_relation_lists_out_of_order_are_an_error(self) -> None:
         for body in (
-            r"\SeeAlso{\Ref{<us>}{us}}" "\n" r"\Etymology{\Ref{win}{win}}",
-            r"\Synonym{\Ref{<us>}{us}}" "\n" r"\Etymology{\Ref{win}{win}}",
-            r"\Opposite{\Ref{<us>}{us}}" "\n" r"\Synonym{\Ref{win}{win}}",
+            r"\SeeAlso{\N![<us>]{us}}" "\n" r"\Etymology{\N![win]{win}}",
+            r"\Synonym{\N![<us>]{us}}" "\n" r"\Etymology{\N![win]{win}}",
+            r"\Opposite{\N![<us>]{us}}" "\n" r"\Synonym{\N![win]{win}}",
         ):
             with self.subTest(body=body):
                 messages = list_errors(body)
@@ -533,14 +559,14 @@ class ListTests(unittest.TestCase):
         for name in ("Etymology", "Synonym"):
             with self.subTest(name=name):
                 messages = list_errors(
-                    rf"\{name}{{\Ref{{win}}{{win}}}} \{name}{{\Ref{{us}}{{us}}}}"
+                    rf"\{name}{{\N![win]{{win}}}} \{name}{{\N![us]{{us}}}}"
                 )
                 self.assertEqual(len(messages), 1)
                 self.assertIn("once", messages[0])
 
     def test_two_brackets_of_one_owner_are_an_error(self) -> None:
         messages = list_errors(
-            r"\SeeAlso{\Ref{win}{win}} then \Opposite{\Ref{tseng}{tseng}}"
+            r"\SeeAlso{\N![win]{win}} then \Opposite{\N![tseng]{tseng}}"
         )
         self.assertEqual(len(messages), 1)
         self.assertIn("one bracket", messages[0])
@@ -548,35 +574,35 @@ class ListTests(unittest.TestCase):
     def test_brackets_of_different_parts_pass(self) -> None:
         self.assertEqual(
             list_errors(
-                r"\Sense{\Use[a]{x. \SeeAlso{\Ref{win}{win}}} \Use[b]{y. \SeeAlso{\Ref{win}{win}}}}"
-                r" \SeeAlso{\Ref{<us>}{us}}"
+                r"\Sense{\Use[a]{x. \SeeAlso{\N![win]{win}}} \Use[b]{y. \SeeAlso{\N![win]{win}}}}"
+                r" \SeeAlso{\N![<us>]{us}}"
             ),
             [],
         )
 
     def test_own_headword_is_an_error(self) -> None:
-        messages = list_errors(r"\SeeAlso{\Ref{ta}{ta}}")
+        messages = list_errors(r"\SeeAlso{\N![ta]{ta}}")
         self.assertEqual(len(messages), 1)
         self.assertIn("'ta'", messages[0])
 
     def test_same_target_twice_in_one_list_is_an_error(self) -> None:
-        messages = list_errors(r"\SeeAlso{win, \Ref{win}{win}}")
+        messages = list_errors(r"\SeeAlso{win, \N![win]{win}}")
         self.assertEqual(len(messages), 1)
         self.assertIn("'win'", messages[0])
 
     def test_same_target_under_see_also_and_opposite_passes(self) -> None:
         self.assertEqual(
-            list_errors(r"\SeeAlso{\Ref{win}{win}} \Opposite{\Ref{win}{win}}"), []
+            list_errors(r"\SeeAlso{\N![win]{win}} \Opposite{\N![win]{win}}"), []
         )
 
     def test_self_link_in_free_text_passes(self) -> None:
-        self.assertEqual(list_errors(r"(\emph{with} \Ref{ta}{ta})"), [])
+        self.assertEqual(list_errors(r"(\emph{with} \N![ta]{ta})"), [])
 
     def test_hand_written_reference_bracket_is_an_error(self) -> None:
         for bracket in (
-            r"(\ding{43}~\Ref{win}{win}, \Ref{tseng}{tseng})",
-            r"(\ding{214}~\Ref{win}{win})",
-            r"(\ding{43}~\Ref{win}{win}; \ding{214}~‹\Ref{<us>}{us}›)",
+            r"(\ding{43}~\N![win]{win}, \N![tseng]{tseng})",
+            r"(\ding{214}~\N![win]{win})",
+            r"(\ding{43}~\N![win]{win}; \ding{214}~‹\N![<us>]{us}›)",
         ):
             with self.subTest(bracket=bracket):
                 messages = list_errors(" " + bracket)
@@ -584,8 +610,8 @@ class ListTests(unittest.TestCase):
                 self.assertIn("\\SeeAlso", messages[0])
 
     def test_free_text_bracket_of_references_passes(self) -> None:
-        self.assertEqual(list_errors(r"(\emph{used with} \Ref{win}{win})"), [])
-        self.assertEqual(list_errors(r"(\Ref{win}{win}, with; \Ref{tseng}{tseng}, in)"), [])
+        self.assertEqual(list_errors(r"(\emph{used with} \N![win]{win})"), [])
+        self.assertEqual(list_errors(r"(\N![win]{win}, with; \N![tseng]{tseng}, in)"), [])
 
 
 RELATED = {
@@ -614,7 +640,7 @@ def relation_findings(**bodies: str) -> tuple[list[str], list[str]]:
 
 
 def ref(anchor: str) -> str:
-    return rf"\Ref{{{anchor}}}{{{anchor}}}"
+    return rf"\N![{anchor}]{{{anchor}}}"
 
 
 def derivative(anchor: str) -> str:
@@ -679,7 +705,7 @@ class RelationTests(unittest.TestCase):
     def test_lists_of_a_form_are_kept_apart_from_its_headword_lists(self) -> None:
         errors, _ = relation_findings(
             kxu=(
-                r"\Form{kxutsyìp}{\Ref{-tsyìp}{\mbox{-tsyìp}}}{\I{k'u} \Grammar{n.} x."
+                r"\Form{kxutsyìp}{\N![-tsyìp]{\mbox{-tsyìp}}}{\I{k'u} \Grammar{n.} x."
                 rf" \Opposite{{{ref('us')}}}}} \SeeAlso{{{ref('us')}}}"
             ),
             us=rf"\Opposite{{{ref('kxutsyìp')}}}",
@@ -688,15 +714,15 @@ class RelationTests(unittest.TestCase):
 
     def test_forms_of_one_entry_may_list_each_other(self) -> None:
         errors, _ = relation_findings(kxu=(
-            r"\Form{kxuam}{\Ref{-tsyìp}{\mbox{-tsyìp}}}{\I{k'u} \Grammar{n.} x."
+            r"\Form{kxuam}{\N![-tsyìp]{\mbox{-tsyìp}}}{\I{k'u} \Grammar{n.} x."
             rf" \Opposite{{{ref('kxuay')}}}}}"
-            r" \Form{kxuay}{\Ref{-tsyìp}{\mbox{-tsyìp}}}{\I{k'u} \Grammar{n.} y."
+            r" \Form{kxuay}{\N![-tsyìp]{\mbox{-tsyìp}}}{\I{k'u} \Grammar{n.} y."
             rf" \Opposite{{{ref('kxuam')}}}}}"
         ))
         self.assertEqual(errors, [])
 
     def test_form_listing_its_headword_is_an_error(self) -> None:
-        body = r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Grammar{n.} \Sense{small.} \SeeAlso{\Ref{pam}{pam}}"""
+        body = r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Grammar{n.} \Sense{small.} \SeeAlso{\N![pam]{pam}}"""
         messages = form_errors(pam(form(body=body)))
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("own entry", messages[0])
@@ -704,7 +730,7 @@ class RelationTests(unittest.TestCase):
     def test_list_item_pointing_inside_its_own_entry_is_an_error(self) -> None:
         # (a list naming its own headword is check_reference_list's error)
         errors, _ = relation_findings(kxu=(
-            r"\Form{kxutsyìp}{\Ref{-tsyìp}{\mbox{-tsyìp}}}{\I{k'u} \Grammar{n.} x.}"
+            r"\Form{kxutsyìp}{\N![-tsyìp]{\mbox{-tsyìp}}}{\I{k'u} \Grammar{n.} x.}"
             rf" \SeeAlso{{{ref('kxutsyìp')}}}"
         ))
         self.assertEqual(len(errors), 1, errors)
@@ -727,7 +753,7 @@ class RelationTests(unittest.TestCase):
             r"\Headword{\B{tì-}}{\I{tI} \Grammar{pref.} nominalizer.}" "\n"
             r"\Headword{\B{-tu}}{\I{tu} \Grammar{n., suf.} person.}" "\n"
             r"\Headword{\B{kxu}}{\I{k'u} \Grammar{n.} harm."
-            r" \Etymology{\Ref{tì-}{tì-} \Ref{-tu}{-tu}}}" "\n"
+            r" \Etymology{\N![tì-]{tì-} \N![-tu]{-tu}}}" "\n"
         )
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         self.assertEqual([message for _, message in check_relations(macros)], [])
@@ -759,7 +785,7 @@ class RelationTests(unittest.TestCase):
         source = (
             r"\Headword{\B{si}}{\I{si} \Grammar{v.} auxiliary.}" "\n"
             r"\Headword{\B{win si}}{\I{win si} \Grammar{vin.} hurry."
-            r" \Etymology{\Ref{si}{si}}}" "\n"
+            r" \Etymology{\N![si]{si}}}" "\n"
         )
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         self.assertEqual([message for _, message in check_relations(macros)], [])
@@ -799,7 +825,7 @@ class RelationTests(unittest.TestCase):
 
     def test_a_form_anchor_stands_for_its_entry(self) -> None:
         errors, _ = relation_findings(
-            kxu=r"\Opposite{\Ref[form]{tsenge}{tse\-nge}}",
+            kxu=r"\Opposite{\N![tsenge]{tse\-nge}}",
             tseng=rf"\Opposite{{{ref('kxu')}}}",
         )
         self.assertEqual(errors, [])
@@ -828,14 +854,14 @@ class RelationTests(unittest.TestCase):
 
     def test_etymology_showing_other_than_the_headword_is_an_error(self) -> None:
         # kawtseng < tsenge: the headword, never its short variant
-        errors, _ = relation_findings(kxu=r"\Etymology{\Ref[form]{win}{wi}}", win=derivative("kxu"))
+        errors, _ = relation_findings(kxu=r"\Etymology{\N![win]{wi}}", win=derivative("kxu"))
         self.assertEqual(len(errors), 1, errors)
         self.assertIn("shows 'wi'", errors[0])
 
     def test_etymology_showing_a_form_or_an_affix_shape_passes(self) -> None:
         for kxu, other in (
-            (r"\Etymology{\Ref[form]{tsenge}{tse\-nge}}", "tseng"),  # a \Form of tseng
-            (r"\Etymology{\Ref{us}{-us}}", "us"),  # an affix in its other shape
+            (r"\Etymology{\N![tsenge]{tse\-nge}}", "tseng"),  # a \Form of tseng
+            (r"\Etymology{\N![us]{-us}}", "us"),  # an affix in its other shape
         ):
             with self.subTest(kxu=kxu):
                 extra = r"\Grammar{inf.} " if other == "us" else derivative("kxu")
@@ -900,7 +926,7 @@ class RelationTests(unittest.TestCase):
     def test_see_also_answered_by_a_reference_in_the_target_passes(self) -> None:
         errors, notices = relation_findings(
             kxu=rf"\SeeAlso{{{ref('win')}}}",
-            win=r"\Sense{fast, unlike \Ref{kxu}.}",
+            win=r"\Sense{fast, unlike \N!{kxu}.}",
         )
         self.assertEqual(notices, [])
 
@@ -959,7 +985,7 @@ class HeadTests(unittest.TestCase):
     def test_entry_that_only_points_is_an_error(self) -> None:
         messages = head_errors(
             r"\Headword{\B{eng}}{}",
-            r"\Headword{\B{fo}}{: \Ref{ayfo}{ayfo}}",
+            r"\Headword{\B{fo}}{: \N![ayfo]{ayfo}}",
         )
         self.assertEqual(len(messages), 4)
         self.assertEqual(sum("\\Pronunciation" in message for message in messages), 2)
@@ -1831,7 +1857,7 @@ class PartTests(unittest.TestCase):
                     r"\Sense{\Grammar{n.} harm. \Use[a]{x.} \Use[b]{y."
                     r" \SubUse[c]{z.} \SubUse{w.}}} \Sense{\Grammar{vtr.} harm."
                     r" \Use[idiom]{x.}}"
-                    r" \SeeAlso{\Ref{kxu}{kxu}}"
+                    r" \SeeAlso{\N![kxu]{kxu}}"
                     r" \Derivatives{\Derivative{kxu}[kxu]{harm}}"
                 ),
                 kxu(r"\Grammar{n.} \Sense{harm.} \Sense{damage.}"),
@@ -1847,7 +1873,7 @@ class PartTests(unittest.TestCase):
         self.assertEqual(
             part_errors(
                 kxu(r"\Grammar{n.} \Sense{harm.}"),
-                kxu(r"\Grammar{n.} \Sense{harm. \Use[idiom]{x.}} \SeeAlso{\Ref{kxu}{kxu}}"),
+                kxu(r"\Grammar{n.} \Sense{harm. \Use[idiom]{x.}} \SeeAlso{\N![kxu]{kxu}}"),
             ),
             [],
         )
@@ -1857,7 +1883,7 @@ class PartTests(unittest.TestCase):
             kxu(r"\Grammar{n.} harm."),
             kxu(
                 r"\Grammar{n.} \Sense{harm.}"
-                r" \Form{a}{\Ref{kxu}{kxu}}{\Pronunciation{a} \Grammar{n.} we.}"
+                r" \Form{a}{\N![kxu]{kxu}}{\Pronunciation{a} \Grammar{n.} we.}"
             ),
         )
         self.assertEqual(len(messages), 2, messages)
@@ -1865,12 +1891,12 @@ class PartTests(unittest.TestCase):
 
     def test_text_between_the_head_and_a_sense_is_an_error(self) -> None:
         self.assertEqual(
-            part_errors(kxu(r"\emph{prod.} \Grammar{n.} \Sense{harm.} \SeeAlso{\Ref{kxu}{kxu}}")),
+            part_errors(kxu(r"\emph{prod.} \Grammar{n.} \Sense{harm.} \SeeAlso{\N![kxu]{kxu}}")),
             [],
         )
         messages = part_errors(
             kxu(r"\Grammar{n.} harm. \Sense{x.}"),
-            kxu(r"\Grammar{n.} \Sense{x.} harm. \SeeAlso{\Ref{kxu}{kxu}}"),
+            kxu(r"\Grammar{n.} \Sense{x.} harm. \SeeAlso{\N![kxu]{kxu}}"),
             kxu(r"\Grammar{n.} \Sense{x.} harm."),
         )
         self.assertEqual(len(messages), 3, messages)
@@ -1888,15 +1914,15 @@ class PartTests(unittest.TestCase):
         messages = part_errors(
             kxu(r"\Grammar{n.} \Sense{\Category{fauna} harm.}"),
             kxu(r"\Grammar{vtr.} \Sense{\InfixPositions{1,2} harm.}"),
-            kxu(r"\Grammar{n.} \Sense{harm. \SeeAlso{\Ref{kxu}{kxu}}}"),
+            kxu(r"\Grammar{n.} \Sense{harm. \SeeAlso{\N![kxu]{kxu}}}"),
         )
         self.assertEqual(len(messages), 3, messages)
         self.assertTrue(all("lone \\Sense" in m for m in messages), messages)
         # a list of one use, or of one of several senses, stays where it is
         self.assertEqual(
             part_errors(
-                kxu(r"\Grammar{n.} \Sense{harm. \Use[idiom]{x. \SeeAlso{\Ref{kxu}{kxu}}}}"),
-                kxu(r"\Grammar{n.} \Sense{harm. \SeeAlso{\Ref{kxu}{kxu}}} \Sense{damage.}"),
+                kxu(r"\Grammar{n.} \Sense{harm. \Use[idiom]{x. \SeeAlso{\N![kxu]{kxu}}}}"),
+                kxu(r"\Grammar{n.} \Sense{harm. \SeeAlso{\N![kxu]{kxu}}} \Sense{damage.}"),
             ),
             [],
         )
@@ -1974,14 +2000,14 @@ class PartTests(unittest.TestCase):
         self.assertEqual(
             part_errors(
                 kxu(r"\Grammar{n.} \Category{male name} \Sense{\N{kxu}.}"),
-                kxu(r"\Grammar{n.} \Category{male name} \Sense{\N{kxu}.} \Etymology{\Ref{kxu}{kxu}}"),
+                kxu(r"\Grammar{n.} \Category{male name} \Sense{\N{kxu}.} \Etymology{\N![kxu]{kxu}}"),
                 kxu(r"\Grammar{n.} \Category{male name} \Sense{\N{kxu}. \Example*{x}{y}}"),
             ),
             [],
         )
         messages = part_errors(
             kxu(r"\Grammar{n.} \Category{male name}"),
-            kxu(r"\Grammar{n.} \Category{clan name} \Etymology{\Ref{kxu}{kxu}}"),
+            kxu(r"\Grammar{n.} \Category{clan name} \Etymology{\N![kxu]{kxu}}"),
         )
         self.assertEqual(len(messages), 2, messages)
         self.assertTrue(all("its name as gloss" in m for m in messages), messages)
@@ -2053,7 +2079,7 @@ class PartTests(unittest.TestCase):
         messages = part_errors(
             kxu(
                 r"\Grammar{n.} \Sense{harm.}"
-                r" \Form{a}{\Ref{kxu}{kxu}}{\Pronunciation{a} \Grammar{n.}"
+                r" \Form{a}{\N![kxu]{kxu}}{\Pronunciation{a} \Grammar{n.}"
                 r" \Sense{we. \SubUse[x]{y.} \SubUse[z]{w.}}}"
             ),
             kxu(r"\Grammar{n.} \Sense{harm. \SubUse[x]{y.} \SubUse[z]{w.}}"),
@@ -2186,7 +2212,7 @@ class PartTests(unittest.TestCase):
 
     def test_etymology_in_a_part_is_an_error(self) -> None:
         messages = part_errors(
-            kxu(r"\Grammar{n.} \Sense{harm. \Use[a]{x. \Etymology{\Ref{kxu}{kxu}}} \Use[b]{y.}}")
+            kxu(r"\Grammar{n.} \Sense{harm. \Use[a]{x. \Etymology{\N![kxu]{kxu}}} \Use[b]{y.}}")
         )
         self.assertEqual(len(messages), 1)
         self.assertIn("whole headword", messages[0])
@@ -2210,7 +2236,7 @@ class PartTests(unittest.TestCase):
                 kxu(r"\Grammar{pn.} \Sense{I. \Use[genitive]{x.} \Use[idiom]{x.} \Use[dative]{x.}}"),
                 kxu(
                     r"\Grammar{pn.} \Sense{I. \Use[genitive]{x.} \Use[dative]{x.}}"
-                    r" \Form{a}{\Ref{kxu}{kxu}}{\Pronunciation{a} \Grammar{pn.} \Sense{we."
+                    r" \Form{a}{\N![kxu]{kxu}}{\Pronunciation{a} \Grammar{pn.} \Sense{we."
                     r" \Use[subjective]{x.} \Use[topical]{x.}}}"
                 ),
             ),
@@ -2252,13 +2278,13 @@ class PartTests(unittest.TestCase):
         self.assertIn("\\Use must stand in \\Sense", messages[0])
 
     def test_reference_in_a_use_label_is_walked(self) -> None:
-        source = kxu(r"\Grammar{n.} \Sense{\Use[with \Ref{kxu}{kxu}]{x.} \Use[b]{y.}}")
+        source = kxu(r"\Grammar{n.} \Sense{\Use[with \N![kxu]{kxu}]{x.} \Use[b]{y.}}")
         macros = list(walk(source, Path("t.tex"), 0, len(source)))
-        reference = next(macro for macro in macros if macro.name == "Ref")
+        reference = next(macro for macro in macros if macro.name == "N!")
         self.assertEqual(reference.parent.name, "Use")
         self.assertEqual(
             next(macro for macro in macros if macro.name == "Use").option,
-            r"with \Ref{kxu}{kxu}",
+            r"with \N![kxu]{kxu}",
         )
 
 
@@ -2540,7 +2566,7 @@ class LabelTests(unittest.TestCase):
         for head in (
             r"\Grammar{n.} \emph{term of affection for children}",
             r"\Grammar{n.} \Category{flora} \emph{atokirina}",
-            r"\Grammar{n.} (\ding{43}~\Ref{x}{x})",
+            r"\Grammar{n.} (\ding{43}~\N![x]{x})",
         ):
             with self.subTest(head=head):
                 self.assertEqual(label_errors(entry(head)), [])
@@ -2590,7 +2616,7 @@ class LabelTests(unittest.TestCase):
     def test_abbreviation_rows_are_read_with_an_id_as_without(self) -> None:
         labels, written = abbreviation_rows(
             "\\Abbreviation<q7k2xm>{adj.}{adjective}\n"
-            "\\Abbreviation{evid}{evidential (form), with \\Ref{<ats>}}\n"
+            "\\Abbreviation{evid}{evidential (form), with \\N!{<ats>}}\n"
             "\\Abbreviation*<h3w9rt>{s.o.}{someone}\n"
         )
         self.assertEqual(labels, {"adj.": 1, "evid": 2})
@@ -2674,6 +2700,65 @@ def name_errors(body: str) -> list[str]:
     return [message for _, message in check_names(macros)]
 
 
+def name_link_messages(text: str) -> tuple[list[str], list[str]]:
+    """The errors and the notices on the \\N of an entry's sense."""
+    heads = (
+        r"\Headword{\cp{to}ruk}{\Pronunciation{x} \Grammar{n.}}" "\n"
+        r"\Headword{kxa}{\Pronunciation{x} \Grammar{n.} \Form{\cp{ze}koyu}{}{\Pronunciation{x} \Grammar{n.}}}" "\n"
+        r"\Headword{po}{\Pronunciation{x} \Grammar{pn.}}" "\n"
+        r"\Headword{\cp{ze}ko}{\Pronunciation{x} \Grammar{n.}}" "\n"
+        r"\Headword[zeko2]{ze\cp{ko}}{\Pronunciation{x} \Grammar{vtr.}}" "\n"
+    )
+    path = Path("t.tex")
+    source = heads + r"\Headword{ta}{\Pronunciation{x} \Grammar{adp.} \Sense{" + text + "}}\n"
+    macros = [macro for macro in walk(source, path, 0, len(source)) if macro.complete]
+    return (
+        [message for _, message in check_name_links(macros, [(path, source)])],
+        [message for _, _, message in unstressed_names(macros, [(path, source)])],
+    )
+
+
+class NameLinkTests(unittest.TestCase):
+    """\\N links to its word's entry and shows its stress."""
+
+    def test_linked_and_stressed_names_pass(self) -> None:
+        for text in (
+            r"\N{toruk}", r"\N*{toruk}", r"\N[toruk]{\cp{To}ruk}", r"\N*[po]{pol}",
+            r"\N[zeko]{zeko}", r"\N[zeko2]{zeko}", r"\N{zekoyu}", r"\N{\cp{Na'}viteri}", r"\N{txe}",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(name_link_messages(text), ([], []))
+
+    def test_names_that_do_not_link_or_show_their_stress_are_errors(self) -> None:
+        for text, wanted in (
+            (r"\N{Toruk}", "but for capitals"),
+            (r"\N{zeko}", "several heads"),
+            (r"\N[toruk]{toruk}", "drop it"),
+            (r"\N{\cp{to}ruk}", "drop the"),
+            (r"\N[toruk]{Toruk}", "colour the stressed syllable"),
+            (r"\N[tarok]{tarokìl}", "no headword or form"),
+        ):
+            with self.subTest(text=text):
+                errors, _ = name_link_messages(text)
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn(wanted, errors[0])
+
+    def test_a_name_without_entry_or_stress_is_a_notice(self) -> None:
+        errors, notices = name_link_messages(r"\N{Na'viteri}")
+        self.assertEqual(errors, [])
+        self.assertEqual(len(notices), 1)
+        self.assertEqual(name_link_messages(r"\N{oel}"), ([], []))
+
+    def test_a_label_may_hold_an_anchor(self) -> None:
+        source = r"[said of \N[toruk]{\cp{To}ruk}, coll.]{x}"
+        self.assertEqual(bracketed_label(source, 0, len(source)), (1, len(source) - 4, len(source) - 3))
+
+    def test_an_anchor_is_no_part_of_a_gloss(self) -> None:
+        self.assertEqual(gloss_words(r"used with \N[toruk]{\cp{To}ruk}"), "used with toruk")
+        self.assertEqual(name_errors(r"\Sense{x \N[Rini]{\cp{Ri}nil}.}"), [])
+        self.assertEqual(first_letter(r"\N[toruk]{\cp{To}ruk} flies."), "T")
+
+
 class NameTests(unittest.TestCase):
     """Na'vi in English text is \\N{..}: a headword's spelling, or Na'vi, bare
     in an entry's English text (a gloss, a note, a use label, a translation, a
@@ -2704,7 +2789,7 @@ class NameTests(unittest.TestCase):
         for body in (
             r"\Sense{x. \Example{Rini new.}{\N{Rini} wants it; it is \N{Rini}'s.}{k}}",
             r"\Sense{x. \Example{Oe.}{I am \N{Sorewn'ite}, I speak \N{Na'vi}.}{k}}",
-            r"\Sense{x. \Example{Oe.}{the language: \B{lì'fya leNa'vi}, \Ref{Rini}.}{k}}",
+            r"\Sense{x. \Example{Oe.}{the language: \B{lì'fya leNa'vi}, \N!{Rini}.}{k}}",
             r"\Sense{a new way, \N{ikran}; \N{Toruk Makto}'s.}",  # new: English
             r"\Sense{uni\-del\-ta tree, ``excuse me''.}",  # ta in a word, me' before a quote
             r"\Sense{x. \Example{Oe.}{Rinine and Rinis.}{k}}",  # other words
@@ -4291,9 +4376,9 @@ class ExampleTests(unittest.TestCase):
 
     def test_notes_stand_before_the_examples(self) -> None:
         for body, errors in (
-            (r"\Sense{by \Note{also \Ref{lisre}}. \Example{Oe.}{I.}{b-x}}", 0),
+            (r"\Sense{by \Note{also \N!{lisre}}. \Example{Oe.}{I.}{b-x}}", 0),
             (r"\Sense{x. \Example{Oe.}{I \Note{me}.}{b-x}}", 0),  # a note in a translation
-            (r"\Sense{by. \Example{Oe.}{I.}{b-x} \Note{also \Ref{lisre}}}", 1),
+            (r"\Sense{by. \Example{Oe.}{I.}{b-x} \Note{also \N!{lisre}}}", 1),
         ):
             with self.subTest(body=body):
                 messages = [m for m in example_errors(body) if "before the examples" in m]
@@ -4388,7 +4473,7 @@ class ExampleTests(unittest.TestCase):
             r"\Form{fì\cp{kxu}}{fì-}{\Sense{\Example{Lu kxu.}{It's harm.}{b-x}}}",
             r"\Sense{\Example{Kxu lu.}{It's harm.}{b-x} \Note{\B{kxu} left out} \Example{Lu.}{It is.}{b-x}}",
             r"\Sense{\Use[after the clause, as \B{a fì'ul}]{\Example{Lu a fì'ul.}{It is.}{b-x}}}",
-            r"\Sense{\Example{Lu.}{It is \Note{\Ref{kxu} left out}.}{b-x}}",
+            r"\Sense{\Example{Lu.}{It is \Note{\N!{kxu} left out}.}{b-x}}",
             r"\Reef{gu}{gu} \Sense{\Example{Gu lu.}{It's harm.}{b-x}}",
         ):
             with self.subTest(body=body):
@@ -4905,7 +4990,7 @@ def pam(body: str = "", head: str = r"\Pronunciation{pam} \Grammar{n.} \Sense{so
 
 
 def form(display: str = "pamtsyìp", body: str = r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Grammar{n.} \Sense{small sound.}""",
-         affixes: str = r"\Ref{-tsyìp}{\mbox{-tsyìp}}") -> str:
+         affixes: str = r"\N![-tsyìp]{\mbox{-tsyìp}}") -> str:
     return rf"\Form{{{display}}}{{{affixes}}}{{{body}}}"
 
 
@@ -4914,7 +4999,7 @@ class FormTests(unittest.TestCase):
         body = (
             r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Grammar{n.} \Category{fauna} \Sense{small sound."""
             r" \Example*{Pamtsyìp.}{A little sound.} \Use[proverb]{\Example*{x}{y}}}"
-            r" \SeeAlso{\Ref{-tsyìp}{\mbox{-tsyìp}}}"
+            r" \SeeAlso{\N![-tsyìp]{\mbox{-tsyìp}}}"
         )
         self.assertEqual(form_errors(pam(form(body=body))), [])
 
@@ -4940,7 +5025,7 @@ class FormTests(unittest.TestCase):
         self.assertTrue(any("\\Form must stand in" in m for m in messages), messages)
 
     def test_etymology_or_derivatives_in_a_form_is_an_error(self) -> None:
-        body = r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Grammar{n.} small. \Etymology{\Ref{pam}{pam}}"""
+        body = r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Grammar{n.} small. \Etymology{\N![pam]{pam}}"""
         messages = form_errors(pam(form(body=body)))
         self.assertTrue(any("belongs to the whole headword" in m for m in messages), messages)
 
@@ -4950,7 +5035,7 @@ class FormTests(unittest.TestCase):
         self.assertTrue(any("\\Use must stand in" in m for m in messages), messages)
 
     def test_affixes_must_be_references_to_affix_entries(self) -> None:
-        for affixes in ("", r"\Ref{pam}{pam}", r"tsyìp"):
+        for affixes in ("", r"\N![pam]{pam}", r"tsyìp"):
             with self.subTest(affixes=affixes):
                 messages = form_errors(pam(form(affixes=affixes)))
                 self.assertEqual(len(messages), 1, messages)
@@ -4959,7 +5044,7 @@ class FormTests(unittest.TestCase):
     # ma + 'itan: a form built with a word, not an affix
     ITAN = r"""\Headword{\B{'itan}}{\Pronunciation{"Pi.tan} \Grammar{n.} \Sense{son.} %s}"""
 
-    def ma(self, affixes: str = r"\Ref{'itan}{'itan}") -> str:
+    def ma(self, affixes: str = r"\N!['itan]{'itan}") -> str:
         return (
             r"\Headword{\B{ma}}{\Pronunciation{ma} \Grammar{part.} \Sense{vocative.} "
             + form("maitan", body=r"""\Pronunciation{ma."i.tan} \Grammar{ph.} \Sense{my son.}""", affixes=affixes)
@@ -4988,7 +5073,7 @@ class FormTests(unittest.TestCase):
         self.assertTrue(any("out of order" in m for m in messages), messages)
 
     def test_form_naming_its_own_headword_in_its_affixes_is_an_error(self) -> None:
-        messages = form_errors(self.ma(r"\Ref{ma}{ma}"))
+        messages = form_errors(self.ma(r"\N![ma]{ma}"))
         self.assertTrue(any("own headword" in m for m in messages), messages)
 
     def test_form_anchor_is_a_target_in_its_entry(self) -> None:
@@ -5005,7 +5090,7 @@ class FormTests(unittest.TestCase):
     def test_forms_come_after_the_uses_and_before_the_lists(self) -> None:
         for body in (
             form() + r" \Use[idiom]{x.}",
-            r"\SeeAlso{\Ref{-tsyìp}{\mbox{-tsyìp}}} " + form(),
+            r"\SeeAlso{\N![-tsyìp]{\mbox{-tsyìp}}} " + form(),
         ):
             with self.subTest(body=body):
                 messages = form_errors(pam(body))
@@ -5013,13 +5098,13 @@ class FormTests(unittest.TestCase):
 
     def test_forms_in_grapheme_order_pass_and_out_of_order_are_an_error(self) -> None:
         a = form("pamtsyìp")
-        b = form("pamyu", affixes=r"\Ref{-tsyìp}{\mbox{-tsyìp}}")
+        b = form("pamyu", affixes=r"\N![-tsyìp]{\mbox{-tsyìp}}")
         self.assertEqual(form_errors(pam(a + " " + b)), [])
         messages = form_errors(pam(b + " " + a))
         self.assertTrue(any("'pamtsyìp'" in m and "order" in m for m in messages), messages)
 
     def test_form_spelled_like_a_headword_is_an_error(self) -> None:
-        spelled = r"\Form{\cp{pam}tsyìp}{\Ref{-tsyìp}{x}}{\Pronunciation{pam} \Grammar{n.} \Sense{x.}}"
+        spelled = r"\Form{\cp{pam}tsyìp}{\N![-tsyìp]{x}}{\Pronunciation{pam} \Grammar{n.} \Sense{x.}}"
         self.assertEqual(form_errors(pam(spelled)), [])
         messages = form_errors(
             pam(spelled),
@@ -5061,16 +5146,16 @@ class FormTests(unittest.TestCase):
         # a See also to a form beside an Etymology to its headword names two words
         tsyey = (
             r"\Headword{\B{tsyey}}{\Pronunciation{tsjEj} \Grammar{n.} bite."
-            r" \Form{tsyeytsyìp}{\Ref{-tsyìp}{x}}{\Pronunciation{tsjEj}"
-            r" \Grammar{n.} tiny bite. \SeeAlso{\Ref{pamtsyìp}{x}}}"
-            r" \SeeAlso{\Ref{pam}{pam}} \Derivatives{\Derivative{fpam}[fpam]{x}}}"
+            r" \Form{tsyeytsyìp}{\N![-tsyìp]{x}}{\Pronunciation{tsjEj}"
+            r" \Grammar{n.} tiny bite. \SeeAlso{\N![pamtsyìp]{x}}}"
+            r" \SeeAlso{\N![pam]{pam}} \Derivatives{\Derivative{fpam}[fpam]{x}}}"
         )
         fpam = (
             r"\Headword{\B{fpam}}{\Pronunciation{fpam} \Grammar{n.} \Sense{x.}"
-            r" \Etymology{\Ref{tsyey}{x} \Ref{pam}{pam}} \SeeAlso{\Ref{pamtsyìp}{x}}}"
+            r" \Etymology{\N![tsyey]{x} \N![pam]{pam}} \SeeAlso{\N![pamtsyìp]{x}}}"
         )
         messages = form_errors(
-            pam(form() + r" \SeeAlso{\Ref{tsyey}{x}} \Derivatives{\Derivative{fpam}[fpam]{x}}"),
+            pam(form() + r" \SeeAlso{\N![tsyey]{x}} \Derivatives{\Derivative{fpam}[fpam]{x}}"),
             tsyey, fpam,
         )
         self.assertFalse([m for m in messages if "stands in two" in m], messages)
@@ -5080,7 +5165,7 @@ class FormTests(unittest.TestCase):
             r"""\Pronunciation{"pam.\t{ts}jIp\textcorner} \Variant{pam\cp{tsyìp}}{\Pronunciation{pam."\t{ts}jIp\textcorner}}"""
             r" \Grammar{n.} small sound."
         )
-        source = TSYIP + pam(rf"\Form{{\cp{{pam}}tsyìp}}{{\Ref{{-tsyìp}}{{x}}}}{{{body}}}") + "\n" + PAMREL
+        source = TSYIP + pam(rf"\Form{{\cp{{pam}}tsyìp}}{{\N![-tsyìp]{{x}}}}{{{body}}}") + "\n" + PAMREL
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         self.assertEqual([message for _, message in check_variants(macros)], [])
         self.assertEqual(
@@ -5139,7 +5224,7 @@ class FormRedirectTests(unittest.TestCase):
     def test_form_of_another_letter_gets_its_redirect(self) -> None:
         # fìpam would stand in the f chapter, far from pam
         fipam = form(r"fì\cp{pam}", body=r"""\Pronunciation{fI."pam} \Grammar{n.} \Sense{this sound.}""",
-                     affixes=r"\Ref{-tsyìp}{\mbox{-tsyìp}}")
+                     affixes=r"\N![-tsyìp]{\mbox{-tsyìp}}")
         self.assertEqual(redirects_of(TSYIP + pam(fipam)), {("fìpam", "fìpam", "")})
 
     def test_headwords_and_redirects_sort_across_files(self) -> None:
@@ -5342,8 +5427,8 @@ class NumberAffixVariantTests(unittest.TestCase):
         # kipxì is ki- and -pxì, vohin vo- and -hin; kivol a form of vol, ki- on it
         source = SEVEN.replace(
             r"\Sense{seven.}",
-            r"\Sense{seven. \Use[factor, to form higher numbers or fractions]{\Ref{kivol}, 56; \Ref{kipxì}, 1/7.}"
-            r" \Use[rest, to form higher numbers]{\Ref{vohin}, 15.}}",
+            r"\Sense{seven. \Use[factor, to form higher numbers or fractions]{\N!{kivol}, 56; \N!{kipxì}, 1/7.}"
+            r" \Use[rest, to form higher numbers]{\N!{vohin}, 15.}}",
         ) + (
             r"""\Headword{\B{-pxì}}{\Pronunciation{."p'I} \Grammar{num., suf.} \Sense{fraction.}}""" "\n"
             r"""\Headword{\B{ki\cp{pxì}}}{\Pronunciation{ki."p'I} \Grammar{num., n.} \Sense{one-seventh.} """
@@ -5480,7 +5565,7 @@ class HomographTests(unittest.TestCase):
     def test_typed_number_is_an_error(self) -> None:
         for source in (
             word(r"\B{au}", 1, anchor="au3"),
-            r"\Ref{au}{au\textsuperscript{\on{1}}}",
+            r"\N![au]{au\textsuperscript{\on{1}}}",
             r"\Derivatives{\Derivative{au}[au\textsuperscript{\on{1}}]{x}}",
         ):
             with self.subTest(source=source):
@@ -5546,7 +5631,7 @@ class AnchorTests(unittest.TestCase):
                 self.assertEqual(derived_anchor(display), anchor)
 
     def test_a_head_without_an_anchor_has_the_derived_one(self) -> None:
-        source = word(r"\B{t\cp{ì}n}") + r"\Headword{\B{x}}{\Form{\cp{t}ìn\cp{tsyìp}}{\Ref{-tsyìp}}{y}}"
+        source = word(r"\B{t\cp{ì}n}") + r"\Headword{\B{x}}{\Form{\cp{t}ìn\cp{tsyìp}}{\N!{-tsyìp}}{y}}"
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         self.assertEqual(
             [anchor_of(m) for m in macros if m.name in ("Headword", "Form")], ["tìn", "x", "tìntsyìp"]
@@ -5554,7 +5639,7 @@ class AnchorTests(unittest.TestCase):
         self.assertEqual(macros[0].arguments[1].text, r"\B{t\cp{ì}n}")
 
     def test_a_written_anchor_stands_in_brackets(self) -> None:
-        source = word(r"\B{tute}", anchor="tute2") + r"\Form[tute3]{tute}{\Ref{-tsyìp}}{y}"
+        source = word(r"\B{tute}", anchor="tute2") + r"\Form[tute3]{tute}{\N!{-tsyìp}}{y}"
         macros = [m for m in walk(source, Path("t.tex"), 0, len(source)) if m.complete]
         self.assertEqual([anchor_of(m) for m in macros if m.name in ("Headword", "Form")], ["tute2", "tute3"])
 
@@ -5563,7 +5648,7 @@ class AnchorTests(unittest.TestCase):
             anchor_errors(
                 word(r"\B{ke\cp{lu}tral}"),
                 word(r"\B{kelutral}", anchor="kelutral2"),
-                r"\Headword{\B{x}}{\Sense{\Ref{kelutral}, \Ref{kelutral2}{ke\-lu\-tral}.}}",
+                r"\Headword{\B{x}}{\Sense{\N!{kelutral}, \N![kelutral2]{ke\-lu\-tral}.}}",
             ),
             [],
         )
@@ -5588,20 +5673,20 @@ class AnchorTests(unittest.TestCase):
         )
 
     def test_link_to_a_missing_target_is_an_error(self) -> None:
-        messages = anchor_errors(word(r"\B{tìn}"), r"\Headword{\B{x}}{\Sense{\Ref{tIn}{tìn}.}}")
+        messages = anchor_errors(word(r"\B{tìn}"), r"\Headword{\B{x}}{\Sense{\N![tIn]{tìn}.}}")
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("'tIn'", messages[0])
 
     def test_link_to_a_redirect_is_an_error(self) -> None:
         messages = anchor_errors(
             r"\Headword{\B{fil}}{\I{x} \Redirects[short pl.]{pil} \Grammar{n.} x.}",
-            r"\Headword{\B{x}}{\Sense{\Ref{pil}.}}",
+            r"\Headword{\B{x}}{\Sense{\N!{pil}.}}",
         )
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("redirect", messages[0])
 
     def test_link_with_an_empty_target_is_an_error(self) -> None:
-        messages = anchor_errors(r"\Headword{\B{x}}{\Sense{\Ref{ }{tìn}.}}")
+        messages = anchor_errors(r"\Headword{\B{x}}{\Sense{\N![ ]{tìn}.}}")
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("empty target", messages[0])
 
@@ -5752,11 +5837,11 @@ class SoftHyphenTests(unittest.TestCase):
             r"\Headword{\B{tu\-te}}{x}",
             r"\Example{Oe new ki\-vä.}{I want to go.}{b-x}",
             r"\Example*{Oe new ki\-vä.}{I want to go.}",
-            r"\Ref{tute}{tu\-te}",
+            r"\N![tute]{tu\-te}",
             r"\Derivatives{\Derivative{tute}[tu\-te]{person}}",
             r"\Variant[pl.]{ay\-'ll\-ngo}{}",
             r"\Redirects[pl.]{ay\-'ll\-ngo}",
-            r"\Form{pam\cp{tsyìp}\-}{\Ref{kxu}}{x}",
+            r"\Form{pam\cp{tsyìp}\-}{\N!{kxu}}{x}",
             r"""\Reef{\cp{'a}\-vùn}{"Pa.vUn}""",
             r"the name \N{Ney\-ti\-ri} in a gloss",
             r"a word \B{kif\-ey} in a gloss",
@@ -5773,7 +5858,7 @@ class SoftHyphenTests(unittest.TestCase):
         for source in (
             r"\Headword{\B{\mbox{-ti}}}{x}",
             r"\Example{Oeti 'ampi rä'ä, ma \mbox{skxawng}!}{Don't touch me, you moron!}{b-x}",
-            r"\Ref{a-}{\mbox{-a}}",
+            r"\N![a-]{\mbox{-a}}",
             r"the ending \B{\mbox{-ti}} in a note",
             r"`indefinite \N{\mbox{-o}}'",
         ):
@@ -5828,9 +5913,9 @@ class SoftHyphenTests(unittest.TestCase):
 
     def test_hand_set_pointing_hand_before_a_reference_is_an_error(self) -> None:
         for source in (
-            r"\Sense{pretend (\emph{used with} \ding{43}~\Ref{tsnì}).}",
+            r"\Sense{pretend (\emph{used with} \ding{43}~\N!{tsnì}).}",
             r"\Sense{one (\emph{base}: \ding{43} \B{'aw-}).}",
-            r"\Use[often with \ding{43} ‹\Ref{<äng>}{äng}›]{lonely.}",
+            r"\Use[often with \ding{43} ‹\N![<äng>]{äng}›]{lonely.}",
         ):
             with self.subTest(source=source):
                 messages = self.errors(source)
@@ -5841,26 +5926,26 @@ class SoftHyphenTests(unittest.TestCase):
 
 class EqualDisplayTests(unittest.TestCase):
     def test_a_display_equal_to_its_targets_is_an_error(self) -> None:
-        messages = reference_errors(r"\Ref{tseng}{tseng}")
+        messages = reference_errors(r"\N![tseng]{tseng}")
         self.assertEqual(len(messages), 1, messages)
-        self.assertIn("drop it", messages[0])
+        self.assertIn(r"write \N!{tseng}", messages[0])
         messages = reference_errors(r"\Derivatives{\Derivative{tseng}[tseng]{place}}")
         self.assertEqual(len(messages), 1, messages)
         self.assertIn("leave it empty", messages[0])
 
     def test_colour_in_the_target_does_not_set_a_display_apart(self) -> None:
         # the target \B{\cp{tu}te} prints tute in a reference
-        self.assertEqual(len(reference_errors(r"\Ref{tute}{tute}")), 1)
+        self.assertEqual(len(reference_errors(r"\N![tute]{tute}")), 1)
 
     def test_a_display_set_apart_from_its_targets_passes(self) -> None:
-        self.assertEqual(reference_errors(r"\Ref{tseng}{tseng,}"), [])
-        self.assertEqual(reference_errors(r"\Ref[form]{tseng}{tsenge}"), [])
+        self.assertEqual(reference_errors(r"\N![tseng]{tseng,}"), [])
+        self.assertEqual(reference_errors(r"\N![tseng]{tsenge}"), [])
 
     def test_a_display_spelling_its_target_in_other_markup_is_an_error(self) -> None:
         # compared by spelling, as the build reads a display, not as text
         for body, advice in (
-            (r"\Ref{tute}{tu\cp{te}}", "drop it"),
-            (r"\Ref{tseng}{\N{tseng}}", "drop it"),
+            (r"\N![tute]{tu\cp{te}}", r"write \N!{tute}"),
+            (r"\N![tseng]{\N{tseng}}", r"write \N!{tseng}"),
             (r"\Derivatives{\Derivative{tseng}[ts{}eng]{place}}", "leave it empty"),
         ):
             with self.subTest(body=body):
@@ -5882,7 +5967,7 @@ class SignatureTests(unittest.TestCase):
         self.assertEqual(
             display_errors(
                 r"\Headword{t\cp{ì}n}{x} \Headword{ay+}{x} \Headword{<eyk>}{x}"
-                r" \Headword{-tsyìp}{x} \Ref{-pe}{pe+} \Redirects{pe+}"
+                r" \Headword{-tsyìp}{x} \N![-pe]{pe+} \Redirects{pe+}"
             ),
             [],
         )
@@ -5899,7 +5984,7 @@ class SignatureTests(unittest.TestCase):
             r"\Headword{ay\texttt{+}}{x}",
             r"\Headword{‹eyk›}{x}",
             r"\Redirects{‹eiy›}",
-            r"\Ref{-pe}{pe\texttt{+}}",
+            r"\N![-pe]{pe\texttt{+}}",
             r"\Derivatives{\Derivative{fne-}[fne\texttt{-}]{x}}",
         ):
             with self.subTest(source=source):
@@ -5928,9 +6013,9 @@ class SignatureTests(unittest.TestCase):
     def test_markup_an_entry_no_longer_takes_is_an_error(self) -> None:
         for markup, expected in (
             (r"s.o.\slash s.t.", "\\slash"),
-            (r"\Sense{\Ref{trr}\FormMark\Ref{fìtrr}}", "\\FormMark"),
-            (r"with ‹\Ref{<äp>}{äp}›", "‹›"),
-            (r"with \Ref{<äp>}›", "‹›"),
+            (r"\Sense{\N!{trr}\FormMark\N!{fìtrr}}", "\\FormMark"),
+            (r"with ‹\N![<äp>]{äp}›", "‹›"),
+            (r"with \N!{<äp>}›", "‹›"),
         ):
             with self.subTest(markup=markup):
                 inside = r"\begin{Chapter}{F}{F}" + markup + r"\end{Chapter}"
@@ -6047,15 +6132,15 @@ class HandMarkupTests(unittest.TestCase):
     def test_see_in_an_entry_is_an_error(self) -> None:
         # the pointing hand stands only in a \SeeAlso list
         for markup in (
-            r"\Sense{force \Note{used with \See{\Ref{tsnì}}}.}",
-            r"\Sense{one. \Note{base: \See{\Ref{ki-}}, rest: \See{\Ref{-hin}}}}",
-            r"\Sense{x. \Use[to form conj.s]{\See{\Ref{alu}, \Ref{krra}}}}",
+            r"\Sense{force \Note{used with \See{\N!{tsnì}}}.}",
+            r"\Sense{one. \Note{base: \See{\N!{ki-}}, rest: \See{\N!{-hin}}}}",
+            r"\Sense{x. \Use[to form conj.s]{\See{\N!{alu}, \N!{krra}}}}",
         ):
             with self.subTest(markup=markup):
                 messages = chapter_markup(markup)
                 self.assertTrue(messages and all("\\SeeAlso" in message for message in messages), messages)
         self.assertEqual(
-            chapter_markup(r"\Sense{one. \Note{base: \Ref{ki-}, rest: \Ref{-hin}}} \SeeAlso{kinä}"), []
+            chapter_markup(r"\Sense{one. \Note{base: \N!{ki-}, rest: \N!{-hin}}} \SeeAlso{kinä}"), []
         )
 
     def test_curly_quotes_are_errors(self) -> None:
@@ -6100,7 +6185,7 @@ class HandMarkupTests(unittest.TestCase):
     def test_marks_set_by_macros_pass(self) -> None:
         self.assertEqual(
             chapter_markup(
-                r"\Sense{\Control{+} touch \Note{used with \Ref{x}}. 'O, \Placeholder{name}' \Ordinal{3},"
+                r"\Sense{\Control{+} touch \Note{used with \N!{x}}. 'O, \Placeholder{name}' \Ordinal{3},"
                 r" \Fraction{1}{7}, \Numeral{56}, \Scientific{equidirus hoplites}"
                 r' \Phrase{lu fkoru}{to be confused} \Spoken{kivol}{"ki.vol}'
                 r" \Example{A | [coll.] B}{C.}{k} \Example{D.}{E (\Category{coll.}).}{k}}"
@@ -6158,7 +6243,7 @@ class HandMarkupTests(unittest.TestCase):
             (r"\Sense{x \Spoken{don}{don}}", "not among the Forest sounds"),
             (r"\Sense{x \Spoken[Reef]{tsun}{\t{ts}\uU n}}", "Reef says u or U"),
             (r"\Sense{x \Use[idiom, !stress change!]{y}}", "no ! in a label"),
-            (r"\Derivatives{\Derivative{fteke}{\Note{requires \Ref{<iv>}} so that not}}", "holds a reference"),
+            (r"\Derivatives{\Derivative{fteke}{\Note{requires \N!{<iv>}} so that not}}", "holds a reference"),
         ):
             with self.subTest(source=source):
                 messages = mark_errors(source)
@@ -6198,10 +6283,10 @@ class HandMarkupTests(unittest.TestCase):
         )
         notices = [(kind, message) for _, kind, message in bold_notices(Path("t.tex"), source, {"trram": "trram", "ta": "ta"})]
         self.assertEqual([kind for kind, _ in notices], ["bold phrase", "bold mention"])
-        self.assertIn("\\Ref{trram}", notices[1][1])
+        self.assertIn("\\N!{trram}", notices[1][1])
 
     def test_bold_word_before_a_label_is_no_phrase(self) -> None:
-        source = r"\Headword{'aw}{\Pronunciation{Paw} \Grammar{num.} \Sense{one. \Note{base: \B{'aw-}, rest: \Ref{-aw}}}}"
+        source = r"\Headword{'aw}{\Pronunciation{Paw} \Grammar{num.} \Sense{one. \Note{base: \B{'aw-}, rest: \N!{-aw}}}}"
         self.assertEqual(list(bold_notices(Path("t.tex"), source, {})), [])
 
     def test_italic_english_word_spelled_like_a_headword_is_noticed(self) -> None:
@@ -6725,11 +6810,11 @@ class FinalMarkTests(unittest.TestCase):
             r"\Sense{noise \Note{sound that is startling} \Example{Oe.}{I.}{k}}",
             r"\Sense{x. \Use[idiom]{shine (of the sun) \Example{Oe.}{I.}{k}}}",
             r"\Sense{x. \Use[idiom]{\Phrase{na fkxen}{to go to waste \Literally{`like food'}}}}",
-            r"\Sense{x. \Use[with \Ref{a}]{\Phrase{krr a | a krr}{when}}}",
+            r"\Sense{x. \Use[with \N!{a}]{\Phrase{krr a | a krr}{when}}}",
             r"\Sense{x. \Example{Oe.}{You should have gone \Literally{`it would'}}{k}}",
             r"\Sense{x. \Example*{oe}{I}}",
             r"\Sense{hiss (at s.o.) \Example{Oe.}{I.}{k}}",
-            r"\Sense{\Grammar{pn.} \emph{short for} \Ref{a} \emph{with adp.s} \Example{Oe.}{I.}{k}}",
+            r"\Sense{\Grammar{pn.} \emph{short for} \N!{a} \emph{with adp.s} \Example{Oe.}{I.}{k}}",
         ):
             with self.subTest(body=body):
                 findings = final_mark_findings(entry(body))
@@ -6751,9 +6836,9 @@ class FinalMarkTests(unittest.TestCase):
             r"\Sense{x. \Use[with verbs]{\Phrase{a}{b}, c; \Phrase{d}{e}.}}",
             r"\Sense{x. \Phrase{tsavur}{that story}.}",
             r"\Sense{x. \Example{Oe.}{How old are you? [formal]}{k} \Example{Oe.}{Once upon a time …}{k}}",
-            r"\Sense{x; \Ref{a}, y; etc. \SeeAlso{-am}}",
+            r"\Sense{x; \N!{a}, y; etc. \SeeAlso{-am}}",
             r"\Sense{the dative case: \Example{Oe.}{I.}{k}}",
-            r"\Sense{x. \Use[as]{\B{a}, \B{b}, \Ref{c}}}",
+            r"\Sense{x. \Use[as]{\B{a}, \B{b}, \N!{c}}}",
             r"\Sense{x. \Use[in comparisons]{as \Grammar{adj.} as \Grammar{n.} \Example{Oe.}{I.}{k}}}",
             r"\Sense{x. \Example{Oe.}{yes, but…}{k}}",
             r"\Sense{x. \Example{Oe.}{`five o'clock' \Literally{fifth hour}}{k}}",
@@ -7067,7 +7152,7 @@ class WordingTests(unittest.TestCase):
             wording_errors(
                 head("<am>", r"\Grammar{inf.} \InfixSlot{1}", r"\Sense{\emph{to form the past tense}.}"),
                 head("<äng>", r"\Grammar{inf.} \InfixSlot{2}", r"\Sense{\emph{to indicate negative feelings of the speaker}.}"),
-                head("tul", r"\Grammar{vin.}", r"\Sense{run, go \Note{used with \Ref{ne}}. \Example{Tul.}{To run is good.}{k-k}}"),
+                head("tul", r"\Grammar{vin.}", r"\Sense{run, go \Note{used with \N!{ne}}. \Example{Tul.}{To run is good.}{k-k}}"),
                 head("ohe", r"\Grammar{pn.}", r"\Sense{I (\Ordinal{1} person singular; deferential or ceremonial).}"),
                 head("x", r"\Grammar{n.}", r"\Sense{gray thing \Note{i.e. a color}, e.g. ash; Skypeople, a Skyperson, the \N{Omatikaya}.}"),
                 head("x", r"\Grammar{n.}", r"\Sense{\Use[idiom]{x.} \Use[fig.]{y.} \Use[of the weather]{z.}}"),
@@ -7123,7 +7208,7 @@ class WordingTests(unittest.TestCase):
 
     def test_a_note_after_the_final_period_is_an_error(self) -> None:
         self.assertOneError(head("pamrel si", r"\Grammar{vin.}", r"\Sense{write. \Note{allows for double dative}}"), "before")
-        self.assertEqual(wording_errors(head("x", r"\Grammar{vtr.}", r"\Sense{advise s.o. \Note{used with \Ref{tsnì}}.}")), [])
+        self.assertEqual(wording_errors(head("x", r"\Grammar{vtr.}", r"\Sense{advise s.o. \Note{used with \N!{tsnì}}.}")), [])
         # only the sense's own gloss is read, not a phrase in a use below it
         self.assertEqual(
             wording_errors(head("lu", r"\Grammar{vin.}", r"\Sense{be. \Use[idiom]{\Phrase{a}{b}. \Note{c} \Example{X.}{Y.}{k-k}}}")), []

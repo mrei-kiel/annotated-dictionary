@@ -239,7 +239,7 @@ class UseTests(unittest.TestCase):
     BODY = "\n".join((
         r"    \Sense{heaven.",
         r"      \Use[idiom]{luck.}",
-        r"      \Use[with \Ref{tel}]{",
+        r"      \Use[with \N!{tel}]{",
         r"        \SubUse[negated]{none.}",
         r"        \SubUse[pl.]{many.}",
         r"      }",
@@ -485,7 +485,7 @@ class RowTests(unittest.TestCase):
     CHAPTER = "\n".join((
         r"\FrontChapter{Abbreviations}",
         r"\begin{AbbreviationTable}{Labels}{2.9cm}",
-        r"  \Abbreviation{evid}{evidential (form), with \Ref{<ats>}}",
+        r"  \Abbreviation{evid}{evidential (form), with \N!{<ats>}}",
         r"  \Abbreviation{vin.}{intransitive verb} % a comment",
         r"  \Abbreviation{vtr.}{transitive verb}",
         r"  \Abbreviation*{s.o.}{someone, somebody}",

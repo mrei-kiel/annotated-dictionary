@@ -193,12 +193,28 @@ class DictionaryStyTest(unittest.TestCase):
         self.assertEqual(counts[0], counts[1])
         self.assertLessEqual(counts[1], check_build.REGISTER_CEILING)
 
+    def test_names_link_to_their_entries(self) -> None:
+        built = build(self.directory, "names", passes=2)
+        self.assertEqual(built.returncode, 0)
+        page = pypdf.PdfReader(built.base.with_suffix(".pdf")).pages[0]
+        links = [str(link.get_object()["/A"]["/D"]) for link in page["/Annots"]]
+        # six of toruk (a literal's and a label's among them) and one of nì-; in
+        # toruk's own entry and form, by \N or \N!, none; the last two are
+        # the guide words
+        self.assertEqual(links[:-2].count("toruk"), 6, links)
+        self.assertEqual(links[:-2].count("n@c3@ac-"), 1, links)
+        # coloured: the heads and the form, each toruk and teylu, Toruk and torukä by
+        # their own \cp, each \N!{toruk}, the guide word, and the word without an entry
+        plum = re.findall(rb"\b0\.50? 1 0 0 k\b", page.get_contents().get_data())
+        self.assertEqual(len(plum), 16, plum)
+        self.assertNotIn("unknown anchor", built.log_joined)
+
     def test_navi_walker(self) -> None:
         built = build(self.directory, "navi_walker")
         self.assertEqual(built.returncode, 0)
         lines = dict(re.findall(r"^W (\w+): \[.*?\] -> \[(.*)\]$", built.log, re.MULTILINE))
-        # the optional argument and the braced ones after \Ref left as they stand
-        self.assertIn(r"\Ref [form]{tsenge}{tsengeru}", lines["optional"])
+        # the optional argument and the braced ones after \N! left as they stand
+        self.assertIn(r"\N ![tsenge]{tsengeru}", lines["optional"])
         # a hyphen before ä ì é ù breaks like one before i, not boxed
         self.assertNotIn(r"\mbox", lines["vowel"])
         self.assertEqual(lines["vowel"].count("-"), 6)
@@ -408,11 +424,11 @@ class DictionaryStyTest(unittest.TestCase):
         numbers = re.findall(r"\\TS1/\w+/(\w+)/\w+/([\d.]+) \d", shipped)
         brackets = re.findall(r"\\T1/\w+/(\w+)/\w+/[\d.]+ \^\^[NO]", shipped)
         superscripts = [series for series, size in numbers if float(size) < 10]
-        # ddd¹ and ddd² as heads, ddd³ the redirect, \Ref{ddd2} and the redirect's
-        # \Ref{ddd}, and ddd¹ as the page's first guide word
+        # ddd¹ and ddd² as heads, ddd³ the redirect, \N!{ddd2} and the redirect's
+        # \N!{ddd}, and ddd¹ as the page's first guide word
         self.assertEqual(len(superscripts), 6)
         self.assertEqual(set(superscripts), {"bx"})
-        # ‹eyk› as head, as \Ref{<eyk>} and as the page's last guide word
+        # ‹eyk› as head, as \N!{<eyk>} and as the page's last guide word
         self.assertEqual(len(brackets), 6)
         self.assertEqual(set(brackets), {"bx"})
 
@@ -465,7 +481,7 @@ class DictionaryStyTest(unittest.TestCase):
             ("a plain / in an entry, its spaces dropped", "s.o./s.t.,one/other."),
             ("or between two variants of one label", "dat.trrurortrru"),
             ("a form's affixes as a comma list", "(fì-,ay+)adv.today."),
-            ("a relation list of anchors and a \\Ref", "(<‹eyk›,ay)"),
+            ("a relation list of anchors and a \\N!", "(<‹eyk›,ay)"),
             ("a derivative's display in brackets", "Derivatives:1.ay+,many.2.eyk,make."),
             ("an entry's end closes its head", "malename.Neytiri["),
             ("an example closes the head before it", "femalename.Neytiriherahaw."),
