@@ -1,0 +1,21 @@
+% \N, Na'vi in English text: a word spelled as a headword links to it and
+% prints its display with its colour; [anchor] links elsewhere; a word without
+% an entry is plain; a word in its own entry is coloured, not linked.
+\documentclass{report}
+\usepackage{dictionary}
+\begin{document}
+\begin{Chapter}{T}{T}
+
+\Headword{\cp{to}ruk}{\Pronunciation{"to.Ruk} \Grammar{n.}
+    \Sense{a beast, \N{toruk}; see \N{tey-lu}, \N!{toruk}.}
+    \Form{\cp{to}rukä}{}{\Pronunciation{"to.Ru.k\ae} \Grammar{n.} \Sense{of \N{toruk}, \N!{toruk}.}}}
+
+\Headword{\cp{tey}lu}{\Pronunciation{"tEj.lu} \Grammar{n.}
+    \Sense{grub \Note{\N*{toruk}, \N[toruk]{\cp{To}ruk}, \N[nì-]{nì-}, \N{\cp{Na'}viteri}}.
+      \Example*{Teylu.}{\N{toruk}'s \N{teylu}.}[\N[toruk]{to\cp{ruk}ä}]
+      \Use[of \N[toruk]{\cp{To}ruk}, coll.]{grubs.}}}
+
+\Headword{nì-}{\Pronunciation{nI} \Grammar{pref.} \Sense{x \N{toruk}.}}
+
+\end{Chapter}
+\end{document}

@@ -38,9 +38,9 @@ KEY = "key"  # cites a source key
 REASONS = "reasons"  # why an entry's source was chosen, a comma list (SOURCE_REASONS)
 URL = "url"
 DATE = "date"  # a source's date (date_interval)
-# A comma list of anchors, each item an anchor or a \Ref with a display:
-# \Etymology{tìng, \Ref[form]{tsenge}{tseng}}. walk gives each bare anchor a
-# \Ref of its own, so the checks read every item as a \Ref.
+# A comma list of anchors, each item an anchor or a \N! with a display:
+# \Etymology{tìng, \N![tsenge]{tseng}}. walk gives each bare anchor a
+# \N! of its own, so the checks read every item as a \N!.
 ANCHORS = "anchors"
 
 # Every macro the validator reads, with the role of each braced argument.
@@ -65,7 +65,7 @@ SIGNATURES = {
     # the front matter's sections, and a link to one by its heading
     "FrontSection": (TEXT,),
     "SectionRef": (TEXT,),
-    "Ref": (TARGET, TEXT),
+    "N!": (TARGET, TEXT),
     "Headword": (ANCHOR, TEXT, TEXT),
     # \Variant[labels]{display}{body}: its redirect, see generated_redirects
     "Variant": (TEXT, TEXT),
@@ -103,15 +103,14 @@ SIGNATURES = {
     "Phrase": (TEXT, TEXT),
     "Placeholder": (TEXT,),
 }
-# Macros whose last argument, a display, may be left out: \Ref{anchor} prints
-# its target's display. It is taken only straight after the target, as
-# \__dictionary_with_display:Nn in dictionary.sty takes it: \Ref{a} {b} has none.
-OPTIONAL_DISPLAY = ("Ref",)
+# Macros whose last argument, a display, may be left out: \N!{anchor} prints
+# its target's display, \N![anchor]{display} the display.
+OPTIONAL_DISPLAY = ("N!",)
 # The heads, whose display the macro sets in bold with its affix marks, and
 # the macros whose display argument (by index) is set the same way.
 DISPLAYS = {
     "Headword": 1, "Form": 1, "Variant": 0, "Variant*": 0, "Redirects": 0, "Reef": 0,
-    "Ref": 1, "Derivative": 1,
+    "N!": 1, "Derivative": 1,
 }
 # Affix marks are typed as the anchor spells them (ay+, <eyk>, fì-); the
 # build sets the typewriter + and the ‹›.
@@ -269,7 +268,6 @@ REEF_SPOKEN = "Reef"
 # options each accepts.
 OPTIONS = {
     "Derivatives": None,  # none: read so check_derivatives_order reports it
-    "Ref": FORM,
     "Derivative": FORM,
     "Pronunciation": (COLLOQUIAL, STRESS_UNKNOWN),
     "DefineSource": None,  # the origin code, checked by check_sources
@@ -549,7 +547,7 @@ FINAL_PERIOD_PATTERN = re.compile(r"(?<!s\.t)(?<!s\.o)(?<!etc)\.\}*$")
 
 # Reference displays are compared with the target's headword without these.
 SUPERSCRIPT_PATTERN = re.compile(r"\\textsuperscript\s*\{(?:[^{}]|\{[^{}]*\})*\}")
-LINK_TARGET_PATTERN = re.compile(r"\\(?:HL|Ref)\s*(?:\[[^\]{}]*\])?\s*\{[^{}]*\}")
+LINK_TARGET_PATTERN = re.compile(r"\\(?:HL\s*\{[^{}]*\}|N!(?:\[[^\]{}]*\])?)")
 COMMAND_ARGUMENT_PATTERN = re.compile(r"\\[A-Za-z]+\*?\s*\{([^{}]*)\}")
 COMMAND_PATTERN = re.compile(r"\\[A-Za-z]+\*?")
 OPTIONAL_LETTERS_PATTERN = re.compile(r"\(([^()]*)\)")
@@ -557,8 +555,7 @@ AFFIX_MARKS = " ,+-"
 
 # A bracket holding only these is a list and must be written as one.
 REFERENCE_PATTERN = re.compile(
-    r"\\Ref\s*(?:\[[^\]{}]*\])?\s*\{[^{}]*\}"
-    r"(?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})?"
+    r"\\N!(?:\[[^\]{}]*\])?\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}"
 )
 LIST_SYMBOL_PATTERN = re.compile(r"\\ding\s*\{(?:43|214)\}")
 LIST_PUNCTUATION_PATTERN = re.compile(r"[\s,;~‹›]")
@@ -658,6 +655,9 @@ def walk(
         plus = name in VARIANTS and source.startswith("+", position, end)
         if plus:
             position += 1
+        if name == "N" and source.startswith("!", position, end):
+            name = "N!"  # a reference; \\N and \\N* are read by NAME_PATTERN
+            position += 1
         roles = SIGNATURES.get(name)
         if roles is None:
             continue
@@ -677,15 +677,16 @@ def walk(
                 position = bracket.end()
 
         arguments: list[Argument] = []
+        if name == "N!":
+            # \\N!{anchor}, or \\N![anchor]{display}
+            bracket = OPTION_PATTERN.match(source, position, end)
+            if bracket is not None:
+                arguments.append(Argument(TARGET, bracket.group("option"), *bracket.span("option")))
+                position = bracket.end()
+            roles = roles[1:] if bracket is not None else roles[:1]
         for index, role in enumerate(roles):
             if name in DERIVED_ANCHOR and role == ANCHOR:
                 continue  # written in brackets or derived, below
-            if (
-                name in OPTIONAL_DISPLAY
-                and index == len(roles) - 1
-                and not source.startswith("{", position, end)
-            ):
-                break  # no display: the build prints the target's
             if name == "Derivative" and index == 1 and arguments:
                 # [display], straight after the argument before
                 parsed_bracket = bracketed_label(source, position, end, spaces=False)
@@ -706,6 +707,8 @@ def walk(
                     position = bracket.end()
             parsed = braced_argument(source, position)
             if parsed is None:
+                if name == "N!":
+                    arguments.clear()  # an anchor without its display
                 break
             text, position = parsed
             arguments.append(
@@ -785,8 +788,8 @@ def list_items(text: str) -> list[tuple[int, int]]:
 
 
 def anchor_items(macro: Macro, argument: Argument) -> Iterator[Macro]:
-    """Each item of a comma list of anchors as a \\Ref: one written as \\Ref
-    as it is walked, a bare anchor as a \\Ref of its own."""
+    """Each item of a comma list of anchors as a \\N!: one written as \\N!
+    as it is walked, a bare anchor as a \\N! of its own."""
     if not argument.text.strip():
         return  # reported as an empty list
     for item_start, item_end in list_items(argument.text):
@@ -795,7 +798,7 @@ def anchor_items(macro: Macro, argument: Argument) -> Iterator[Macro]:
             yield from walk(macro.source, macro.path, start, end, macro, argument)
             continue
         yield Macro(
-            name="Ref",
+            name="N!",
             arguments=(Argument(TARGET, macro.source[start:end], start, end),),
             source=macro.source, start=start, end=end, path=macro.path,
             line=macro.source.count("\n", 0, start) + 1, parent=macro, container=argument,
@@ -806,13 +809,15 @@ def bracketed_label(
     source: str, position: int, end: int, spaces: bool = True
 ) -> tuple[int, int, int] | None:
     """A [label] at position, after spaces: its text's start and end and the
-    position after the ]. Braces in the label may hold a ]."""
+    position after the ]. Braces in the label may hold a ], and so may brackets
+    of its own (\\N[makto]{..})."""
     while spaces and position < end and source[position].isspace():
         position += 1
     if position >= end or source[position] != "[":
         return None
     start = position + 1
     cursor = start
+    depth = 0
     while cursor < end:
         character = source[cursor]
         if character == "\\":
@@ -824,8 +829,12 @@ def bracketed_label(
                 return None
             cursor = parsed[1]
             continue
-        if character == "]":
-            return start, cursor, cursor + 1
+        if character == "[":
+            depth += 1
+        elif character == "]":
+            if depth == 0:
+                return start, cursor, cursor + 1
+            depth -= 1
         cursor += 1
     return None
 
@@ -1058,8 +1067,10 @@ def check_agreement(
     if written == spelled and not in_head_display(macro):
         yield macro, (
             f"\\{macro.name} {target!r} display '{display}' is its target's; "
-            + ("drop it" if macro.name == "Ref" else "leave it empty")
+            + (f"write \\N!{{{target}}}" if macro.name == "N!" else "leave it empty")
         )
+    if macro.name == "N!":
+        return  # an anchor written says the display differs on purpose
     if written != spelled and written.casefold() == spelled.casefold():
         yield macro, (
             f"\\{macro.name} {target!r} display '{display}' differs from its target "
@@ -1105,21 +1116,16 @@ def check_references(
     for macro in macros:
         if macro.name == "HL":
             if enclosing_headword(macro) is not None:
-                yield macro, "\\HL in an entry must be \\Ref"
-        elif macro.name == "Ref":
+                yield macro, "\\HL in an entry must be \\N!"
+        elif macro.name == "N!":
             target = macro.arguments[0].text.strip()
-            yield from check_option(macro)
             if len(macro.arguments) == 1:
-                if macro.option == FORM:
-                    yield macro, (
-                        f"\\Ref[{FORM}] {target!r} needs a display: the form it names"
-                    )
                 continue  # the build prints the target's display
             display = macro.arguments[1].text
             if not display.strip():
-                yield macro, f"\\Ref {target!r} has an empty display text"
+                yield macro, f"\\N!{target!r} has an empty display text"
             if "\\slash" in display:
-                yield macro, f"\\Ref {target!r} must use / instead of \\slash"
+                yield macro, f"\\N!{target!r} must use / instead of \\slash"
             yield from check_agreement(macro, words)
         elif macro.name == "Derivative":
             yield from check_option(macro)
@@ -1193,8 +1199,8 @@ def holds_only_references(text: str) -> bool:
 def check_reference_list(
     macro: Macro, children: list[Macro]
 ) -> Iterator[tuple[Macro, str]]:
-    yield from check_items_only(macro, children, "Ref")
-    items = [child for child in children if child.name == "Ref"]
+    yield from check_items_only(macro, children, "N!")
+    items = [child for child in children if child.name == "N!"]
     entry = enclosing_headword(macro)
     own = entry.arguments[0].text.strip() if entry is not None else None
     seen: set[str] = set()
@@ -1306,10 +1312,10 @@ def relations(macros: list[Macro]) -> list[Relation]:
         in_form_affixes = False
         if macro.name == "Derivative":
             kind = "Derivatives"
-        elif macro.name == "Ref" and macro.parent is not None and macro.parent.name in LISTS:
+        elif macro.name == "N!" and macro.parent is not None and macro.parent.name in LISTS:
             kind = macro.parent.name
         elif (
-            macro.name == "Ref"
+            macro.name == "N!"
             and macro.parent is not None
             and macro.parent.name == FORM_MACRO
             and macro.container is macro.parent.arguments[2]
@@ -1442,7 +1448,7 @@ def check_relations(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             form_spellings[anchor_of(entry)] |= word_forms(macro.arguments[1].text)
     for relation in found:
         item = relation.item
-        if relation.kind != "Etymology" or item.name != "Ref" or len(item.arguments) < 2:
+        if relation.kind != "Etymology" or item.name != "N!" or len(item.arguments) < 2:
             continue
         shown = word_forms(item.arguments[1].text)
         if relation.target in affixes or shown & form_spellings[relation.target]:
@@ -1522,10 +1528,9 @@ def gloss_words(text: str) -> str:
     literal reading or scientific name; references as their words,
     notes as brackets, other markup out, one case."""
     text = re.sub(r"\\(?:Literally|Scientific)\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}", "", text)
-    text = re.sub(r"\\Ref(?:\[[^\]]*\])?\{[^}]*\}\{([^}]*)\}", r"\1", text)
-    text = re.sub(r"\\Ref(?:\[[^\]]*\])?\{([^}]*)\}", r"\1", text)
     text = re.sub(r"\\Note\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}", r"(\1)", text)
-    text = re.sub(r"\\(?:emph|textit|N|B|I)\{((?:[^{}]|\{[^{}]*\})*)\}", r"\1", text)
+    text = re.sub(r"\\N[*!]?(?:\[[^\]{}]*\])?(?=\{)", "", text)
+    text = re.sub(r"\\(?:emph|textit|B|I)\{((?:[^{}]|\{[^{}]*\})*)\}", r"\1", text)
     text = text.replace("\\hyp{}", "-").replace("\\slash", "/").replace("\\-", "").replace("~", " ")
     text = re.sub(r"\\[A-Za-z]+\*?(\[[^\]]*\])?", "", text)
     text = re.sub(r"[{}`'\"]", "", text)
@@ -1609,7 +1614,7 @@ def part_glosses(owner: Macro, children: dict[Macro, list[Macro]]) -> list[list[
 
 
 NAME_GLOSS_PATTERN = re.compile(
-    r"^\s*(?:\\Category\{[^}]*\}\s*)?\\N\{[^{}]*\}\s*\\Note\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}"
+    r"^\s*(?:\\Category\{[^}]*\}\s*)?\\N(?:\[[^\]{}]*\])?\{(?:[^{}]|\{[^{}]*\})*\}\s*\\Note\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}"
 )
 
 
@@ -1699,8 +1704,9 @@ def part_order_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
     for macro in macros:
         if macro.name != "Etymology" or macro.parent is None or macro.parent.name != "Headword":
             continue
-        # the anchors of the comma list, a \Ref item by its anchor
-        listed = re.sub(r"\\Ref(?:\[[^\]]*\])?\{([^}]*)\}(?:\{[^}]*\})?", r"\1", macro.arguments[0].text)
+        # the anchors of the comma list, a \N! item by its anchor
+        listed = re.sub(r"\\N!\[([^\]]*)\]\{(?:[^{}]|\{[^{}]*\})*\}", r"\1", macro.arguments[0].text)
+        listed = re.sub(r"\\N!\{([^{}]*)\}", r"\1", listed)
         parts = [item.strip() for item in listed.split(",") if item.strip()]
         if len(parts) < 2:
             continue
@@ -1733,14 +1739,14 @@ def etymology_level_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, s
 
 def relation_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     """A \\SeeAlso target whose entry lists the entry in none of its lists and
-    names it in no reference of its text (an inline \\Ref is the link back, and so
+    names it in no reference of its text (an inline \\N! is the link back, and so
     is a factor or rest variant spelled as the target, which dictionary.sty
     links: me+ under mune). main reports each as an error: See also is mutual."""
     found = relations(macros)
     linked = {(relation.entry, relation.target) for relation in found}
     entries = entry_anchors(macros)
     for macro in macros:
-        if macro.name == "Ref" and (entry := enclosing_headword(macro)) is not None:
+        if macro.name == "N!" and (entry := enclosing_headword(macro)) is not None:
             target = entries.get(macro.arguments[0].text.strip())
             if target is not None:
                 linked.add((anchor_of(entry), target))
@@ -1896,9 +1902,9 @@ def opens_with_name(sense: Macro, anchor: str) -> bool:
     anchor spells, homograph number aside, in any capitalisation (seze's
     second sense, Seze)."""
     text = re.sub(r"^\s*(\\(?:Grammar|Category)\{[^}]*\}\s*)+", "", sense.arguments[0].text)
-    match = re.match(r"\s*\\N\{([^{}]*)\}", text)
+    match = re.match(r"\s*\\N(?:\[[^\]{}]*\])?\{((?:[^{}]|\{[^{}]*\})*)\}", text)
     name = re.sub(r"\d+$", "", anchor)
-    return match is not None and match.group(1).casefold() == name.casefold()
+    return match is not None and spelling(match.group(1)).casefold() == name.casefold()
 
 
 def gloss_text(scope: Macro, start: int, end: int) -> str:
@@ -2283,11 +2289,11 @@ def check_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         affix_text, body = macro.arguments[2], macro.arguments[3]
         references = [
             child for child in children[macro]
-            if child.container is affix_text and child.name == "Ref"
+            if child.container is affix_text and child.name == "N!"
         ]
         if (
             not references
-            or remainder(macro, affix_text, children[macro], ("Ref",)).replace(",", "").strip()
+            or remainder(macro, affix_text, children[macro], ("N!",)).replace(",", "").strip()
             or len(list_items(affix_text.text)) < len(references)
         ):
             yield macro, (
@@ -2356,7 +2362,7 @@ HOMOGRAPH_NUMBER_PATTERN = re.compile(r"\\textsuperscript\s*\{\s*\\on\s*\{\d+\}\
 # Macros whose display the build gives a homograph number: the headwords, and
 # the references, which print their target's. The redirects it generates it
 # numbers too (check_homographs).
-NUMBERED_DISPLAYS = ("Headword", "Ref", "Derivative")
+NUMBERED_DISPLAYS = ("Headword", "N!", "Derivative")
 
 
 def affix_shape(name: str, display: str) -> tuple[bool, bool, bool]:
@@ -2449,7 +2455,7 @@ def check_anchors(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
 
     redirects = {derived_anchor(redirect.display) for redirect in generated_redirects(macros)}
     for macro in macros:
-        if macro.name not in ("Ref", "Derivative", "HL"):
+        if macro.name not in ("N!", "Derivative", "HL"):
             continue
         target = anchor_of(macro)
         if not target:
@@ -2527,7 +2533,7 @@ def check_displays(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         if index is None or index >= len(macro.arguments):
             continue
         display = macro.arguments[index].text
-        if macro.name not in ("Ref", "Derivative") and re.search(r"\\B(?![A-Za-z])", display):
+        if macro.name not in ("N!", "Derivative") and re.search(r"\\B(?![A-Za-z])", display):
             yield macro, f"\\{macro.name} display {display.strip()!r}: the macro sets it bold; drop the \\B"
         if HAND_MARK_PATTERN.search(display):
             yield macro, (
@@ -3423,7 +3429,7 @@ def check_reef_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     etymons: dict[int, list[Macro]] = defaultdict(list)
     for macro in macros:
         if (
-            macro.name == "Ref"
+            macro.name == "N!"
             and macro.parent is not None
             and macro.parent.name == "Etymology"
             and macro.parent.parent is not None
@@ -4146,7 +4152,7 @@ def headwords_like_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         if macro.name == FORM_MACRO:
             building |= {
                 anchor_of(child) for child in children[macro]
-                if child.name == "Ref" and child.container is macro.arguments[2]
+                if child.name == "N!" and child.container is macro.arguments[2]
             }
     for macro in macros:
         if macro.name != "Etymology":
@@ -4154,7 +4160,7 @@ def headwords_like_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         entry = macro.parent
         if entry is None or entry.name != "Headword" or anchor_of(entry) in FORM_STAYS:
             continue
-        parts = [anchor_of(child) for child in children[macro] if child.name == "Ref"]
+        parts = [anchor_of(child) for child in children[macro] if child.name == "N!"]
         words = [part for part in parts if part not in affixes]
         marks = [part for part in parts if part in affixes]
         if len(words) == 1 and marks and all(
@@ -5912,13 +5918,16 @@ def says_word_left_out(macro: Macro, before: int) -> bool:
 
 
 def label_forms(macro: Macro) -> list[str]:
-    """The Na'vi a use's label names in bold, \\B{..}, for each use an example stands in."""
+    """The Na'vi a use's label names in bold, \\B{..} or \\N![..]{..}, for each use an example stands in."""
     forms = []
     node = macro.parent
     while node is not None:
         if node.name in ("Use", "SubUse"):
             label = macro.source[node.start : node.arguments[-1].start]
-            forms += [spelling(bold) for bold in re.findall(r"\\B\s*\{([^{}]*)\}", label)]
+            forms += [
+                spelling(bold)
+                for bold in re.findall(r"\\(?:B\s*|N!\[[^\]{}]*\])\{((?:[^{}]|\{[^{}]*\})*)\}", label)
+            ]
         node = node.parent
     return forms
 
@@ -6063,8 +6072,9 @@ def whole_quote(text: str) -> bool:
 
 
 def first_letter(text: str) -> str:
-    """The first letter of a text, its commands and braces dropped."""
-    plain = re.sub(r"\\[A-Za-z]+\*?|[{}]", "", text)
+    """The first letter of a text, its commands and braces and an \\N's anchor
+    dropped."""
+    plain = re.sub(r"\\[A-Za-z]+\*?|[{}]", "", NAMED_PATTERN.sub("", text))
     match = re.search(r"[^\W\d_]", plain)
     return match[0] if match else ""
 
@@ -6268,7 +6278,7 @@ def check_examples(macros: list[Macro]) -> Iterator[tuple[Macro | Location, str]
 NAVI_ARGUMENTS = {
     "Example": 0,
     "Example*": 0,
-    "Ref": 1,
+    "N!": 1,
     "HL": 1,
     "Derivative": 1,
     "Variant": 0,
@@ -6282,7 +6292,7 @@ NAVI_ARGUMENTS = {
     "Phrase": 0,
 }
 # \B, \N, and \N*: an italic Na'vi word in English text
-NAVI_TEXT_PATTERN = re.compile(r"\\(?:B|N\*?)(?![A-Za-z])\s*(?=\{)")
+NAVI_TEXT_PATTERN = re.compile(r"\\(?:B|N\*?(?:\[[^\]{}]*\])?)(?![A-Za-z])\s*(?=\{)")
 # Hand markup Na'vi takes none of: the build breaks Na'vi between syllables
 # only, and keeps an affix's hyphen (-ti, tì-) to its letters.
 NAVI_HAND_MARKUP = (
@@ -6299,6 +6309,10 @@ NAVI_HAND_MARKUP = (
 )
 # Hand markup a macro has replaced, anywhere in the book.
 REPLACED_MARKUP = (
+    (
+        re.compile(r"\\Ref(?![A-Za-z])"),
+        "\\Ref: write \\N!{anchor}, or \\N![anchor]{display}",
+    ),
     (re.compile(r"\\em(?![A-Za-z])"), "\\em, {\\em ..}: write \\emph{..}"),
     (
         re.compile(r"\\hyp(?![A-Za-z])"),
@@ -6315,7 +6329,7 @@ REPLACED_MARKUP = (
         "goes in the \\Sources block of the part its page gives, with its reasons",
     ),
     (
-        re.compile(r"\\ding\s*\{43\}[\s~]*(?=\\Ref|\\B(?![A-Za-z])|‹)"),
+        re.compile(r"\\ding\s*\{43\}[\s~]*(?=\\N!|\\B(?![A-Za-z])|‹)"),
         "\\ding{43} before a reference: the pointing hand stands only in a \\SeeAlso list; "
         "write the reference plain",
     ),
@@ -6355,7 +6369,7 @@ LEFTOVER_PATTERN = re.compile(r"\\(?:input|include)\s*\{|\\end\s*\{document\}")
 FRONT_MATTER_MARKUP = (
     (
         re.compile(r"\\textsuperscript\s*\{\s*\\on(?![A-Za-z])"),
-        "a homograph number by hand: numbers are generated; \\Ref{..} prints its target's",
+        "a homograph number by hand: numbers are generated; \\N!{..} prints its target's",
     ),
     (
         re.compile(r"\\textsc\s*\{\s*rn\b"),
@@ -6409,8 +6423,8 @@ CHAPTER_MARKUP = (
     ),
     (re.compile(r"\\DialectForm(?![A-Za-z])"), "\\DialectForm{rn}{word}{IPA}: write \\Reef{word}{IPA}"),
     (
-        re.compile(r"‹\s*\\Ref(?![A-Za-z])|\\Ref\s*\{<[^{}]*>\}(?:\{[^{}]*\})?\s*›"),
-        "‹› by hand round a reference: \\Ref{<x>} prints the infix's brackets",
+        re.compile(r"‹\s*\\N!|\\N!\{<[^{}]*>\}\s*›"),
+        "‹› by hand round a reference: \\N!{<x>} prints the infix's brackets",
     ),
     # marks a macro sets, one shape each
     (re.compile(r"\\ding(?![A-Za-z])"), "\\ding in an entry: a sign is set by \\Category or a list"),
@@ -6444,13 +6458,13 @@ CHAPTER_MARKUP = (
     (LISTED_LABEL_EMPH_PATTERN, "a listed label in \\emph: write \\Grammar{..} or \\Category{..}, in a gloss too"),
     (
         # the pointing hand stands only in a \SeeAlso list; a reference in a
-        # sentence is plain: used with \Ref{tsnì}, base: \Ref{ki-}
+        # sentence is plain: used with \N!{tsnì}, base: \N!{ki-}
         re.compile(r"\\See(?![A-Za-z])"),
         "\\See in an entry: the pointing hand stands only in a \\SeeAlso list; write the reference plain",
     ),
     (
         # \emph holding only Na'vi; a title of mixed words keeps its \emph
-        re.compile(r"\\emph\s*\{\s*(?:\\N(?![A-Za-z])\s*\{[^{}]*\}\s*)+\}"),
+        re.compile(r"\\emph\s*\{\s*(?:\\N(?:\[[^\]{}]*\])?(?![A-Za-z])\s*\{(?:[^{}]|\{[^{}]*\})*\}\s*)+\}"),
         "an italic Na'vi word: write \\N*{..}, which sets the italics",
     ),
 )
@@ -6463,7 +6477,7 @@ OUTSIDE_ENTRIES = (
     "FrontSection", "SectionRef",
 )
 ENTRY_COMMANDS = frozenset(
-    {name.rstrip("*") for name in SIGNATURES if name not in OUTSIDE_ENTRIES}
+    {name.rstrip("*!") for name in SIGNATURES if name not in OUTSIDE_ENTRIES}
     | {"B", "N", "I", "cp", "on", "emph", "textsc", "$", "-"}
 )
 IPA_COMMANDS = frozenset({"textcorner", "t", "ae", "aeE", "optP", "s", "~", "uU"})
@@ -6658,7 +6672,10 @@ def bare_navi_places(macros: list[Macro]) -> Iterator[tuple[Macro, int, int, boo
         if not arguments:
             continue
         if macro.source not in marked:
-            marked[macro.source] = list(bold_spans(macro.source)) + ipa_spans(macro.source, ())
+            marked[macro.source] = (
+                list(bold_spans(macro.source)) + ipa_spans(macro.source, ())
+                + [match.span() for match in NAME_PATTERN.finditer(macro.source)]  # a \N's anchor
+            )
         for argument in arguments:
             skip = marked[macro.source] + [
                 (child.start, child.end) for child in children[macro] if child.container is argument
@@ -6678,6 +6695,102 @@ def check_names(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         word = macro.source[start:end]
         written = f"\\N*{{{word}}}" if italic else f"\\N{{{word}}}"
         yield macro, f"{word!r} bare in English text: Na'vi is written {written}"
+
+
+# An \\N, \\N* or \\N! and its anchor, before its braces; and the first two alone,
+# whose word links by its spelling.
+NAMED_PATTERN = re.compile(r"\\N[*!]?(?:\[[^\]{}]*\])?(?=\{)")
+NAME_PATTERN = re.compile(r"\\N\*?(?:\[(?P<anchor>[^\]{}]*)\])?(?=\{)")
+VOWEL_PATTERN = re.compile(r"[aeiouäìùé]|(?<![aeiouäìùé])(?:ll|rr)", re.IGNORECASE)
+
+
+def syllable_count(text: str) -> int:
+    """How many syllables a word has: its vowels, and ll and rr after none; the
+    oe of oel, oet and oer is one (wE)."""
+    text = re.sub(r"\boe(?=[ltr]\b)", "o", text, flags=re.IGNORECASE)
+    return len(VOWEL_PATTERN.findall(text))
+
+
+def check_name_links(
+    macros: list[Macro], sources: Iterable[tuple[Path, str]]
+) -> Iterator[tuple[Location, str]]:
+    """Every \\N links to its word's entry where it has one, and shows its
+    stress: \\N{word} by itself where one head is spelled so; else
+    \\N[anchor]{display}, the display's stress coloured where the target's is."""
+    heads = headword_displays(macros)
+    spelled: dict[str, set[str]] = defaultdict(set)
+    for anchor, display in heads.items():
+        spelled[spelling(display)].add(anchor)
+    for redirect in generated_redirects(macros):
+        spelled[spelling(redirect.display)].add(redirect.target)
+    folded: dict[str, list[str]] = defaultdict(list)
+    for anchor, display in heads.items():
+        folded[spelling(display).casefold()].append(anchor)
+    for path, source in sources:
+        for match in NAME_PATTERN.finditer(source):
+            parsed = braced_argument(source, match.end())
+            if parsed is None:
+                continue
+            display, anchor = parsed[0], match.group("anchor")
+            word = spelling(display)
+            named = anchor if anchor is not None else word
+            place = Location(path, source.count("\n", 0, match.start()) + 1)
+            coloured = "\\cp" in display
+            if anchor is None and named not in heads:
+                found = folded.get(word.casefold())
+                if found:
+                    yield place, f"\\N{{{display}}}: spelled as {found[0]!r} but for capitals; write \\N[{found[0]}]{{..}}"
+                elif word in spelled:
+                    yield place, f"\\N{{{display}}}: a variant's spelling; write its headword's anchor, \\N[{min(spelled[word])}]{{{display}}}"
+                continue
+            if named not in heads:
+                yield place, f"\\N[{anchor}]{{{display}}}: no headword or form has the anchor {anchor!r}"
+                continue
+            as_target = word == spelling(heads[named])
+            if anchor is None and len(spelled[word]) > 1:
+                yield place, f"\\N{{{display}}}: spelled like several heads; write the one meant, \\N[..]{{{display}}}"
+            elif anchor == word and as_target and len(spelled[word]) == 1:
+                yield place, f"\\N[{anchor}]{{{display}}}: the anchor is the word; drop it"
+            if as_target and coloured:
+                yield place, f"\\N{{{display}}}: the build colours a word spelled as its target; drop the \\cp"
+            elif not as_target and not coloured and "\\cp" in heads[named] and syllable_count(word) > 1:
+                yield place, f"\\N[{anchor}]{{{display}}}: colour the stressed syllable with \\cp"
+
+
+def check_reference_stress(macros: Iterable[Macro]) -> Iterator[tuple[Macro, str]]:
+    """A \\N!'s own display shows its stress where its target's does."""
+    macros = list(macros)
+    heads = headword_displays(macros)
+    for macro in macros:
+        if macro.name != "N!" or len(macro.arguments) < 2:
+            continue
+        target, display = macro.arguments[0].text.strip(), macro.arguments[1].text
+        if (
+            "\\cp" not in display and "\\cp" in heads.get(target, "")
+            and spelling(display) != spelling(heads[target]) and any(
+                syllable_count(word) > 1 for word in spelling(display).split()
+            )
+        ):
+            yield macro, f"\\N![{target}]{{{display}}}: colour the stressed syllable with \\cp"
+
+
+def unstressed_names(
+    macros: list[Macro], sources: Iterable[tuple[Path, str]]
+) -> Iterator[tuple[Location, str, str]]:
+    """Each \\N of several syllables that neither links to an entry nor shows a stress."""
+    heads = headword_displays(macros)
+    for path, source in sources:
+        for match in NAME_PATTERN.finditer(source):
+            parsed = braced_argument(source, match.end())
+            if parsed is None or match.group("anchor") is not None or "\\cp" in parsed[0]:
+                continue
+            word = spelling(parsed[0])
+            if word not in heads and syllable_count(word) > 1:
+                yield (
+                    Location(path, source.count("\n", 0, match.start()) + 1),
+                    "names without entry or stress",
+                    f"\\N{{{parsed[0]}}} has no entry of its spelling and no \\cp",
+                )
 
 
 def bracket_text(source: str, start: int) -> str:
@@ -6787,9 +6900,9 @@ def check_marks(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 f"\\Placeholder {argument!r} in Na'vi: it stands for a word in a \\Phrase "
                 "or in English text"
             )
-        elif macro.name in LABELLED and macro.option and "!" in macro.option:
+        elif macro.name in LABELLED and macro.option and "!" in macro.option.replace("\\N!", ""):
             yield macro, f"\\{macro.name} label {macro.option!r}: no ! in a label; say it in words"
-        elif macro.name == "Derivative" and re.search(r"\\Ref(?![A-Za-z])", macro.arguments[2].text):
+        elif macro.name == "Derivative" and "\\N!" in macro.arguments[2].text:
             yield macro, (
                 f"\\Derivative {anchor_of(macro)!r} gloss holds a reference: a gloss is the "
                 "word's meaning; what its target needs stands in its entry"
@@ -6997,11 +7110,11 @@ def bold_notices(
 ) -> Iterator[tuple[Location, str, str]]:
     """\\B in an entry's text, outside heads, examples and labels: a phrase
     with its gloss is a \\Phrase, a word spelled like a headword or form in
-    another entry a \\Ref. spellings maps a head's spelling to its anchor."""
+    another entry a \\N!. spellings maps a head's spelling to its anchor."""
     macros = list(walk(source, path, 0, len(source)))
     spans = []
     for macro in macros:
-        if macro.name in ("Example", "Example*", "Ref", "HL", "Phrase", "Spoken", "Spoken*", "Derivative"):
+        if macro.name in ("Example", "Example*", "N!", "HL", "Phrase", "Spoken", "Spoken*", "Derivative"):
             spans.append((macro.start, macro.end))
         elif macro.name in DISPLAYS:
             argument = macro.arguments[DISPLAYS[macro.name]] if len(macro.arguments) > DISPLAYS[macro.name] else None
@@ -7021,7 +7134,7 @@ def bold_notices(
         entry = next((head for head in reversed(heads) if head.start < match.start()), None)
         anchor = spellings.get(spelling(text))
         if anchor is not None and (entry is None or anchor_of(entry) != anchor):
-            yield line, "bold mention", f"\\B{{{text}}} is spelled like {anchor!r}: write \\Ref{{{anchor}}}"
+            yield line, "bold mention", f"\\B{{{text}}} is spelled like {anchor!r}: write \\N!{{{anchor}}}"
         elif GLOSS_AFTER_PATTERN.match(source, end):
             yield line, "bold phrase", f"\\B{{{text}}} with a gloss: write \\Phrase{{..}}{{..}}"
 
@@ -7756,7 +7869,12 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
     abbreviations = Path(ABBREVIATIONS_FILE)
     table = strip_comments((repository / abbreviations).read_text(encoding="utf-8"))
     abbreviation_labels, abbreviation_written = abbreviation_rows(table)
+    texts = [
+        (path.relative_to(repository), blank_ids(strip_comments(path.read_text(encoding="utf-8"))))
+        for path in source_files
+    ]
     found_notices = chain(
+        unstressed_names(macros, texts),
         abbreviation_notices(
             abbreviation_labels, abbreviations, (macro for macro in macros if macro.path in letter_paths)
         ),
@@ -7826,6 +7944,14 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
 
     for macro, message in check_names(macros):
         report_error(macro, message)
+        errors += 1
+
+    for macro, message in check_reference_stress(macros):
+        report_error(macro, message)
+        errors += 1
+
+    for location, message in check_name_links(macros, texts):
+        report_error(location, message)
         errors += 1
 
     for macro, message in check_wording(macros):
@@ -7903,7 +8029,7 @@ def main(arguments: list[str], repository: Path | None = None) -> int:
         errors += 1
 
     derivatives = sum(macro.name == "Derivative" for macro in macros)
-    references = sum(macro.name == "Ref" for macro in macros)
+    references = sum(macro.name == "N!" for macro in macros)
     lists = sum(macro.name in LISTS for macro in macros)
     pronunciations = sum(macro.name == "Pronunciation" for macro in macros)
     word_types = sum(macro.name == "Grammar" for macro in macros)

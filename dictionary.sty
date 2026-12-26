@@ -197,7 +197,7 @@
 \tl_const:Nn \c__dictionary_navi_transparent_tl { \cp \B \emph }
 \tl_const:Nn \c__dictionary_navi_opaque_tl
   {
-    \I \Ref \on \textsuperscript \Placeholder
+    \I \N \on \textsuperscript \Placeholder
     \HL \SectionRef \href \LINK \label \color \textcolor \hspace
   }
 % #1 set with its Na'vi words hyphenated. Text without commands or braces,
@@ -403,7 +403,7 @@
       }
   }
 % The arguments after an opaque command, emitted as they stand: a star
-% (\I*{..}), an optional one straight after it (\Ref[form]), then the braced
+% (\I*{..}) or \N's !, an optional one straight after it (\N[toruk]), then the braced
 % ones.
 \cs_new_protected:Npn \__dictionary_navi_opaque:
   {
@@ -412,7 +412,14 @@
         \__dictionary_navi_emit:n { * }
         \__dictionary_navi_unstarred:
       }
-      { \__dictionary_navi_unstarred: }
+      {
+        \peek_charcode_remove:NTF !
+          {
+            \__dictionary_navi_emit:n { ! }
+            \__dictionary_navi_unstarred:
+          }
+          { \__dictionary_navi_unstarred: }
+      }
   }
 \cs_new_protected:Npn \__dictionary_navi_unstarred:
   {
@@ -798,9 +805,71 @@
   }
 \cs_generate_variant:Nn \__dictionary_navi_put:n { e }
 % \N{Neytiri}: Na'vi in English text, upright and hyphenated as Na'vi;
-% \N*{teylu} the same in italics, a Na'vi word named in English.
-\NewDocumentCommand \N { s m }
-  { \IfBooleanTF {#1} { \emph { \__dictionary_navi:n {#2} } } { \__dictionary_navi:n {#2} } }
+% \N*{teylu} the same in italics, a Na'vi word named in English. A word
+% spelled as an anchor links to it and prints its display, the stressed
+% syllable coloured, without a homograph number. \N[anchor]{display} links to
+% the anchor written, for a word spelled otherwise (\N[toruk]{\cp{To}ruk},
+% \N[po]{pol}) or like several heads (\N[new]{new}): the display as written, its
+% \cp too, but the target's where it is spelled as the target. A word without
+% an entry prints as written, \N{\cp{Na'}viteri}. In its own entry a word is
+% coloured, not linked.
+% \N!{futa}, bold, sends the reader to another entry (used with \N!{futa}):
+% its argument is the entry's anchor, whose display prints, coloured, with its
+% homograph number (\N!{tute2}); \N![anchor]{display} prints the display
+% instead, where it differs (\N![soaia]{so\cp{a}iä}). The items of a relation
+% list and a derivative print as \N! does.
+\NewDocumentCommand \N { s t! o m }
+  {
+    \IfBooleanTF {#2}
+      {
+        \IfNoValueTF {#3}
+          { \__dictionary_pointer:nn {#4} { } }
+          { \__dictionary_pointer:nn {#3} {#4} }
+      }
+      {
+        \IfBooleanTF {#1}
+          { \emph { \__dictionary_name:nn {#3} {#4} } }
+          { \__dictionary_name:nn {#3} {#4} }
+      }
+  }
+% \N!, anchor and display: a reference; upright in a note or a label, an item
+% in a relation list.
+\cs_new_protected:Npn \__dictionary_pointer:nn #1#2 { \__dictionary_reference:nn {#1} {#2} }
+\tl_new:N \l__dictionary_name_tl
+\str_new:N \l__dictionary_name_str
+\cs_new_protected:Npn \__dictionary_name:nn #1#2
+  {
+    \group_begin:
+      \__dictionary_spelling:n {#2}
+      \str_set_eq:NN \l__dictionary_name_str \l__dictionary_key_str
+      \__dictionary_anchor:nn {#1} {#2}
+      \tl_set:Nn \l__dictionary_name_tl {#2}
+      \tl_if_exist:cTF { g__dictionary_display_ \l__dictionary_anchor_tl _tl }
+        {
+          \exp_args:Nv \__dictionary_spelling:n
+            { g__dictionary_display_ \l__dictionary_anchor_tl _tl }
+          \str_if_eq:NNT \l__dictionary_key_str \l__dictionary_name_str
+            {
+              \tl_set_eq:Nc \l__dictionary_name_tl
+                { g__dictionary_display_ \l__dictionary_anchor_tl _tl }
+            }
+          \exp_args:NV \__dictionary_entry_link:nn \l__dictionary_anchor_tl
+            { \exp_args:NV \__dictionary_display_text:n \l__dictionary_name_tl }
+        }
+        {
+          \IfNoValueF {#1}
+            {
+              \G@refundefinedtrue
+              \bool_if:NT \g__dictionary_aux_read_bool
+                {
+                  \__dictionary_warning:n
+                    { Reference~to~unknown~anchor~`\tl_to_str:n {#1}' }
+                }
+            }
+          \__dictionary_navi:n {#2}
+        }
+    \group_end:
+  }
 
 % Dictionary entry commands. Bold Na'vi, \B and every bold Na'vi a macro
 % sets, is \__dictionary_bold:n.
@@ -991,6 +1060,9 @@
 % headword or form (tìn). The PDF name is ASCII, each byte above 127 written
 % as @ and two hex digits (t@c3@acn): MuPDF reads a link's name as Latin-1
 % and looks it up as UTF-8, so a name with UTF-8 bytes would not resolve.
+% The anchor of the headword being set, for its forms and the links in its
+% entry; empty between entries.
+\tl_new:N \g__dictionary_headword_tl
 \cs_new:Npn \__dictionary_link_name:n #1 { \str_map_function:nN {#1} \__dictionary_linkchar:N }
 \cs_new:Npn \__dictionary_linkchar:N #1
   {
@@ -999,6 +1071,15 @@
       { #1 }
   }
 \NewDocumentCommand \HL { m m } { \hyperlink { \__dictionary_link_name:n {#1} } {#2} }
+% #2 linked to the anchor #1, but in that headword's own entry, its forms
+% included, plain: the link would lead back to where the reader is. The
+% source keeps the reference as it is, for a line read outside its entry.
+\cs_new_protected:Npn \__dictionary_entry_link:nn #1#2
+  {
+    \str_if_eq:eeTF { \tl_to_str:n {#1} } { \tl_to_str:V \g__dictionary_headword_tl }
+      { {#2} }
+      { \HL {#1} {#2} }
+  }
 % A link to the front matter's section headed #1 (\FrontSection), the
 % heading as its text: the section's bookmark, at level 1, is its target,
 % which \pdfbookmark names after the bookmark's level (A Note on Dialects.1).
@@ -1038,8 +1119,6 @@
     \__dictionary_anchor:nn {#2} {#3}
     \__dictionary_with_anchor:N \__dictionary_headword:nnn {#3} {#4}
   }
-% The anchor of the headword being set, for its forms.
-\tl_new:N \g__dictionary_headword_tl
 % Where the entry being set stands: in its head, after a label; its sense
 % and how many it has; after a part, after a \Form.
 \bool_new:N \g__dictionary_in_head_bool
@@ -1068,6 +1147,7 @@
       \int_compare:nNnT { \g__dictionary_senses_int } = { 0 } { \__dictionary_close_head: }
       \par
     \group_end:
+    \tl_gclear:N \g__dictionary_headword_tl
     \bool_gset_false:N \g__dictionary_after_part_bool
   }
 
@@ -1200,7 +1280,7 @@
 \bool_new:N \l__dictionary_sentence_end_bool
 % \Derivative[form]{anchor}[display]{gloss}: the display, in brackets, only
 % where it differs from the target's; without one the target's prints, with
-% its homograph number, as \Ref{anchor} does. [form] marks a display that is
+% its homograph number, as \N!{anchor} does. [form] marks a display that is
 % a form of the target's headword, not the headword itself; it does not
 % change the output. The gloss ends in a period unless it already ends in .
 % ? or ! (etc., s.t.), the test an example's Na'vi takes.
@@ -1430,7 +1510,7 @@
         \tl_gset:cx { g__dictionary_total_ \tl_to_str:n {#2} _tl } { \int_eval:n {#3} }
       }
   }
-% A link target's display, anchor #1, display #2, for \Ref{anchor} to print;
+% A link target's display, anchor #1, display #2, for \N!{anchor} to print;
 % written to the .aux, and compared with what the last pass wrote.
 \cs_new_protected:Npn \__dictionary_target:nn #1#2
   {
@@ -1470,11 +1550,12 @@
       }
   }
 % A reference: anchor #1 and display #2. An empty display prints the
-% target's, without its colour and bold, hyphenated (the anchor itself until
+% target's, with its colour, hyphenated (the anchor itself until
 % the .aux has it), with its homograph number. A written one that reads like the
 % target (in other markup) takes the number too; one that reads otherwise,
 % a form or an inflected mention, is printed as it stands. An anchor the
 % .aux does not hold is reported, and LaTeX reports undefined references.
+% A reference to the headword of its own entry prints the same, without a link.
 \cs_new_protected:Npn \__dictionary_reference:nn #1#2
   {
     \tl_if_exist:cF { g__dictionary_display_ \tl_to_str:n {#1} _tl }
@@ -1486,7 +1567,7 @@
               { Reference~to~unknown~anchor~`\tl_to_str:n {#1}' }
           }
       }
-    \HL {#1}
+    \__dictionary_entry_link:nn {#1}
       {
         \textbf
           {
@@ -1494,11 +1575,8 @@
               {
                 \tl_if_exist:cTF { g__dictionary_display_ \tl_to_str:n {#1} _tl }
                   {
-                    \group_begin:
-                      \cs_set_eq:NN \cp \use:n
-                      \exp_args:Nv \__dictionary_display_text:n
-                        { g__dictionary_display_ \tl_to_str:n {#1} _tl }
-                    \group_end:
+                    \exp_args:Nv \__dictionary_display_text:n
+                      { g__dictionary_display_ \tl_to_str:n {#1} _tl }
                   }
                   { \__dictionary_navi:n {#1} }
                 \__dictionary_target_number:n {#1}
@@ -1516,14 +1594,6 @@
               }
           }
       }
-  }
-% Calls #1 {anchor} {display}, the display empty unless a brace group follows
-% the anchor #2 straight away, without a space.
-\cs_new_protected:Npn \__dictionary_with_display:Nn #1#2
-  {
-    \peek_catcode:NTF \c_group_begin_token
-      { #1 {#2} }
-      { #1 {#2} { } }
   }
 % At the end, every group's size compared with the last pass's; a rerun is
 % asked for if anything the references or heads print has changed.
@@ -1548,18 +1618,10 @@
     \cs_gset_eq:NN \Dictionary@formhead \use_none:nn
   }
 
-% A reference to an entry: \Ref[form]{anchor}{display}, the display optional
-% and taken only straight after the anchor (\Ref{a} {b} has none). It replaces
-% the \Ref that nameref defines at the start of the document.
-% [form] only tells the validator the display is a form.
-\NewDocumentCommand \__dictionary_ref:w { O{} m } { \__dictionary_with_display:Nn \__dictionary_reference:nn {#2} }
-\AddToHook { begindocument } { \cs_set_eq:NN \Ref \__dictionary_ref:w }
-\DeclareHookRule { begindocument } { nameref } { before } { dictionary }
-
 % Relation lists: \Etymology (<, derived from), \Synonym (=, same meaning),
 % \SeeAlso (☞, see or compare) and \Opposite (⇔). Each holds a comma list of
-% anchors, \Etymology{tìng, nari}, an item with a display written as \Ref
-% (\Ref[form]{tsenge}{tseng}), and prints them with commas between. Adjacent
+% anchors, \Etymology{tìng, nari}, an item with a display written as \N!
+% (\N![tsenge]{tseng}), and prints them with commas between. Adjacent
 % lists, with nothing but spaces between them, share one bracket: ; between
 % lists, the symbol only where it changes. A space after the last list is
 % kept.
@@ -1643,26 +1705,26 @@
         \tl_gclear:N \g__dictionary_list_symbol_tl
       }
   }
-% The items of a comma list #1, each an anchor or a \Ref, as list items.
+% The items of a comma list #1, each an anchor or a \N!, as list items.
 \cs_new_protected:Npn \__dictionary_items:n #1
   {
     \group_begin:
-      \cs_set_eq:NN \Ref \__dictionary_list_item:w
+      \cs_set_eq:NN \__dictionary_pointer:nn \__dictionary_list_item:nn
       \clist_map_function:nN {#1} \__dictionary_item:n
     \group_end:
   }
 \cs_new_protected:Npn \__dictionary_item:n #1
   {
-    \tl_if_head_eq_meaning:nNTF {#1} \Ref
+    \tl_if_head_eq_meaning:nNTF {#1} \N
       { #1 }
-      { \__dictionary_list_item:w {#1} }
+      { \__dictionary_list_item:nn {#1} { } }
   }
-\NewDocumentCommand \__dictionary_list_item:w { O{} m }
+\cs_new_protected:Npn \__dictionary_list_item:nn #1#2
   {
     \bool_if:NTF \l__dictionary_first_item_bool
       { \bool_set_false:N \l__dictionary_first_item_bool }
       { , \c_space_tl }
-    \__dictionary_with_display:Nn \__dictionary_list_reference:nn {#2}
+    \__dictionary_list_reference:nn {#1} {#2}
   }
 % A list item's reference, anchor and display, and the spaces after it skipped.
 \cs_new_protected:Npn \__dictionary_list_reference:nn #1#2 { \__dictionary_reference:nn {#1} {#2} \ignorespaces }
@@ -1907,10 +1969,10 @@
   {
     \tl_if_exist:cT { g__dictionary_formhead_ \tl_to_str:n {#1} _tl }
       {
-        \exp_args:Nv \__dictionary_list_item:w { g__dictionary_formhead_ \tl_to_str:n {#1} _tl }
+        \exp_args:Nv \__dictionary_list_item:nn { g__dictionary_formhead_ \tl_to_str:n {#1} _tl } { }
         \FormMark
       }
-    \__dictionary_list_item:w {#1}
+    \__dictionary_list_item:nn {#1} { }
   }
 % Read from the .aux: the form #1 stands in the entry of headword #2.
 \cs_new_protected:Npn \Dictionary@formhead #1#2
@@ -2051,13 +2113,13 @@
 % (+control).
 \NewDocumentCommand \Control { m } { ( \texttt {#1} \emph { control } ) }
 \tl_new:N \l__dictionary_note_tl
-% \Note{used with \Ref{tsnì}}: a usage note, in italics and brackets; a
+% \Note{used with \N!{tsnì}}: a usage note, in italics and brackets; a
 % reference, \B, \Spoken and IPA in it upright, as in a use label.
 \NewDocumentCommand \Note { m }
   {
     (
     \group_begin:
-      \cs_set_eq:NN \Ref \__dictionary_label_ref:w
+      \cs_set_eq:NN \__dictionary_pointer:nn \__dictionary_label_reference:nn
       \cs_set_eq:NN \B \__dictionary_label_bold:n
       \cs_set_eq:NN \Spoken \__dictionary_label_spoken:w
       \bool_set_true:N \l__dictionary_ipa_upright_bool
@@ -2140,13 +2202,11 @@
 % used: (a. label). \SubUse[label]{body} is part of a use: (a.1 label). Each
 % scope counts its own parts; a \Use or \SubUse with no second one in its
 % scope prints no letter: (idiom). The
-% label is set in italics, with \Ref and \B upright and \Grammar and
+% label is set in italics, with \N! and \B upright and \Grammar and
 % \Category printing their labels. A \SeeAlso or \Opposite outside every
 % part, after one, belongs to the whole word and starts its own line.
 \int_new:N \g__dictionary_use_int
 \int_new:N \g__dictionary_subuse_int
-\NewDocumentCommand \__dictionary_label_ref:w { O{} m }
-  { \__dictionary_with_display:Nn \__dictionary_label_reference:nn {#2} }
 % A label's reference, anchor and display, set upright in the italic label.
 \cs_new_protected:Npn \__dictionary_label_reference:nn #1#2 { \textup { \__dictionary_reference:nn {#1} {#2} } }
 \cs_new_protected:Npn \__dictionary_label_bold:n #1 { \textup { \__dictionary_bold:n {#1} } }
@@ -2223,7 +2283,7 @@
           { \tl_if_empty_p:N \l__dictionary_number_tl } { \tl_if_blank_p:n {#1} }
           { \c_space_tl }
         \group_begin:
-          \cs_set_eq:NN \Ref \__dictionary_label_ref:w
+          \cs_set_eq:NN \__dictionary_pointer:nn \__dictionary_label_reference:nn
           \cs_set_eq:NN \B \__dictionary_label_bold:n
           \bool_set_true:N \l__dictionary_ipa_upright_bool
           \cs_set_eq:NN \Grammar \__dictionary_word_types:n
@@ -2752,7 +2812,10 @@
 % #1 after an optional argument, if one follows, is skipped.
 \cs_new_protected:Npn \__dictionary_dry_opt:n #1
   { \peek_charcode:NTF [ { \__dictionary_dry_opt:nw {#1} } {#1} }
-\cs_new_protected:Npn \__dictionary_dry_opt:nw #1 [#2] {#1}
+\cs_new_protected:Npn \__dictionary_dry_opt:nw #1 [#2]
+  { \tl_if_in:nnTF {#2} { [ } { \__dictionary_dry_opt_nested:nw {#1} [#2] } {#1} }
+% The same where the argument holds a bracket of its own, a label's \N[makto]{..}.
+\NewDocumentCommand \__dictionary_dry_opt_nested:nw { m r[] } {#1}
 % #1 after a star, if one follows, is skipped.
 \cs_new_protected:Npn \__dictionary_dry_star:n #1
   { \peek_charcode_remove:NTF * {#1} {#1} }
@@ -2789,10 +2852,10 @@
               { \__dictionary_dry_example:nnn { \__dictionary_dry_opt:n { \__dictionary_dry_cited:n } } }
           }
       }
-    \cs_set_protected:Npn \Ref { \__dictionary_dry_opt:n { \use_none:n } }
     \cs_set_protected:Npn \Spoken
       { \__dictionary_dry_star:n { \__dictionary_dry_opt:n { \use_none:nn } } }
-    \cs_set_protected:Npn \N { \__dictionary_dry_star:n { \use_none:n } }
+    \cs_set_protected:Npn \N
+      { \__dictionary_dry_star:n { \peek_charcode_remove:NTF ! { \__dictionary_dry_opt:n { \use_none:n } } { \__dictionary_dry_opt:n { \use_none:n } } } }
     \clist_map_inline:nn
       {
         \Note, \Etymology, \Synonym, \SeeAlso, \Opposite, \Derivatives, \Literally,
@@ -4095,7 +4158,8 @@
           }
       }
   }
-\cs_new_protected:Npn \__dictionary_example_literal:nnw #1#2 [ #3 ]
+% xparse reads the literal: it may hold brackets (\N[makto]{..}).
+\NewDocumentCommand \__dictionary_example_literal:nnw { m m r[] }
   { \__dictionary_example:nnn {#1} {#2} {#3} }
 % \Example{..}{..}[ac]{key}: the origin of the line before its key.
 \cs_new_protected:Npn \__dictionary_example_origin:nnw #1#2 [ #3 ] #4
@@ -4106,7 +4170,7 @@
       { \__dictionary_example_cited:nnnnw {#1} {#2} {#3} {#4} }
       { \__dictionary_example_cited:nnnnn {#1} {#2} {#3} {#4} { } }
   }
-\cs_new_protected:Npn \__dictionary_example_cited:nnnnw #1#2#3#4 [ #5 ]
+\NewDocumentCommand \__dictionary_example_cited:nnnnw { m m m m r[] }
   { \__dictionary_example_cited:nnnnn {#1} {#2} {#3} {#4} {#5} }
 \cs_new_protected:Npn \__dictionary_example_cited:nnnnn #1#2#3#4#5
   {
@@ -4205,6 +4269,13 @@
 %   in an entry's English text is an error (an English 's outside, \N{Rini}'s, a
 %   Na'vi ending inside, \N{Sorewn'ite}), but for the English words spelled like
 %   one (to, a, way, new, ..: ENGLISH_WORDS in scripts/validate_dictionary.py);
+%   \N links to the word's entry and colours its stress by itself where the
+%   word is spelled as one headword or form is; else its entry's anchor is written, and its
+%   stress unless a monosyllable: \N[toruk]{\cp{To}ruk}, \N[po]{pol}, \N[new]{new} (homographs);
+%   a word without an entry takes its stress alone, \N{\cp{Na'}viteri};
+%   \N and \N* for a word the sentence only mentions (\N*{lu} left out, the infix
+%   \N*{<ìyev>}), \N! for one that sends the reader to its entry (used with
+%   \N!{futa}, less common than \N!{val}): bold, with its homograph number;
 %   English keeps English hyphenation, and \- where it needs one
 % \Example{Oe new kivä. | Oel new futa kivä.}{I want to go.}{ln-frommerian-email}
 %   for an example citing a source key from 05_sources.tex, the origin of a line
@@ -4230,7 +4301,7 @@
 %   that hides the word (I bet for lam ngay oer) stays the source's and takes a
 %   literal reading, a \Literally on the word inside it (I bet \Literally{it
 %   seems true to me} ..), or a \Note naming the word (Drat \Note{\N*{tolaränge},
-%   with \Ref{<äng>}}!), in every copy; ‹äng› may be translated (unfortunately)
+%   with \N!{<äng>}}!), in every copy; ‹äng› may be translated (unfortunately)
 %   but need not be, and where the source leaves it out nothing is added; a cut of a sentence keeps the source's words and translates them
 %   as its whole does (scripts/navi_forms.py the matcher);
 %   a literal reading of the whole translation the example's last argument,
@@ -4258,20 +4329,21 @@
 %   \Headword[kelutral2]{kelutral}{..}, and only then: the word there first keeps
 %   the bare anchor for good; a second affix spelled alike too, its number after
 %   its mark (\Headword[za-2]{za-}{..}, the base of zam beside za-, toward)
-% \Ref{tìn} links to an entry and prints the target's display; \Ref{anchor}{display}
-%   only where the display differs from the target's (a mention), never one equal to
-%   it; \Ref[form]{tsenge}{tseng} when the display is a form of the headword; homograph
-%   numbers are generated, never typed: tute prints tute¹, and \Ref{tute2} tute²; a form
+% \N!{tìn} links to an entry and prints the target's display; \N![anchor]{display}
+%   only where the display differs from the target's (a form, \N![tsenge]{tseng}, or
+%   a phrase), never one equal to it, its stress in \cp unless a monosyllable
+%   (\N![soaia]{so\cp{a}iä}); homograph
+%   numbers are generated, never typed: tute prints tute¹, and \N!{tute2} tute²; a form
 %   or inflected mention prints as it stands; an anchor's digit is only an ID;
 %   \HL{}{} only outside entries
 % Signs come from macros, never \ding by hand: \Category{flora} (botany, flora)
 %   and \Category{military} (military, combat, archery) print their sign, as
 %   \Use[flora] does; \SeeAlso prints ☞, \Opposite ⇔
 % \Etymology{tìng, nari} \Synonym{..} \SeeAlso{..} \Opposite{..} for a bracket holding
-%   only references: a comma list of anchors, \Ref only for an item with a display;
+%   only references: a comma list of anchors, \N! only for an item with a display;
 %   an \Etymology names and shows the headword, never its short variant
 %   (kawtseng < tsenge, kesran < srane), a display only for a form of it where the
-%   word needs one, or an affix in its other shape (\Ref{-pe}{pe+}, \Ref{a-}{-a});
+%   word needs one, or an affix in its other shape (\N![-pe]{pe+}, \N![a-]{-a});
 %   one bracket per headword or part, in this order; \Etymology
 %   only on the headword, its targets those listing the entry under \Derivatives,
 %   but an affix (a word type pref., suf., inf. or circumfix, its headword written
@@ -4287,16 +4359,16 @@
 %   on and an infix after the word it sits in (txewluke < txew, luke; eykil <
 %   il, <eyk>); a \Synonym is a word interchangeable in meaning (na, pxel); a
 %   \SeeAlso is listed back by its target, in a list or a reference in its text,
-%   a word the entry's text names with \Ref in no \SeeAlso of it (pxiswaway:
-%   sooner than \Ref{pxiye'rìn}) but a case ending's (-r: \Ref{-ru}),
+%   a word the entry's text names with \N! in no \SeeAlso of it (pxiswaway:
+%   sooner than \N!{pxiye'rìn}) but a case ending's (-r: \N!{-ru}),
 %   and a part of the word is \Etymology, never \SeeAlso; a \Synonym or \Opposite is listed back by its target; an
 %   \Opposite shares a word type with its entry (vtr. and vin. are both verbs,
 %   adp.+ is adp.: not 'aku vtr. and ioi n.); a word stands
 %   in one list of an entry: not in \Synonym and \Opposite both, nor in \SeeAlso
 %   beside \Etymology, \Derivatives, \Synonym or \Opposite;
 %   a repeated \SeeAlso adds a ;-group; ☞ stands only in a \SeeAlso list: a
-%   reference in a sentence is a plain \Ref (used with \Ref{tsnì}, base:
-%   \Ref{ki-}, last: \Ref{trram}, yesterday), a word with no entry plain bold
+%   reference in a sentence is a plain \N! (used with \N!{tsnì}, base:
+%   \N!{ki-}, last: \N!{trram}, yesterday), a word with no entry plain bold
 %   (base: \B{'aw-}), never \ding{43} by hand; references alone after the
 %   gloss are a \SeeAlso
 % \Sources{\SourceFor{key}{reasons} ..}, a block last in a headword's body,
@@ -4395,14 +4467,14 @@
 %   follow: late (\Grammar{adv.}); a name's note too, Tree of Souls for
 %   Vitrautral), the same under every parent; a gloss that would repeat its
 %   parent's of another word type keeps the target's telling bracket or note
-%   (shoot (s.o./s.t.) under tem), else, or where that holds a \Ref (none in
+%   (shoot (s.o./s.t.) under tem), else, or where that holds a \N! (none in
 %   a derivative gloss), takes the target's type: kiss (\Grammar{n.}) under
 %   pom, white (\Grammar{n.}) under teyr; an affix's
 %   derivatives keep their formula (perfective past infix); what only the
 %   derivative line would say belongs in the target's entry; the
 %   target's display prints, with its homograph number; \Derivative{anchor}[display]{..}
 %   only where the display differs, never listing the target's variants
-%   (takrra/akrrta: the target's head shows them), \Derivative[form]{..}[..]{..} as on \Ref
+%   (takrra/akrrta: the target's head shows them), \Derivative[form]{..}[..]{..} for a form of the headword
 %   items in grapheme order of their targets;
 %   grapheme order counts kx px tx ts ng ll rr as one letter each, and aw ay ew
 %   ey only where the head's first IPA has no syllable dot inside the pair
@@ -4547,8 +4619,8 @@
 %   (kelkin < ke-, lekin; Frommer, 2020: individual lexical items); a form of a word (a contraction, a short or
 %   colloquial form) is a \Variant of it, never a headword or a \Use; in its entry
 %   after the uses and before the lists, in grapheme order; its affixes a comma
-%   list of anchors, \Ref only for an affix shown otherwise than its head (kea:
-%   \Ref{a-}{-a}); its own link target, the build making a redirect of its spelling, none
+%   list of anchors, \N! only for an affix shown otherwise than its head (kea:
+%   \N![a-]{-a}); its own link target, the build making a redirect of its spelling, none
 %   where that would stand right beside its headword, and none for a regular
 %   number form (ay+, me+ or pxe+ on the headword, lenited or not: ayoe, ayfo;
 %   moe, where the prefix and the word run together, and a cardinal built with
@@ -4602,7 +4674,7 @@
 %   label (\Use[prod., on pn.s to mean] under nì-, as sna-); case
 %   endings, infixes and number parts prod., their gloss naming what they go on
 % Marks a macro sets, one shape each: \Control{+} or \Control{-} before a perception
-%   verb's gloss, never as a use label; \Note{used with \Ref{tsnì}} for a
+%   verb's gloss, never as a use label; \Note{used with \N!{tsnì}} for a
 %   usage note, in a head too (after a variant: \Note{no short plural}), (\emph{..})
 %   by hand no more; \Scientific{equidirus hoplites}, the genus
 %   capitalised by the macro; \Ordinal{3}; \Fraction{1}{7}; \Numeral{56}, both bases;
@@ -4706,9 +4778,9 @@
 %   form's or a construction's use shows that use and stays); a construction
 %   with many fillers is no idiom and takes a label of its own and a
 %   \SubUse per phrase (lu's \Use[with a n. of feeling or state]);
-%   an adposition's verbs in one \Use[with verbs]{\Ref{pängkxo}{pängkxo
+%   an adposition's verbs in one \Use[with verbs]{\N![pängkxo]{pängkxo
 %   hu}, speak with; ..} where none has examples, else a use per verb with its
-%   examples (\Use[with \Ref{kan}]{aim s.t. at s.t./s.o. \Example{..}} under ne);
+%   examples (\Use[with \N!{kan}]{aim s.t. at s.t./s.o. \Example{..}} under ne);
 %   a relation list stands where it applies: after the
 %   entry's parts for the whole word, inside the sense or use it answers
 %   otherwise (txan's \Opposite{yol} in its use of time)
@@ -4718,8 +4790,8 @@
 %   the complement roman (s.t.), then at most one \Note, two merged with a
 %   semicolon (\Note{a; b}), never two brackets back to back nor a note inside
 %   a governed adposition's bracket, which follows its item (adorn oneself
-%   (\Ref{fa}, with)), unless the adposition marks a noun the gloss names
-%   (play an instrument \Note{with the instrument marked by \Ref{fa}}); a word the gloss needs is not bracketed (in, from now); a note narrows the
+%   (\N!{fa}, with)), unless the adposition marks a noun the gloss names
+%   (play an instrument \Note{with the instrument marked by \N!{fa}}); a word the gloss needs is not bracketed (in, from now); a note narrows the
 %   gloss (who or what it is said of, a restriction, the contrast with a
 %   neighbour: smell \Note{sensation}, the source's noun of sensation, against
 %   (sense of) smell, the -tswo ability), never restates or defines it: current, present, not current
@@ -4733,7 +4805,7 @@
 %   no source draws one; alternatives in a gloss comma items (make an
 %   excuse, make excuses), a / only inside one phrase where it saves
 %   repeating the frame and reads one way (be/feel, lose track/awareness of,
-%   work at/on), a governed adposition's too (\Ref{hu}, with/alongside), or
+%   work at/on), a governed adposition's too (\N!{hu}, with/alongside), or
 %   where the source writes it (quenched/slaked); a note a noun or
 %   prepositional phrase with its
 %   articles (unique \Note{in the sense of exclusivity}), an intj.'s purpose
@@ -4752,7 +4824,7 @@
 %   freeze, s.t. freezes); a use label names its condition in a few words,
 %   the construction first, then what it expresses, never used, always,
 %   mainly or can but in the ruled can be omitted in coll. speech
-%   (\Use[apposition], \Use[with a sg. n.], \Use[with \Ref{fìtsap}, for
+%   (\Use[apposition], \Use[with a sg. n.], \Use[with \N!{fìtsap}, for
 %   ``each other'']), and fits every example under it, one that does not
 %   in the sense or a use of its own; quotes in a gloss only round an
 %   utterance said as it stands, an intj. or conv. formula (``understood.''),
@@ -4777,8 +4849,8 @@
 %   person singular masculine)), its register \Category{hon.};
 %   who a word is said of \Note{of a person}, \Note{of things} after the gloss,
 %   a qualifier of the whole sense before it (\Note{on Earth} dog.); used with
-%   \Ref{tsnì}; a governed adposition Na'vi first, pairs joined by ;
-%   (\Ref{ta}, from; \Ref{yoa}, in exchange for); a verb or phrase whose
+%   \N!{tsnì}; a governed adposition Na'vi first, pairs joined by ;
+%   (\N!{ta}, from; \N!{yoa}, in exchange for); a verb or phrase whose
 %   experiencer or object stands in the dative \Note{with s.o./s.t. in the
 %   dative}, in the topical \Note{with s.o./s.t. in the topical}, s.o. or s.t.
 %   alone where only one fits, after a gloss item without the placeholder
@@ -4790,9 +4862,9 @@
 %   English makes the experiencer the subject (be amazing, be fascinating
 %   (to s.o.), amaze; become beloved (to s.o.), fall in love; smon be
 %   familiar (to s.o.)); an adj. meaning a verb
-%   with lu and the dative a \Use[with the dative and \Ref{lu}]{to trust
+%   with lu and the dative a \Use[with the dative and \N!{lu}]{to trust
 %   s.o., or where every example has it the sense's note (\Note{with the
-%   dative and \Ref{lu}}); short form of; from (no colon); can be omitted in coll. speech;
+%   dative and \N!{lu}}); short form of; from (no colon); can be omitted in coll. speech;
 %   the cardinals' base and rest notes before the
 %   period, rest form of, base form of; use labels idiom, proverb, conv., conv.
 %   idiom, fig., of the weather, of astronomical bodies rising (setting), local,
@@ -4829,7 +4901,14 @@
 % linked to them; a word alone on its page, or continuing over it, once. A
 % page of the letters starts inside a letter or has one begin on it. They
 % are set from the foot (\__dictionary_guide_head:).
-\cs_new_protected:Npn \__dictionary_guide_word:n #1 { \__dictionary_reference:nn {#1} { } }
+% Set while an entry is, maybe its own, and linked all the same.
+\cs_new_protected:Npn \__dictionary_guide_word:n #1
+  {
+    \group_begin:
+      \cs_set_eq:NN \__dictionary_entry_link:nn \HL
+      \__dictionary_reference:nn {#1} { }
+    \group_end:
+  }
 \cs_generate_variant:Nn \__dictionary_guide_word:n { e }
 \cs_new_protected:Npn \__dictionary_guide_words:
   {

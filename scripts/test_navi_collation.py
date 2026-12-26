@@ -56,7 +56,7 @@ class HeadwordTests(unittest.TestCase):
 
     def test_a_reference_in_the_display_counts_by_its_text(self) -> None:
         # tì- + ‹us› collates with its prefix tì-
-        self.assertEqual(headword_word(r"\Ref{tì-}{\mbox{tì-}}"), "tì-")
+        self.assertEqual(headword_word(r"\N![tì-]{\mbox{tì-}}"), "tì-")
 
     def test_affix_marks_are_kept(self) -> None:
         self.assertEqual(headword_word(r"\B{ay}\texttt{+}"), "ay+")

@@ -60,7 +60,7 @@ def latex_text(source: str) -> str:
     source = re.sub(r"\\I\s*\{.*", "", source, count=1, flags=re.DOTALL)
     source = re.sub(r"\\textsuperscript\s*\{.*", "", source, count=1, flags=re.DOTALL)
     # a reference shows its text, not its target
-    source = re.sub(r"\\(?:Ref|HL)\s*\{[^{}]*\}", "", source)
+    source = re.sub(r"\\(?:HL\s*\{[^{}]*\}|N!(?:\[[^][{}]*\])?)", "", source)
     previous = None
     while source != previous:
         previous = source
