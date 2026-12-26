@@ -486,7 +486,9 @@ class DictionaryStyTest(unittest.TestCase):
             ("an entry's end closes its head", "malename.Neytiri["),
             ("an example closes the head before it", "femalename.Neytiriherahaw."),
             ("the infix dot", "t·a.ˈɾ·on"),
-            ("a redirect to a form, its headword looked up", "fìtrr:trr▷fìtrr."),
+            ("a redirect spelled as its form, the headword alone", "fìtrr:trr."),
+            ("a redirect to a form spelled otherwise", "fìtrshort:trr▷fìtrr."),
+            ("a form among other targets", "ayfìtrrpl.:trr▷fìtrr,‹eyk›."),
             ("a redirect's written targets", "ayeykpl.:‹eyk›,tì-+‹us›."),
         ):
             with self.subTest(case):
@@ -501,6 +503,16 @@ class DictionaryStyTest(unittest.TestCase):
             }
             self.assertEqual(uris, {"https://example.org/~a_b%20c#d"})
             self.assertNotIn("2010", text)
+        with self.subTest("a headword shown for its form linked to the form"):
+            # fìtrr from its three redirects, trr from the two that name both
+            targets = [
+                a.get_object()["/A"]["/D"]
+                for page in reader.pages
+                for a in page.get("/Annots", [])
+                if "/D" in a.get_object().get("/A", {})
+            ]
+            self.assertEqual(sum(t.startswith("f") and t.endswith("trr") for t in targets), 3)
+            self.assertEqual(targets.count("trr"), 2)
         with self.subTest("a letter's bookmark as printed"):
             self.assertEqual([item.title for item in reader.outline], ["Ä"])
 
