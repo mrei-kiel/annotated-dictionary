@@ -396,6 +396,13 @@ class DictionaryStyTest(unittest.TestCase):
             ("stress, glottal stop, ae", "[ʔa.ˈli.ʔæ]"),
             ("secondary stress, ejective, length, unreleased stop, a space", "[ˌkʼa.maːk̚ ˈpʼɛj]"),
             ("an unreleased stop with no {}", "[ˈtok̚]"),
+            ("an ejective before a consonant", "[ɛ(kʼ∼k̚).ˈtʼu]"),
+            ("an ejective before a space and a consonant", "[ɛ.ˈhɛ(tʼ∼t̚) s·i]"),
+            ("an ejective before a tie", "[ˈwo(pʼ∼p̚).t͡sjɪp̚]"),
+            ("an ejective kept alone by {}", "atxge [atʼ.ˈɡɛ]"),
+            ("two ejectives running before a consonant", "[a(kʼ∼k̚)(tʼ∼t̚).wa]"),
+            ("ejectives before a syllabic consonant, a vowel and the end", "[ˈtʼr̩.pʼæ.likʼ]"),
+            ("an ejective before a dot and a vowel", "[ˈvikʼ.æ]"),
             ("tie, (u~U), ng, syllabic r and l, flap", "[ˈt͡s(u∼ʊ)ŋ.r̩.l̩.ɾɪ.wɛm]"),
             ("an infix's place and a leading dot", "[.t·a.]"),
             ("a trailing dot", "[fɪ.mɛ.]"),
@@ -415,6 +422,10 @@ class DictionaryStyTest(unittest.TestCase):
         for ipa in re.findall(r"\[[^\[\]]*\]", copied):
             with self.subTest(ipa):
                 self.assertNotRegex(ipa, r"[\"'PERNUSI>^:]")
+
+    def test_ejective_before_its_nasal_is_an_error(self) -> None:
+        built = build(self.directory, "ejective_errors")
+        self.assertEqual(built.log.count("Ejective before its nasal"), 3)
 
     def test_homograph_numbers_and_infix_brackets_bold(self) -> None:
         built = build(self.directory, "weight", passes=2)
