@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 
+from navi_ipa import expand
+
 
 # The order of the chapter files. Diphthongs are separate graphemes;
 # ejectives, ng and ts must likewise not be sorted letter by letter.
@@ -78,14 +80,15 @@ def headword_word(display: str) -> str:
 
 
 def main_ipa(body: str) -> str | None:
-    """The first pronunciation of a headword body, or its first \\I."""
+    """The first pronunciation of a headword body, or its first \\I, spelled
+    out as the build sets it (navi_ipa.expand)."""
     match = re.search(
         r"(?:\\Pronunciation(?![A-Za-z])\s*(?:\[[^\]{}]*\])?|" + IPA_MACRO + r")\s*", body
     )
     if match is None:
         return None
     argument = braced_argument(body, match.end())
-    return argument[0] if argument is not None else None
+    return expand(argument[0]) if argument is not None else None
 
 
 def normalized_ipa(source: str) -> str:

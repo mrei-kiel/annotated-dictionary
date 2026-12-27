@@ -913,6 +913,7 @@
     \tl_if_head_eq_charcode:nNTF {#2} .
       { \tl_set:Ne \l__dictionary_ipa_tl { \tl_tail:n {#2} } }
       { \tl_set:Nn \l__dictionary_ipa_tl {#2} }
+    \__dictionary_ipa_rules:
     \tl_if_in:nnT {#2} { ' } { \__dictionary_ejectives: }
     \tl_replace_all:Nnn \l__dictionary_ipa_tl { . } { \__dictionary_ipa_dot: }
     \tl_replace_all:Nnn \l__dictionary_ipa_tl { * } { $ \cdot $ }
@@ -927,13 +928,185 @@
     \bool_if:NTF \l__dictionary_ipa_upright_bool { \textup } { \use:n }
       { \exp_args:NV \__dictionary_textipa:n \l__dictionary_ipa_tl }
   }
+% IPA by rule. The entries write a short IPA; these set the rest in
+% \l__dictionary_ipa_tl, as scripts/navi_ipa.py spells it out for the
+% validator (keep the two alike):
+% - ts tS rr ll: \t{ts} \t{tS} \s{r} \s{l}. A flapped r is R and two l's have
+%   a dot between them, so rr and ll are never two sounds; t.s is not ts;
+% - ä: \ae; in Reef, in an unstressed syllable of a word with a stress, \aeE;
+% - Forest's u before a consonant of its syllable: \uU;
+% - p t k closing its syllable, after a vowel, a long one or a diphthong:
+%   \textcorner after it. The -p.- of äp (ä.p) has no vowel and stays;
+% - Reef's P between two identical vowels: \optP.
+% A command written out stays as it is, for a word a rule does not hold for:
+% -t is t\textcorner, and rä'ä, whose first ä stays, R\ae."Pä in Reef.
+\bool_new:N \l__dictionary_ipa_reef_bool % the IPA is Reef's
+\bool_new:N \l__dictionary_ipa_derived_bool % and made from Forest's
+\tl_new:N \l__dictionary_ipa_syllable_tl
+\seq_new:N \l__dictionary_ipa_words_seq
+\seq_new:N \l__dictionary_ipa_syllables_seq
+\seq_new:N \l__dictionary_ipa_said_seq
+\cs_new_protected:Npn \__dictionary_ipa_ae: { \ae }
+\regex_const:Nn \c__dictionary_closed_u_regex
+  { u ( \*? (?: [ptk'PfshvzmnNlRwjbdgS] | \c{t} ) ) }
+\regex_const:Nn \c__dictionary_closing_stop_regex
+  {
+    ( (?: [aEIiouU] | \c{uU} | \c{ae} | \c{aeE} | \c{__dictionary_ipa_ae:} | \c{s} \cB. . \cE. ) [\:wj]? [ptk] )
+    ( [\.\"\s\-] | \Z )
+  }
+\regex_const:Nn \c__dictionary_vowel_stop_regex
+  {
+    ( [aEIiouU] | \c{ae} | \c{__dictionary_ipa_ae:} ) ( [\.\"\*]* ) P ( [\.\"\*]* )
+    ( [aEIiouU] | \c{ae} | \c{__dictionary_ipa_ae:} )
+  }
+\cs_new_protected:Npn \__dictionary_ipa_rules:
+  {
+    \tl_replace_all:Nnn \l__dictionary_ipa_tl { ts } { \t {ts} }
+    \tl_replace_all:Nnn \l__dictionary_ipa_tl { tS } { \t {tS} }
+    \tl_replace_all:Nnn \l__dictionary_ipa_tl { rr } { \s {r} }
+    \tl_replace_all:Nnn \l__dictionary_ipa_tl { ll } { \s {l} }
+    \tl_replace_all:Nnn \l__dictionary_ipa_tl { ä } { \__dictionary_ipa_ae: }
+    \bool_if:NTF \l__dictionary_ipa_reef_bool
+      {
+        \tl_if_in:NnT \l__dictionary_ipa_tl { P } { \__dictionary_vowel_stops: }
+        \tl_if_in:NnT \l__dictionary_ipa_tl { \__dictionary_ipa_ae: } { \__dictionary_unstressed_ae: }
+      }
+      {
+        \tl_if_in:NnT \l__dictionary_ipa_tl { u }
+          { \regex_replace_all:NnN \c__dictionary_closed_u_regex { \c{uU} \1 } \l__dictionary_ipa_tl }
+      }
+    \tl_if_in:NnTF \l__dictionary_ipa_tl { k } { \__dictionary_closing_stops: }
+      {
+        \tl_if_in:NnTF \l__dictionary_ipa_tl { p } { \__dictionary_closing_stops: }
+          { \tl_if_in:NnT \l__dictionary_ipa_tl { t } { \__dictionary_closing_stops: } }
+      }
+  }
+\cs_new_protected:Npn \__dictionary_closing_stops:
+  {
+    \regex_replace_all:NnN \c__dictionary_closing_stop_regex
+      { \1 \c{textcorner} \2 } \l__dictionary_ipa_tl
+  }
+% Each glottal stop between two vowels, again until none is left: a match
+% takes the vowel after it, which may stand before another. It becomes
+% \__dictionary_vowel_stop:NN and the two vowels, in the second's syllable.
+\cs_new_protected:Npn \__dictionary_vowel_stops:
+  {
+    \regex_replace_all:NnNT \c__dictionary_vowel_stop_regex
+      { \1 \2 \c{__dictionary_vowel_stop:NN} \1 \4 \3 \4 } \l__dictionary_ipa_tl
+      { \__dictionary_vowel_stops: }
+  }
+% Between identical vowels it may be left out; between different ones a form
+% made from Forest's has none, and one written out keeps what it writes.
+\cs_new_protected:Npn \__dictionary_vowel_stop:NN #1#2
+  {
+    \str_if_eq:eeTF { \__dictionary_plain_vowel:N #1 } { \__dictionary_plain_vowel:N #2 }
+      { \optP }
+      { \bool_if:NF \l__dictionary_ipa_derived_bool { P } }
+  }
+\cs_new:Npn \__dictionary_plain_vowel:N #1
+  {
+    \bool_lazy_any:nTF
+      {
+        { \token_if_eq_meaning_p:NN #1 \ae }
+        { \token_if_eq_meaning_p:NN #1 \aeE }
+        { \token_if_eq_meaning_p:NN #1 \__dictionary_ipa_ae: }
+      }
+      { ae } { \token_to_str:N #1 }
+  }
+% Reef's ä of each word with a stress: \aeE in a syllable without one.
+\cs_new_protected:Npn \__dictionary_unstressed_ae:
+  {
+    \seq_set_split:NnV \l__dictionary_ipa_words_seq { ~ } \l__dictionary_ipa_tl
+    \tl_clear:N \l__dictionary_ipa_tl
+    \seq_map_inline:Nn \l__dictionary_ipa_words_seq
+      {
+        \tl_if_empty:NF \l__dictionary_ipa_tl { \tl_put_right:Nn \l__dictionary_ipa_tl { ~ } }
+        \tl_if_in:nnTF {##1} { " }
+          { \__dictionary_unstressed_ae:n {##1} }
+          { \tl_put_right:Nn \l__dictionary_ipa_tl {##1} }
+      }
+  }
+\cs_new_protected:Npn \__dictionary_unstressed_ae:n #1
+  {
+    \seq_set_split:Nnn \l__dictionary_ipa_syllables_seq { . } {#1}
+    \seq_clear:N \l__dictionary_ipa_said_seq
+    \seq_map_inline:Nn \l__dictionary_ipa_syllables_seq
+      {
+        \tl_set:Nn \l__dictionary_ipa_syllable_tl {##1}
+        \tl_if_in:nnF {##1} { " }
+          { \tl_replace_all:Nnn \l__dictionary_ipa_syllable_tl { \__dictionary_ipa_ae: } { \aeE } }
+        \seq_put_right:NV \l__dictionary_ipa_said_seq \l__dictionary_ipa_syllable_tl
+      }
+    \tl_put_right:Ne \l__dictionary_ipa_tl { \seq_use:Nn \l__dictionary_ipa_said_seq { . } }
+  }
+% Reef's IPA made from Forest's #1, the IPA as written, and the Reef spelling
+% #2, into \l__dictionary_ipa_tl: each u as the spelling's, u or ù (U); sj
+% and tsj S and tS; an ejective starting a syllable voiced (p' b, t' d,
+% k' g), and so one right before it (at'."k'E, ad."gE); a glottal stop between
+% different vowels left out. The rules above then set the rest. As reef_ipa
+% in scripts/navi_ipa.py.
+\str_new:N \l__dictionary_reef_u_str
+\regex_const:Nn \c__dictionary_voiced_pair_regex { ([ptk]) ' ( \. \"* [bdg] ) }
+\cs_new_protected:Npn \__dictionary_reef_ipa:nn #1#2
+  {
+    \tl_set:Nn \l__dictionary_ipa_tl { . #1 }
+    \tl_if_in:nnT {#1} { u } { \__dictionary_reef_u:n {#2} }
+    \tl_replace_all:Nnn \l__dictionary_ipa_tl { tsj } { tS }
+    \tl_replace_all:Nnn \l__dictionary_ipa_tl { sj } { S }
+    \tl_if_in:nnT {#1} { ' }
+      {
+        \clist_map_inline:nn { { p ' } b , { t ' } d , { k ' } g }
+          { \__dictionary_voice:nn ##1 }
+        \regex_replace_all:NnN \c__dictionary_voiced_pair_regex
+          { \c{__dictionary_voiced:N} \1 \2 } \l__dictionary_ipa_tl
+      }
+    \tl_set:Ne \l__dictionary_ipa_tl { \tl_tail:N \l__dictionary_ipa_tl }
+  }
+\cs_new_protected:Npn \__dictionary_voice:nn #1#2
+  {
+    \tl_replace_all:Nnn \l__dictionary_ipa_tl { . #1 } { . #2 }
+    \tl_replace_all:Nnn \l__dictionary_ipa_tl { " #1 } { " #2 }
+    \tl_replace_all:Nnn \l__dictionary_ipa_tl { ~ #1 } { ~ #2 }
+  }
+\cs_new:Npn \__dictionary_voiced:N #1 { \str_case:nn {#1} { { p } { b } { t } { d } { k } { g } } }
+% The u's of \l__dictionary_ipa_tl in turn as those of the spelling #1; an
+% error where they are not as many.
+\cs_new_protected:Npn \__dictionary_ipa_u: { u }
+\cs_new_protected:Npn \__dictionary_reef_u:n #1
+  {
+    \__dictionary_spelling:n {#1}
+    \__dictionary_lowercase:NV \l__dictionary_reef_u_str \l__dictionary_key_str
+    \str_replace_all:Nnn \l__dictionary_reef_u_str { ù } { U }
+    \str_map_inline:Nn \l__dictionary_reef_u_str
+      {
+        \str_case:nn {##1}
+          {
+            { u } { \__dictionary_reef_u_next:n { \__dictionary_ipa_u: } }
+            { U } { \__dictionary_reef_u_next:n { U } }
+          }
+      }
+    \tl_if_in:NnT \l__dictionary_ipa_tl { u } { \__dictionary_reef_u_error: }
+    \tl_replace_all:Nnn \l__dictionary_ipa_tl { \__dictionary_ipa_u: } { u }
+  }
+\cs_new_protected:Npn \__dictionary_reef_u_next:n #1
+  {
+    \tl_if_in:NnTF \l__dictionary_ipa_tl { u }
+      { \tl_replace_once:Nnn \l__dictionary_ipa_tl { u } {#1} }
+      { \__dictionary_reef_u_error: }
+  }
+\cs_new_protected:Npn \__dictionary_reef_u_error:
+  {
+    \__dictionary_error:nn
+      { \token_to_str:N \Reef \c_space_tl `\l__dictionary_key_str'~has~other~u's~than~the~pronunciation~before~it }
+      { Write~its~IPA,~\token_to_str:N \Reef[IPA]{word}. }
+  }
 % The ejectives of \l__dictionary_ipa_tl before a consonant, across a syllable
 % dot, a stress mark or a space too: each may be said as the plain stop
 % (Dr. Frommer, naviteri.org, 2014-10-02) and is set as (k'~k\textcorner), an
 % ejective there always closing its syllable. The entries write only the k'.
 % A {} after it keeps the ejective alone, for a form nobody says (at'{}."gE).
 % p' before m, t' before n and k' before N are always said as the plain stop,
-% written as one (tok\textcorner.NaP): an ejective there is an error.
+% written as one (tok.NaP): an ejective there is an error.
 % scripts/validate_dictionary.py checks the same (PLAIN_EJECTIVE_PATTERN).
 \regex_const:Nn \c__dictionary_plain_ejective_regex
   { p ' [\.\"\s\-]* m | t ' [\.\"\s\-]* n | k ' [\.\"\s\-]* N }
@@ -945,7 +1118,7 @@
       {
         \__dictionary_error:nn
           { Ejective~before~its~nasal~in~`\tl_to_str:N \l__dictionary_ipa_tl' }
-          { p'm,~t'n~and~k'N~are~said~pm,~tn~and~kN:~write~the~plain~stop~with~\iow_char:N \\textcorner. }
+          { p'm,~t'n~and~k'N~are~said~pm,~tn~and~kN:~write~the~plain~stop. }
       }
     \__dictionary_ejective_pairs:
   }
@@ -1766,15 +1939,15 @@
 \cs_new_protected:Npn \__dictionary_form_symbol: { \ensuremath { \triangleright } }
 \NewDocumentCommand \FormMark { }
   { \unskip \c_space_tl \__dictionary_form_symbol: \c_space_tl \bool_set_true:N \l__dictionary_first_item_bool \ignorespaces }
-% Forest's u in a closed syllable, spoken u or U, set as (u~U). Write it in a
-% \Pronunciation for every such u; Reef keeps its U apart, in \Reef.
+% Forest's u in a closed syllable, spoken u or U, set as (u~U). The build sets
+% it for every such u; Reef keeps its U apart, spelled ù.
 \NewDocumentCommand \uU { } { \__dictionary_ipa:Nn \c_true_bool { (u $ \sim $ U) } }
-% Reef's unstressed ä, spoken ae or E, set as (ae~E). Write it in a \Reef for
-% every ä outside the stressed syllable but the first of rä'ä; a stressed ä
-% stays \ae.
+% Reef's unstressed ä, spoken ae or E, set as (ae~E). The build sets it for
+% every ä outside the stressed syllable; a stressed ä is \ae, and so is the
+% first of rä'ä, written out.
 \NewDocumentCommand \aeE { } { \__dictionary_ipa:Nn \c_true_bool { ( \ae {} $ \sim $ E) } }
 % Reef's glottal stop between two identical vowels, which may be left out,
-% set as (P). Write it in a \Reef for every such stop; the spelling keeps its '.
+% set as (P). The build sets it for every such stop; the spelling keeps its '.
 % One between two different vowels Reef leaves out of spelling and IPA alike.
 \NewDocumentCommand \optP { } { \__dictionary_ipa:Nn \c_true_bool { (P) } }
 
@@ -1783,18 +1956,19 @@
 % print "or" between them; \Pronunciation[coll.]{IPA} prints "or coll.".
 % \Pronunciation[stress unknown]{IPA}, unstressed, marks a word whose stress no
 % source gives. A space after the last one is kept. IPA is set as written: it takes no plain /.
-% The IPA is Forest's: a closed u is written \uU. Its sounds: vowels a E I i o
-% u \uU \ae; consonants p t k ' P f s h v z m n N l R w j \t{ts}; syllabic
-% \s{r} \s{l}; \textcorner; length : (tipa prints the IPA length mark); marks
+% The IPA is Forest's. Its sounds: vowels a E I i o u ä; consonants p t k ' P
+% f s h v z m n N l R w j ts; syllabic rr ll; length : (tipa prints the IPA
+% length mark). What follows from them the build sets (IPA by rule, above \I);
+% written out, \uU \ae \textcorner \t{ts} \s{r} \s{l} are errors wherever the
+% rules set them anyway; marks
 % . " "" - {}; \- is only noticed. A word of two syllables or more has
 % one stress " (none under [stress unknown]; not needed in an affix or a
 % fragment starting or ending in . or -) and one secondary "" at most;
 % eanean, txankeltrrtrr and nìtxankeltrrtrr have two ". A pronunciation of
-% one word of one syllable has no " (an affix may). A p, t or k closing its syllable takes
-% \textcorner (an affix may end in a released stop); an ejective before a
+% one word of one syllable has no " (an affix may). An ejective before a
 % consonant is written plain (Ek'."t'u) and printed (k'~k\textcorner), but p'
 % before m, t' before n and k' before N are errors: write the plain stop
-% (tok\textcorner.NaP); no space follows a
+% (tok.NaP); no space follows a
 % syllable dot. A prefix's IPA ends with a dot (fI.mE.), a suffix's that
 % makes a syllable starts with one (.tu); -l, -r, -t have none. The head's
 % display colours with \cp the syllable its first pronunciation stresses,
@@ -1803,27 +1977,55 @@
 % a centred dot: before the nucleus of its syllable ("P*aw.nIm), in every
 % verb, in its last two syllables or its one unless its \InfixPositions name
 % others (a phrase counted in its verb word). A colloquial one may
-% nasalise o: \~{o} (vonvä'). A \Reef form may also hold U \aeE \optP b d g S
-% \t{tS}; it needs a stress only where the \Pronunciation before it has one,
-% and may have as many " as it has. TeX drops the space after a control word, so a command other than
-% \uU, \aeE and \optP before a space takes {}: jak\textcorner{} si.
+% nasalise o: \~{o} (vonvä'). A Reef IPA may also hold U b d g S
+% tS; it needs a stress only where the \Pronunciation before it has one,
+% and may have as many " as it has. TeX drops the space after a control word, so a command
+% written out before a space takes {}.
 \bool_new:N \g__dictionary_in_pronunciation_bool
+% The first of the pronunciations just set, for a \Reef right after them.
+\tl_new:N \g__dictionary_forest_tl
 \NewDocumentCommand \Pronunciation { O{} m }
   {
     \bool_gset_false:N \g__dictionary_after_label_bool
     \bool_if:NTF \g__dictionary_in_pronunciation_bool
       { \c_space_tl \emph { or \tl_if_blank:nF {#1} { \c_space_tl #1 } } \c_space_tl }
       { \tl_if_blank:nF {#1} { \emph {#1} \c_space_tl } }
+    \bool_if:NF \g__dictionary_in_pronunciation_bool { \tl_gset:Nn \g__dictionary_forest_tl {#2} }
     \__dictionary_ipa:Nn \c_false_bool {#2}
     \__dictionary_next_in:nnn { \Pronunciation }
       { \bool_gset_true:N \g__dictionary_in_pronunciation_bool }
-      { \bool_gset_false:N \g__dictionary_in_pronunciation_bool }
+      {
+        \bool_gset_false:N \g__dictionary_in_pronunciation_bool
+        \token_if_eq_meaning:NNF \l_peek_token \Reef { \tl_gclear:N \g__dictionary_forest_tl }
+      }
   }
-% \Reef{word}{IPA}: a word's form in Reef, set as (RN: word [IPA]), wherever
-% Reef says the word otherwise, spelled as Reef says it. A word used only in
-% Reef has the label \Category{rn}.
-\NewDocumentCommand \Reef { m m }
-  { ( \textsc { rn } : \c_space_tl \__dictionary_display:n {#1} \c_space_tl \__dictionary_ipa:Nn \c_false_bool {#2} ) }
+% \Reef{word}: a word's form in Reef, set as (RN: word [IPA]), wherever
+% Reef says the word otherwise, spelled as Reef says it. Its IPA is made from
+% the \Pronunciation right before it, the first where several stand together
+% (\__dictionary_reef_ipa:nn); \Reef[IPA]{word} gives it for a word the rules
+% do not hold for. A word used only in Reef has the label \Category{rn}.
+\NewDocumentCommand \Reef { o m }
+  {
+    ( \textsc { rn } : \c_space_tl \__dictionary_display:n {#2} \c_space_tl
+    \group_begin:
+      \bool_set_true:N \l__dictionary_ipa_reef_bool
+      \IfNoValueTF {#1}
+        {
+          \tl_if_blank:VT \g__dictionary_forest_tl
+            {
+              \__dictionary_error:nn
+                { \token_to_str:N \Reef \c_space_tl `\tl_to_str:n {#2}'~without~a~pronunciation~before~it }
+                { Put~it~right~after~\token_to_str:N \Pronunciation,~or~write~its~IPA,~\token_to_str:N \Reef[IPA]{word}. }
+            }
+          \bool_set_true:N \l__dictionary_ipa_derived_bool
+          \exp_args:NV \__dictionary_reef_ipa:nn \g__dictionary_forest_tl {#2}
+          \exp_args:NNV \__dictionary_ipa:Nn \c_false_bool \l__dictionary_ipa_tl
+        }
+        { \__dictionary_ipa:Nn \c_false_bool {#1} }
+    \group_end:
+    )
+    \tl_gclear:N \g__dictionary_forest_tl
+  }
 
 % Variants and redirects. \Variant[labels]{word}{body} declares another form
 % of the headword inside its entry; the body holds only \Pronunciation and
@@ -2227,11 +2429,18 @@
 % \Spoken{\cp{ki}vol}{"ki.vol}: a word and how it is said, in free text: the
 % word bold, its IPA in brackets, read by the IPA checks. \Spoken*{..}{..}
 % prints the same, for IPA that departs from the spelling; the star tells the
-% validator which way to compare the two. \Spoken[Reef]{..}{..} prints the
-% same too, for a word said in Reef: the validator reads it as a \Reef form.
-\cs_new_protected:Npn \__dictionary_spoken:nn #1#2 { \__dictionary_bold:n {#1} \c_space_tl \__dictionary_ipa:Nn \c_false_bool {#2} }
-\NewDocumentCommand \Spoken { s O{} m m } { \__dictionary_spoken:nn {#3} {#4} }
-\NewDocumentCommand \__dictionary_label_spoken:w { s O{} m m } { \textup { \__dictionary_spoken:nn {#3} {#4} } }
+% validator which way to compare the two. \Spoken[Reef]{..}{..} is for a word
+% said in Reef: its IPA, always written, is set and checked by Reef's rules.
+\cs_new_protected:Npn \__dictionary_spoken:nnn #1#2#3
+  {
+    \__dictionary_bold:n {#2} \c_space_tl
+    \group_begin:
+      \str_if_eq:nnT {#1} { Reef } { \bool_set_true:N \l__dictionary_ipa_reef_bool }
+      \__dictionary_ipa:Nn \c_false_bool {#3}
+    \group_end:
+  }
+\NewDocumentCommand \Spoken { s O{} m m } { \__dictionary_spoken:nnn {#2} {#3} {#4} }
+\NewDocumentCommand \__dictionary_label_spoken:w { s O{} m m } { \textup { \__dictionary_spoken:nnn {#2} {#3} {#4} } }
 % \Phrase{lu fkoru yayayr}{to be confused}: a set phrase and its gloss, the
 % phrase bold, a comma after it unless it ends a sentence; renderings of it
 % separated by |, as in an example: \Phrase{fya'o a | a fya'o}{how}.
@@ -2824,11 +3033,16 @@
     \str_set:Ne \l__dictionary_labels_str { \clist_use:Nn \l__dictionary_labels_clist { ,~ } }
   }
 \cs_generate_variant:Nn \__dictionary_labels_str:n { v }
-\cs_new_protected:Npn \__dictionary_dry_reef:nn #1#2
+% A Reef form #1, with the IPA of the word it stands in: the two differ in no
+% diphthong, all the sort key reads of it.
+\cs_new_protected:Npn \__dictionary_dry_reef:n #1
   {
     \__dictionary_dry_word:nn { R } {#1}
-    \tl_if_blank:nF {#2}
-      { \__dictionary_word_gset:Vnn \l__dictionary_dry_word_tl { ipa } {#2} }
+    \seq_get:NNT \g__dictionary_dry_open_seq \l_tmpa_tl
+      {
+        \tl_if_exist:cT { g__dictionary_w \l_tmpa_tl _ipa_tl }
+          { \__dictionary_word_gset:Vnv \l__dictionary_dry_word_tl { ipa } { g__dictionary_w \l_tmpa_tl _ipa_tl } }
+      }
   }
 \cs_new_protected:Npn \__dictionary_dry_redirects:nn #1#2
   {
@@ -2887,7 +3101,7 @@
   {
     \cs_set_protected:Npn \Pronunciation { \__dictionary_dry_opt:n { \__dictionary_dry_ipa:n } }
     \cs_set_protected:Npn \I { \__dictionary_dry_star:n { \__dictionary_dry_ipa:n } }
-    \cs_set_protected:Npn \Reef ##1##2 { \__dictionary_dry_reef:nn {##1} {##2} }
+    \cs_set_protected:Npn \Reef { \__dictionary_dry_opt:n { \__dictionary_dry_reef:n } }
     \DeclareDocumentCommand \Variant { s D<>{} O{} m m }
       { \__dictionary_dry_variant:nnnn {##1} {##3} {##4} {##5} }
     \DeclareDocumentCommand \Form { D<>{} o m m m }
@@ -3107,12 +3321,13 @@
       }
   }
 % The IPA #1 as normalized_ipa in scripts/navi_collation.py reads it:
-% lowercased, \ae as a, commands dropped, then only letters and dots; its
+% lowercased, ä and \ae as a, commands dropped, then only letters and dots; its
 % a or e before w or j into \l__dictionary_ipa_pairs_seq, each {aw}{1}, or
 % {aw}{0} where a dot stands between them.
 \cs_new_protected:Npn \__dictionary_ipa_pairs:n #1
   {
     \__dictionary_lowercase:Nn \l_tmpa_str {#1}
+    \str_replace_all:Nnn \l_tmpa_str { ä } { a }
     \str_replace_all:NVn \l_tmpa_str \c__dictionary_ae_str { a }
     \str_clear:N \l__dictionary_ipa_str
     \int_zero:N \l__dictionary_ipa_state_int
@@ -4546,18 +4761,20 @@
 %   subjective, agentive, genitive, dative, patientive, topical (topical, never
 %   topic, names the case); sibling variants of one label but their case
 %   (short pl., agent.; short pl., gen.) stand in the same order
-% \Pronunciation{"Pa.v\uU n} for the head's IPA (Forest), without brackets;
+% \Pronunciation{"Pa.vun} for the head's IPA (Forest), without brackets;
 %   a second one unlabelled for an equal alternative whose standing no source
-%   gives (oeyktìng: o."Ejk\textcorner.t*IN, "wEjk\textcorner.t*IN);
+%   gives (oeyktìng: o."Ejk.t*IN, "wEjk.t*IN);
 %   \Pronunciation[coll.]{..} for a colloquial one, right after another, the whole
 %   word as the head's (vo.spI."Paw), never a fragment; \Pronunciation[stress
 %   unknown]{..} when no source gives the stress; \I{..} only in free text;
-%   every u in a closed syllable written \uU, no U and no u/U fragment;
+%   no U and no u/U fragment; short: ts, rr, ll, ä and a plain u, p, t, k, the
+%   build setting \t{ts} \s{r} \s{l} \ae, a closed u's \uU and a closing stop's
+%   \textcorner; one of these written out only for a word the rules do not hold
+%   for (-t, t\textcorner);
 %   only Forest sounds (see \Pronunciation), Reef's in \Reef;
 %   a stress mark starts its syllable, at the word's start or after the syllable
-%   dot (ni."\ae, not ni"\ae);
-%   {} after a command before a letter or a space: \textcorner{} si, \ae{}N, but
-%   "sR\uU N, w\ae, never after a plain letter (Ul."da si) or a stress mark ("Ej.tu,
+%   dot (ni."ä, not ni"ä);
+%   no {} after a plain letter (Ul."da si) or a stress mark ("Ej.tu,
 %   not "{}Ej.tu); a line may
 %   break after a syllable dot, so a long IPA needs no break by hand; * for an
 %   infix's place, right before the nucleus of its syllable, in every verb and its
@@ -4568,42 +4785,42 @@
 %   uncoloured (t'at'); in a phrase a word of one syllable coloured whole where
 %   stressed; si, tìng and slu unstressed in a phrase, an si verb's first word
 %   and the other word of two stressed, one syllable or more ("PEn si,
-%   \cp{'en} si; t*IN "ft'I); \textcorner after a p, t, k that
-%   closes its syllable (an affix may stress its one syllable and end in a
-%   released stop, \ae.p); no space after a syllable dot; a prefix's IPA ends with a
+%   \cp{'en} si; t*IN "ft'I); an affix may stress its one syllable and end in a
+%   released stop, after a dot (ä.p); no space after a syllable dot; a prefix's IPA ends with a
 %   dot, a syllabic suffix's starts with one; the display's \cp on the syllable
 %   the first \Pronunciation stresses, whole as its dots divide it (\cp{teyng}la
 %   for "tEjN.la), the primary only, in a form, a variant and a \Reef form too;
 %   two primaries, each coloured, where the source stresses two and does not say
-%   one is secondary (\cp{txan}kel\cp{trr}trr, "t'an.kEl."t\s{r}.t\s{r}, and its forms),
+%   one is secondary (\cp{txan}kel\cp{trr}trr, "t'an.kEl."trr.trr, and its forms),
 %   a variant said as its head and spelled alike as the head (\Variant[imperf]{\cp{'rr}ko}{});
-%   free-text IPA (\Spoken, \I, \I*) writes a closed u \uU too; an entry's \I
+%   free-text IPA (\Spoken, \I, \I*) is written as short; an entry's \I
 %   is checked as a \Spoken's IPA is (sounds, dots, stress places, a stress on
 %   each word of two syllables or more), but a fragment, its word starting or
 %   ending in - or . (\I{"wE-}), needs no stress
 % \I{"t*a.R*on} for IPA in free text and the front matter, brackets, * and
 %   syllable dots as in \Pronunciation, never by hand (no \I{[..]}, no $\cdot$);
 %   \I*{..} for IPA without brackets: a bare symbol (\I*{\uU}), a mark (\I*{"})
-% \Reef{\cp{'a}vùn}{"Pa.vUn} for (RN: word [IPA]), only where Reef says the word
-%   otherwise, with the infix places (*) its Forest pronunciation marks; \Category{rn} after the word type of a word used only in Reef;
+% \Reef{\cp{'a}vùn} for (RN: word [IPA]), only where Reef says the word
+%   otherwise, right after its \Pronunciation: the build makes the IPA from that and
+%   the ù of the spelling, all below included; \Reef[pE.E."gi.nUm]{pee\cp{gi}nùm}
+%   gives it for a word the rules do not hold for, only there; \Category{rn} after the word type of a word used only in Reef;
 %   every head (headword, form, variant) has its own as soon as its spelling or its IPA is not
 %   the Forest one, spelled as Reef says it: a lax ù written ù, and so in every form, variant, phrase
 %   (kavùk si) and derived word that keeps its syllable; sy and tsy of one syllable sh [S] and ch
-%   [\t{tS}] (\Reef{shawm}{S*awm}); tx, kx, px d, g, b where they start a syllable, and where they
-%   close one before such a one (\Reef{ad\cp{ge}}{ad."gE}), not after a consonant in their syllable
+%   [tS] (\Reef{shawm}); tx, kx, px d, g, b where they start a syllable, and where they
+%   close one before such a one (\Reef{ad\cp{ge}}, ad."gE), not after a consonant in their syllable
 %   (spxam, sp'am) nor closing a word (gitx, git'); no glottal stop between different vowels,
-%   ù against u among them, the letters on either side of it counting (\Reef{\cp{fra}u}{"fRa.u}, \Reef{nì\cp{aw}}{nI."aw});
+%   ù against u among them, the letters on either side of it counting (\Reef{\cp{fra}u}, "fRa.u; \Reef{nì\cp{aw}}, nI."aw);
 %   peeginùm is named in the validator. What Reef may say either way
 %   stays as the head spells it and shows in the IPA only: a glottal stop between identical vowels
-%   \optP (\Reef{me\cp{'em}}{mE."\optP Em}; the pseudovowels rr and ll are no vowels here, trr'ong has none), an unstressed ä \aeE (before a
-%   letter with a space, R\aeE p\textcorner."tUm), a stressed one and that of a word of one syllable
+%   \optP (\Reef{me\cp{'em}}; the pseudovowels rr and ll are no vowels here, trr'ong has none), an unstressed ä
+%   \aeE, a stressed one and that of a word of one syllable
 %   \ae, as every ä of a word whose stress is unknown, and as the first of rä'ä, the one unstressed ä
-%   that stays (\Reef{rä\cp{'ä}}{R\ae."\optP\ae}). Where n and g are two sounds, the g Reef's for kx,
-%   a raised dot parts them in the spelling, \Reef{tìkan·\cp{gan}}{tI.kan."gan}, and nowhere else;
-%   in the IPA a centred dot is an infix place (*). A closed u, Forest's \uU, is tense (\Reef{tsun}{\t{ts}un})
-%   or lax, never \uU;
+%   that stays (\Reef[R\ae."Pä]{rä\cp{'ä}}). Where n and g are two sounds, the g Reef's for kx,
+%   a raised dot parts them in the spelling, \Reef{tìkan·\cp{gan}}, and nowhere else;
+%   in the IPA a centred dot is an infix place (*). A closed u, either in Forest, is tense, spelled u, or lax, ù;
 %   a head's macros one space apart, never glued or tied (\Pronunciation{..}
-%   \Reef{..}{..} \Grammar{n.}), a \Reef before the \Grammar
+%   \Reef{..} \Grammar{n.}), a \Reef before the \Grammar
 % \Variant[pl.]{ay'llngo}{} for another form of the headword, in its entry: in the head,
 %   after the pronunciation; below the head only in a pronoun's case use
 %   (\Use[agentive]{\Variant*[agent.]{oel}{..} ..}), opening a sense it is a form of
@@ -4736,10 +4953,10 @@
 %   capitalised by the macro; \Ordinal{3}; \Fraction{1}{7}; \Numeral{56}, both bases;
 %   \Spoken{\cp{ki}vol}{"ki.vol} for a word and its IPA in free text wherever the
 %   word is printed with it (never \B{..} \I{..} by hand), its IPA what its
-%   spelling spells out; \Spoken*{mehawn\cp{tsyokx}}{mawn."\t{ts}jok'} where the
+%   spelling spells out; \Spoken*{mehawn\cp{tsyokx}}{mawn."tsjok'} where the
 %   IPA departs from the spelling (a contraction, n before p said m), only there;
-%   its word Forest, its closed u \uU, unless it is \Spoken[Reef]{tsun}{\t{ts}un},
-%   a word said in Reef, spelled and said as a \Reef form (u or U, no \uU);
+%   its word Forest, unless it is \Spoken[Reef]{tsun}{tsun},
+%   a word said in Reef, spelled as a \Reef form, its IPA written (u or U);
 %   \I{..} alone where the word stands nearby already (the example's Na'vi line,
 %   a \Phrase, a \B earlier in the sentence);
 %   \Phrase{lu fkoru yayayr}{to be confused} for a set phrase and its gloss, its

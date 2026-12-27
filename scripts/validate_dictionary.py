@@ -27,6 +27,7 @@ from navi_collation import (
     main_ipa,
 )
 from navi_hyphenation import hyphenate, syllables
+from navi_ipa import SHORT, expand, needless_marks, reef_ipa, same_ipa
 from navi_forms import LENITION, shows as navi_shows, tokens as navi_tokens, unquoted
 
 ANCHOR = "anchor"  # defines a hyperlink target
@@ -264,6 +265,8 @@ ONE_PIECE_PATTERN = re.compile(r"[A-Za-zäìÄÌé']+")
 STRESS_UNKNOWN = "stress unknown"
 # A word said in Reef, in free text: \Spoken[Reef]{..}{..}.
 REEF_SPOKEN = "Reef"
+# The macros whose last argument is IPA, read as written; a \Reef's follows by rule.
+FREE_IPA_ARGUMENTS = ("Pronunciation", "Spoken", "Spoken*")
 # Macros taking a [bracketed] option before their braced arguments, and the
 # options each accepts.
 OPTIONS = {
@@ -273,6 +276,7 @@ OPTIONS = {
     "DefineSource": None,  # the origin code, checked by check_sources
     "Headword": None,  # a written anchor, checked by check_anchors
     "Form": None,  # a written anchor, checked by check_anchors
+    "Reef": None,  # its IPA, where the rules do not give it, checked by check_reef_notation
     "Redirects": None,  # variant labels, checked by check_declared_redirects
     "Variant": None,
     "Variant*": None,
@@ -509,7 +513,8 @@ MISPLACED_STRESS_PATTERN = re.compile(r'(?<=[^."])"')
 # A syllable dot followed by a space, which splits its word in print; a
 # circumfix joins its parts with + (tI. + u.s).
 DOT_SPACE_PATTERN = re.compile(r"\.\s(?!\s*\+)")
-# Stops that are unreleased where they close a syllable, written \textcorner.
+# Stops that are unreleased where they close a syllable. The build sets the
+# \textcorner after a vowel or diphthong; after a consonant it is written.
 UNRELEASED_STOPS = ("p", "t", "k")
 # An ejective before its nasal, across a dot, a stress mark or a space too, is
 # always said as the plain stop, and the IPA writes that (Dr. Frommer,
@@ -600,6 +605,9 @@ class Macro:
     label: Argument | None = None
     # a + after a variant's star place, \Variant+: no longer written
     plus: bool = False
+    # a \Reef's IPA by rule, as the entries would write it (navi_ipa.reef_ipa),
+    # None where no rule gives it
+    derived: str | None = None
 
     @property
     def complete(self) -> bool:
@@ -650,8 +658,12 @@ def walk(
     parent: Macro | None = None,
     container: Argument | None = None,
 ) -> Iterator[Macro]:
-    """Yield each macro in SIGNATURES, recursing into its text arguments."""
+    """Yield each macro in SIGNATURES, recursing into its text arguments. IPA
+    is read spelled out, with all the build sets by rule (navi_ipa.expand); a
+    \\Reef's, written [in brackets] or left to the rules, as its second argument."""
     position = start
+    forest: str | None = None  # the first of the pronunciations just read
+    forest_end = start
     while match := MACRO_PATTERN.search(source, position, end):
         position = match.end()
         name = match.group("name")
@@ -670,7 +682,13 @@ def walk(
 
         option = None
         label = None
-        if name in LABELLED:
+        if name == "Reef":
+            # its IPA, which may hold a {}
+            parsed_ipa = bracketed_label(source, position, end)
+            if parsed_ipa is not None:
+                ipa_start, ipa_end, position = parsed_ipa
+                option = source[ipa_start:ipa_end].strip()
+        elif name in LABELLED:
             parsed_label = bracketed_label(source, position, end)
             if parsed_label is not None:
                 label_start, label_end, position = parsed_label
@@ -690,6 +708,8 @@ def walk(
                 arguments.append(Argument(TARGET, bracket.group("option"), *bracket.span("option")))
                 position = bracket.end()
             roles = roles[1:] if bracket is not None else roles[:1]
+        elif name == "Reef":
+            roles = roles[:1]  # its IPA is set below
         for index, role in enumerate(roles):
             if name in DERIVED_ANCHOR and role == ANCHOR:
                 continue  # written in brackets or derived, below
@@ -724,6 +744,22 @@ def walk(
             display = arguments[0]
             anchor = option if option is not None else derived_anchor(display.text)
             arguments.insert(0, Argument(ANCHOR, anchor, display.start, display.start))
+        derived = None
+        if name == "Pronunciation" and arguments:
+            if forest is None or source[forest_end : match.start()].strip():
+                forest = arguments[0].text
+            forest_end = position
+        elif name == "Reef" and arguments:
+            if forest is not None and not source[forest_end : match.start()].strip():
+                derived = reef_ipa(forest, arguments[0].text)
+            if option is not None:
+                arguments.append(Argument(TEXT, expand(option, reef=True), ipa_start, ipa_end))
+            else:
+                arguments.append(Argument(TEXT, expand(derived or "", reef=True), position, position))
+        if name in FREE_IPA_ARGUMENTS and len(arguments) == len(roles):
+            written = arguments[-1]
+            said_in_reef = name.startswith("Spoken") and option == REEF_SPOKEN
+            arguments[-1] = Argument(written.role, expand(written.text, said_in_reef), written.start, written.end)
         # \Example{..}{..}{key}[literal], \Example*{..}{..}[literal]: the
         # literal reading, walked as a \Literally of the example's
         literal = None
@@ -746,6 +782,7 @@ def walk(
             option=option,
             label=label,
             plus=plus,
+            derived=derived,
         )
         yield macro
         if label is not None:
@@ -2570,12 +2607,44 @@ def check_ipa(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
     yield from check_plain_ejectives(macro, ipa)
 
 
+def notation_messages(command: str, ipa: str, reef: bool) -> Iterator[str]:
+    """Each command of an IPA as written that the build sets by rule."""
+    for mark in needless_marks(ipa, reef):
+        short = f"write {SHORT[mark]}" if SHORT[mark] else "drop it"
+        yield f"\\{command} {ipa.strip()!r} has {mark} written out: the build sets it here; {short}"
+
+
+def check_notation(macro: Macro) -> Iterator[tuple[Macro, str]]:
+    """An IPA is written short, what the build sets by rule left to it."""
+    written = macro.arguments[-1]
+    ipa = macro.source[written.start : written.end]
+    reef = macro.name == "Reef" or macro.option == REEF_SPOKEN
+    for message in notation_messages(macro.name, ipa, reef):
+        yield macro, message
+
+
+def check_reef_notation(macro: Macro) -> Iterator[tuple[Macro, str]]:
+    """A \\Reef takes its IPA from the rules (navi_ipa.reef_ipa), or in
+    brackets where they give none or another."""
+    if macro.source.startswith("{", macro.end):
+        yield macro, "\\Reef takes one argument, its word: the build derives its IPA; another stands before it, \\Reef[IPA]{word}"
+    if macro.option is not None:
+        yield from check_notation(macro)
+        if macro.derived is not None and same_ipa(expand(macro.derived, reef=True), macro.arguments[1].text):
+            yield macro, f"\\Reef[{macro.option}] is the IPA the build derives: drop it"
+    elif macro.derived is None and macro.arguments[0].text.strip():
+        yield macro, (
+            f"\\Reef {spelling(macro.arguments[0].text)!r} has no IPA: no \\Pronunciation stands right before it, or "
+            "one with other u's than its spelling's u and ù; write it, \\Reef[IPA]{word}"
+        )
+
+
 def check_plain_ejectives(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
     """No ejective before the nasal it is always said as a plain stop before."""
     for match in PLAIN_EJECTIVE_PATTERN.finditer(ipa):
         yield macro, (
             f"\\{macro.name} {ipa.strip()!r} has the ejective {match[0]!r} before its nasal, "
-            f"where it is said as the plain stop: write {match[0][0]}\\textcorner"
+            f"where it is said as the plain stop: write {match[0][0]}"
         )
 
 
@@ -2591,28 +2660,10 @@ def ipa_syllables(ipa: str) -> Iterator[tuple[str, list[re.Match[str]]]]:
             tokens.append(token)
 
 
-def plain_closed_u(ipa: str) -> Iterator[str]:
-    """Each syllable of an IPA spelling with a plain u before its coda."""
-    for syllable, tokens in ipa_syllables(ipa):
-        if "u" in [token[0] for token in tokens][:-1]:
-            yield syllable
-
-
-def closed_u_message(said: str, syllable: str) -> str:
-    return f"{said} has u in the closed syllable {syllable!r}: write it {FOREST_U} (Forest u or U)"
-
-
-def check_closed_u(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
-    """Every closed u of an IPA spelling written \\uU."""
-    for syllable in plain_closed_u(ipa):
-        yield macro, closed_u_message(f"\\{macro.name} {ipa.strip()!r}", syllable)
-
-
 def check_forest_u(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
-    """A \\Pronunciation is Forest: no U of its own, every closed u as \\uU
-    and \\uU only in a closed syllable."""
+    """A \\Pronunciation is Forest: no U of its own, and \\uU, which the build
+    sets for a closed u, written out in no open syllable."""
     said = f"\\{macro.name} {ipa.strip()!r}"
-    yield from check_closed_u(macro, ipa)
     holds_u = False
     for syllable, tokens in ipa_syllables(ipa):
         holds_u = holds_u or "U" in [token[0] for token in tokens]
@@ -2622,7 +2673,7 @@ def check_forest_u(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
             )
     if holds_u:
         yield macro, (
-            f"{said} holds U: Forest writes a closed u as {FOREST_U}, "
+            f"{said} holds U: Forest writes u, which the build sets as {FOREST_U} in a closed syllable, "
             "and Reef's U goes in its \\Reef form"
         )
 
@@ -2661,7 +2712,7 @@ def check_reef_ae(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
         elif stressed is False and not plain and PLAIN_AE_PATTERN.search(syllable):
             yield macro, (
                 f"{said} has \\ae in the unstressed syllable {syllable!r}: "
-                f"write it {REEF_AE} (Reef ae or E)"
+                "write it ä (Reef ae or E)"
             )
 
 
@@ -3181,6 +3232,7 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 typed.setdefault(entry, macro)
         elif macro.name == "Pronunciation":
             yield from check_option(macro)
+            yield from check_notation(macro)
             yield from check_ipa(macro, macro.arguments[0].text)
             yield from check_forest_u(macro, macro.arguments[0].text)
             forest_ipa = macro.arguments[0].text
@@ -3210,6 +3262,9 @@ def check_heads(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
         elif macro.name == "Reef":
             if not macro.arguments[0].text.strip():
                 yield macro, "\\Reef has an empty word"
+            yield from check_reef_notation(macro)
+            if macro.option is None and macro.derived is None:
+                continue
             yield from check_ipa(macro, macro.arguments[1].text)
             # A Reef form needs a stress where the Forest pronunciation before
             # it has one, and may have as many as it has.
@@ -6462,7 +6517,7 @@ CHAPTER_MARKUP = (
         re.compile(r"\\FormMark(?![A-Za-z])"),
         "\\FormMark: the build generates a form's redirect, its headword added",
     ),
-    (re.compile(r"\\DialectForm(?![A-Za-z])"), "\\DialectForm{rn}{word}{IPA}: write \\Reef{word}{IPA}"),
+    (re.compile(r"\\DialectForm(?![A-Za-z])"), "\\DialectForm{rn}{word}{IPA}: write \\Reef{word}"),
     (
         re.compile(r"‹\s*\\N!|\\N!\{<[^{}]*>\}\s*›"),
         "‹› by hand round a reference: \\N!{<x>} prints the infix's brackets",
@@ -6537,7 +6592,7 @@ HAND_SPOKEN_PATTERN = re.compile(r"\\B\s*\{[^{}]*\}[\s~]*" + IPA_MACRO + r"\s*\{
 def free_ipa_errors(name: str, ipa: str) -> Iterator[str]:
     """An entry's \\I{..} checked as a \\Spoken's IPA is: its sounds, dots and
     stress places, and a stress on each word of two syllables or more, but in
-    a fragment (\\I{"wE-}); its closed u is check_hand_markup's own."""
+    a fragment (\\I{"wE-})."""
     macro = Macro(name, (), ipa, 0, len(ipa), Path(), 0, None, None)
     for check in (
         lambda: check_ipa_sounds(macro, ipa, "Na'vi", REEF_SOUNDS),
@@ -6906,7 +6961,6 @@ def check_spoken_dialect(macro: Macro, ipa: str) -> Iterator[tuple[Macro, str]]:
             yield macro, f"\\{macro.name}[{REEF_SPOKEN}] {word!r} {message}"
     else:
         yield from check_ipa_sounds(macro, ipa, "Forest", FOREST_SOUNDS)
-        yield from check_closed_u(macro, ipa)
 
 
 def check_marks(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
@@ -6930,6 +6984,7 @@ def check_marks(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
             yield macro, "\\Fraction takes two numbers"
         elif macro.name in ("Spoken", "Spoken*"):
             yield from check_option(macro)
+            yield from check_notation(macro)
             yield from check_ipa(macro, macro.arguments[1].text)
             yield from check_spoken_dialect(macro, macro.arguments[1].text)
             yield from check_swallowed_space(macro, macro.arguments[1].text)
@@ -7258,7 +7313,9 @@ def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]
         found.extend((match.start(), message) for match in pattern.finditer(source) if not within(letters, match))
     for match in IPA_PATTERN.finditer(source):
         parsed = braced_argument(source, match.end())
-        found.extend((match.start(), message) for message in uncopyable_ipa(parsed[0] if parsed is not None else ""))
+        found.extend((match.start(), message) for message in uncopyable_ipa(expand(parsed[0]) if parsed is not None else ""))
+        if parsed is not None:
+            found.extend((match.start(), message) for message in notation_messages("I", parsed[0], False))
     for match in HYPHENATED_EXAMPLE_PATTERN.finditer(source):
         example = match.group(1)
         if not within(letters, match) and example != (broken := hyphenate(example.replace("-", ""))):
@@ -7271,11 +7328,9 @@ def check_hand_markup(path: Path, source: str) -> Iterator[tuple[Location, str]]
         found.extend(unlisted_commands(source, body, chapter.end(1), ipa_spans(source, macros)))
         for match in IPA_PATTERN.finditer(source, body, chapter.end(1)):
             parsed = braced_argument(source, match.end())
-            for syllable in plain_closed_u(parsed[0] if parsed is not None else ""):
-                found.append((match.start(), closed_u_message(f"\\I{{{parsed[0]}}}", syllable)))
             if parsed is not None:
                 name = match.group().strip().lstrip("\\")
-                found.extend((match.start(), message) for message in free_ipa_errors(name, parsed[0]))
+                found.extend((match.start(), message) for message in free_ipa_errors(name, expand(parsed[0])))
         for match in HAND_SPOKEN_PATTERN.finditer(source, body, chapter.end(1)):
             found.append((match.start(), (
                 f"{match.group().strip()}..}}: a word with its IPA is \\Spoken{{word}}{{IPA}} "

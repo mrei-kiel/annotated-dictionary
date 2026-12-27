@@ -414,6 +414,14 @@ class DictionaryStyTest(unittest.TestCase):
             ("\\Spoken[Reef]", "tsun [t͡sun]"),
             ("\\Spoken*[Reef] in a note", "chal [t͡ʃal]"),
             ("\\I and \\I* in free text", "[u/ʊ] [ˈwɛ-] tɪ. + u.s (n) [ˈt·a.ɾ·on] (u∼ʊ)"),
+            ("by rule: ts, rr, ll, closed u, closing stops", "[ˈt͡s(u∼ʊ)n.t͡s·(u∼ʊ)k̚.tu tr̩.kl̩.fkɛjk̚ aːp̚.tæŋ.ka]"),
+            ("an affix's stop with no vowel", "[æ.pɛj.k]"),
+            ("a stop written unreleased", "[t̚]"),
+            ("Reef by rule: ù, sy, tsy, an unstressed ä", "tunshùchäk [ˈtun.ʃʊ.t͡ʃ(æ∼ɛ)k̚]"),
+            ("Reef by rule: ejectives, a word of one syllable", "adgegitx pä [ad.ˈɡɛ.ɡi(tʼ∼t̚) pæ]"),
+            ("Reef by rule: stops between vowels", "frau me’em ’ia [ˈfɾa.u mɛ.ˈ(ʔ)ɛm ˈʔi.a]"),
+            ("Reef written out: an ae kept", "sänä’ä [sæ.n(æ∼ɛ).ˈ(ʔ)æ]"),
+            ("\\Spoken[Reef] by Reef's rules", "säpùk [ˈpæ.s(æ∼ɛ).pʊk̚]"),
             ("a use label's IPA, \\uU inside \\I", "[f(u∼ʊ)]"),
         ):
             with self.subTest(case):
@@ -486,7 +494,7 @@ class DictionaryStyTest(unittest.TestCase):
         solid = re.sub(r"\s+", "", text)
         for case, printed in (
             ("affix marks from the anchor's spelling", "ay+[aj.]pref."),
-            ("an infix's brackets", "‹eyk›[ɛjk]inf."),
+            ("an infix's brackets", "‹eyk›[ɛj.k]inf."),
             ("a circumfix's display and its one pronunciation", "tì-+‹us›[tɪ.+u.s]circumfix"),
             ("a Reef form", "(rn:dr[dr"),
             ("a plain / in an entry, its spaces dropped", "s.o./s.t.,one/other."),
