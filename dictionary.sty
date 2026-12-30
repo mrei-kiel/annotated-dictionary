@@ -1480,9 +1480,26 @@
   }
 
 \int_new:N \g__dictionary_derivative_int
+% The derivatives, last in the entry, are a paragraph of their own, set
+% ragged right: justified, a list's few words gape in the narrow columns. The
+% paragraph above ends, and the list starts, as lines inside one do: no
+% \parskip, no penalties for the end and the start of a paragraph; a break
+% before the list costs what one before a paragraph's last line does.
 \NewDocumentCommand \Derivatives { m }
   {
-    \\ \textsc { Derivatives } :
+    \unskip
+    \group_begin:
+      \int_zero:N \tex_widowpenalty:D
+      \int_zero:N \tex_finalhyphendemerits:D
+      \par
+    \group_end:
+    \penalty \tex_widowpenalty:D
+    \skip_zero:N \parskip
+    \int_zero:N \tex_clubpenalty:D
+    \skip_set:Nn \rightskip { 0pt plus 6em }
+    \hangindent = 0.3cm \scan_stop:
+    \hangafter = 0 \scan_stop:
+    \noindent \textsc { Derivatives } :
     \int_gzero:N \g__dictionary_derivative_int
     #1 \unskip
   }
