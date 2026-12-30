@@ -46,7 +46,9 @@
 % amsfonts makes cmex, the fraction bar of $\frac{..}{..}$, scalable.
 \RequirePackage { amsfonts }
 \RequirePackage { tipa }
-% The IPA keeps tipa's fonts, which Latin Modern does not have.
+% The IPA keeps tipa's fonts, which Latin Modern does not have; the family
+% declared first, LaTeX does not look for a file T3lmr.fd.
+\DeclareFontFamily { T3 } { lmr } { }
 \DeclareFontFamilySubstitution { T3 } { lmr } { cmr }
 % usenames makes dvipsnames' Plum a colour name (in color, unlike xcolor).
 \RequirePackage [ usenames, dvipsnames ] { color }
@@ -92,6 +94,8 @@
 % named as a link is (see \__dictionary_link_name:n).
 % Inside, / is active: a plain / anywhere in an entry is set as \slash, a
 % line allowed to break after it, with the spaces around it removed.
+% The narrow columns stretch some lines; the log does not list them
+% (\hbadness), only those of the front matter. Overfull lines it does.
 \NewMarkClass { dictionary-letters }
 \cs_new_protected:Npn \__dictionary_letters_mark:n #1
   { \Hy@SaveLastskip \InsertMark { dictionary-letters } {#1} \Hy@RestoreLastskip }
@@ -147,6 +151,7 @@
         }
       ]
       [ 8 \baselineskip ]
+    \int_set:Nn \tex_hbadness:D { 10000 }
     \char_set_catcode_active:N \/
   }
   { \__dictionary_letters_end: \end { multicols } \__dictionary_letters_mark:n { out } }
@@ -1182,14 +1187,17 @@
 % The Unicode of tipa's glyphs that are not the letter or sign their name
 % says, in each of tipa's fonts; the others (a, ae, bracketleft, ..) take
 % pdfTeX's list (glyphtounicode), which every font now has. English
-% ligatures copy as their letters, as before (fi, not U+FB01).
+% ligatures copy as their letters (fi, not U+FB01). The list is read with
+% spaces as spaces, which this file ignores: they part the codes of a glyph
+% that is several characters (ff, 0066 0066).
 \tex_pdfgentounicode:D = 1 \scan_stop:
-\file_input:n { glyphtounicode }
-\tex_pdfglyphtounicode:D { ff } { 0066~0066 }
-\tex_pdfglyphtounicode:D { fi } { 0066~0069 }
-\tex_pdfglyphtounicode:D { fl } { 0066~006C }
-\tex_pdfglyphtounicode:D { ffi } { 0066~0066~0069 }
-\tex_pdfglyphtounicode:D { ffl } { 0066~0066~006C }
+\group_begin:
+  \use:n
+    {
+      \char_set_catcode_space:n { 32 }
+      \file_input:n { glyphtounicode }
+    }
+\group_end:
 \prop_const_from_keyval:Nn \c__dictionary_ipa_glyphs_prop
   {
     P = 0294, R = 027E, N = 014B, I = 026A, E = 025B, U = 028A, S = 0283,

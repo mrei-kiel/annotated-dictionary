@@ -66,7 +66,7 @@ jobs:
           compiler: latexmk
           extra_system_packages: py3-pip poppler-utils
           pre_compile: |
-            pip install --quiet --break-system-packages pypdf
+            pip install --quiet --no-cache-dir --root-user-action=ignore --break-system-packages pypdf
             REQUIRE_STY_TESTS=1 python3 -m unittest discover -s scripts -p test_dictionary_sty.py
           args: >-
             -pdf

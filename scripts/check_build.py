@@ -51,6 +51,7 @@ LOG_PHRASES = (
     "destination with the same identifier",
     "Package dictionary Warning",
     "There were undefined references",
+    "ToUnicode: value out of range",
 )
 
 
@@ -288,7 +289,8 @@ def check_metadata(build: Build) -> list[str]:
 
 
 def check_log(build: Build) -> list[str]:
-    """No font warning, duplicate destination, warning of the package or undefined reference."""
+    """No font warning, duplicate destination, warning of the package, undefined
+    reference or glyph without its Unicode."""
     text = build.log.replace("\n", "")  # messages wrap at 79 characters
     return [f"{phrase} ({text.count(phrase)})" for phrase in LOG_PHRASES if phrase in text]
 
