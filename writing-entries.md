@@ -185,6 +185,16 @@ A particular way of using a meaning goes inside that `\Sense`, with a label in s
 
 The usual labels are `idiom`, `proverb` and `conv.` (greetings, thanks, exclamations). You can also describe the use: `\Use[with direct speech]`. Each idiom or proverb gets its own `\Use`.
 
+A pronoun's case forms each get a `\Use` named after the case, opening with the English word for that form. The subjective needs none, being the word itself:
+
+```latex
+      \Use[genitive]{my.
+        \Example{…}{…}{…}
+      }
+```
+
+The others are typed `I.` (agentive), `(to) me.` (dative), `me.` (patientive) and `as for me.` (topical).
+
 ### Examples
 
 | Situation | Write |
