@@ -338,7 +338,7 @@ class DictionaryStyTest(unittest.TestCase):
             "(shorttame[ˈta.mɛ]ortzapxe,pl.tay)n.i.thing,item.",
             "tzapxeshort:taaa.",
             "male name.i.Tela.Tight.".replace(" ", ""),
-            "(a.agentive)short,agent.telal[tbl]",
+            "(a.agentive)shorttelal[tbl]",
             "adj.i.firstgloss.ii.Tiri.Second.",
         ):
             with self.subTest(printed):
@@ -498,7 +498,12 @@ class DictionaryStyTest(unittest.TestCase):
             ("a circumfix's display and its one pronunciation", "tì-+‹us›[tɪ.+u.s]circumfix"),
             ("a Reef form", "(rn:dr[dr"),
             ("a plain / in an entry, its spaces dropped", "s.o./s.t.,one/other."),
-            ("or between two variants of one label", "dat.trrurortrru"),
+            ("or between two variants of one label", "(dative)trrurortrru"),
+            ("a case label in the head", "(gen.oengä)"),
+            ("a variant's case label left out in the use of that case", "(a.agentive)oengal(b.genitive)"),
+            ("its other labels kept", "(b.genitive)oengeyäshortngeyäorcoll.ngey"),
+            ("another case's label kept", "(c.topical)dat.oengar"),
+            ("a case label kept in a use after a case's", "(d.idiom)top.oengari"),
             ("a form's affixes as a comma list", "(fì-,ay+)adv.today."),
             ("a relation list of anchors and a \\N!", "(<‹eyk›,ay)"),
             ("a derivative's display in brackets", "Derivatives:1.ay+,many.2.eyk,make."),

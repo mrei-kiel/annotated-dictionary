@@ -2033,7 +2033,10 @@
 % (dual mestampe or pemstan, trial ...). A \Form's head works the same.
 % Below the head a labelled variant prints its labels, word and body without
 % a bracket. A variant right after one of the same labels prints "or"
-% without them: dat. oer [wɛɾ] or oeru [ˈwɛ.ɾu].
+% without them: short tsar [t͡saɾ] or tsaru [ˈt͡sa.ɾu]. In a \Use labelled with
+% a case, the label of that case is not printed, the use having said it:
+% (b. agentive) oel [wɛl]; every other label is, and the redirect keeps all
+% (tsal short, agent. : tsa'u).
 % \Variant* is a form spelled by the rule but pronounced otherwise (oel
 % [wɛl]): printed the same, with no redirect; a wholly regular form is not given;
 % regular number forms (dual, trial, pl., short pl.) are not given at all,
@@ -2083,6 +2086,44 @@
   }
 % The labels of a labelled variant a \Variant follows straight away.
 \tl_new:N \g__dictionary_variant_labels_tl
+% The case label of the \Use being set (agent. in \Use[agentive]), else empty.
+\tl_new:N \g__dictionary_use_case_tl
+\prop_const_from_keyval:Nn \c__dictionary_case_labels_prop
+  {
+    agentive = agent.,
+    genitive = gen.,
+    dative = dat.,
+    patientive = pat.,
+    topical = top.,
+  }
+\cs_new_protected:Npn \__dictionary_use_case:n #1
+  {
+    \tl_gclear:N \g__dictionary_use_case_tl
+    \clist_map_inline:nn {#1}
+      {
+        \prop_get:NnNT \c__dictionary_case_labels_prop {##1} \l__dictionary_case_label_tl
+          { \tl_gset_eq:NN \g__dictionary_use_case_tl \l__dictionary_case_label_tl }
+      }
+  }
+\tl_new:N \l__dictionary_case_label_tl
+\clist_new:N \l__dictionary_printed_labels_clist
+\cs_generate_variant:Nn \clist_remove_all:Nn { NV }
+% The labels #1 of a variant below the head and a space, without the case its
+% \Use names; nothing where no other label is left.
+\cs_new_protected:Npn \__dictionary_labels_in_use:n #1
+  {
+    \clist_set:Nn \l__dictionary_printed_labels_clist {#1}
+    \tl_if_empty:NF \g__dictionary_use_case_tl
+      {
+        \clist_remove_all:NV \l__dictionary_printed_labels_clist
+          \g__dictionary_use_case_tl
+      }
+    \clist_if_empty:NF \l__dictionary_printed_labels_clist
+      {
+        \exp_args:NV \__dictionary_labels:n \l__dictionary_printed_labels_clist
+        \c_space_tl
+      }
+  }
 % The labels of the variant being set, for its link (\__dictionary_variant_word:nn).
 \clist_new:N \l__dictionary_variant_labels_clist
 \NewDocumentCommand{\Variant}{s D<>{} O{} m m}
@@ -2116,7 +2157,7 @@
                 \__dictionary_variant_word:nn {#4} {#5}
                 \bool_gset_true:N \g__dictionary_in_variants_bool
               }
-              { \__dictionary_labels:n {#3} \c_space_tl \__dictionary_variant_word:nn {#4} {#5} }
+              { \__dictionary_labels_in_use:n {#3} \__dictionary_variant_word:nn {#4} {#5} }
           }
         \tl_gset:Nn \g__dictionary_variant_labels_tl {#3}
         \__dictionary_variant_next:
@@ -2631,7 +2672,9 @@
     \int_compare:nNnT { \g__dictionary_uses_int } > { 1 }
       { \tl_set:Nx \l__dictionary_number_tl { \int_to_alph:n { \g__dictionary_use_int }. } }
     \__dictionary_label:n {#2}
+    \__dictionary_use_case:n {#2}
     \__dictionary_body:nn { Use } {#3}
+    \tl_gclear:N \g__dictionary_use_case_tl
   }
 \NewDocumentCommand{\SubUse}{D<>{} O{} m}
   {
