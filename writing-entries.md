@@ -110,7 +110,7 @@ Type the IPA with ordinary keys:
 - **Verbs:** put `*` before each vowel where an infix goes. *taron* is `"t*a.R*on`.
 - The rest appears by itself: the two sounds of u in a syllable that ends in a consonant (`pum`), and the mark on a p, t or k that ends one (`tok`).
 - **px, tx, kx before another consonant:** type them as usual (`Ek'."t'u`). That they are often said as plain p, t, k is added for you. The same goes for pxm, txn and kxng, always said with the plain letter: `fpom."tok'.NaP`.
-- Two equally good pronunciations: write two `\Pronunciation` lines. "or" appears by itself.
+- Two pronunciations without a label: write two `\Pronunciation` lines, the usual one first. "or" appears by itself. Where the source calls one the usual one ("usually pronounced tìn nari"), it stands first even if the spelling follows the other; a `\Reef` after them is said as the first.
 - A colloquial one: `\Pronunciation[coll.]{…}` on the next line.
 - Stress unknown: `\Pronunciation[stress unknown]{…}`, with no `"` and no `\cp`.
 

@@ -7352,6 +7352,21 @@ class ReefSpellingTests(unittest.TestCase):
         form = r' \Form{pe\cp{kxi}num}{pe+}{\Pronunciation{x} \Reef[pE.E."gi.nUm]{pee\cp{gi}nùm} \Grammar{inter.} \Sense{x.}}'
         self.assertEqual(reef_form_errors(reef_head("x", "x", "", form)), [])
 
+    def test_the_usual_pronunciation_first_keeps_the_spelling_of_a_later_one(self) -> None:
+        usual, spelled = r'\Pronunciation{t*Im "mik.jun} ', r'\Pronunciation{t*IN "mik.jun} '
+        reef = r"\Reef{tìng \cp{mik}yun} "
+
+        def entry(said: str) -> str:
+            return rf"\Headword{{tìng \cp{{mik}}yun}}{{{said}{reef}\Grammar{{vin.}} \Sense{{x.}}}}"
+
+        self.assertEqual(reef_form_errors(entry(usual + spelled)), [])
+        self.assertEqual(ipa_kinds(entry(usual + spelled)), [])
+        for said in (usual, usual + spelled.replace("{t*IN", "[coll.]{t*IN")):
+            with self.subTest(said=said):
+                messages = reef_form_errors(entry(said))
+                self.assertTrue(any("as Reef says it" in message for message in messages), messages)
+                self.assertEqual(ipa_kinds(entry(said)), ["spelling", "spelling"])
+
 
 class ReefRaisedDotTests(unittest.TestCase):
     """A raised dot in a Reef spelling parts n and g where they are two

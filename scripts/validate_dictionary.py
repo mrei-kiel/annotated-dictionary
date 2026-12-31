@@ -3144,12 +3144,39 @@ def syllable_notice(display: str, ipa: str) -> str | None:
     return f"{word!r}: the syllable rule breaks it {'.'.join(rule)}, its IPA {ipa.strip()!r} elsewhere"
 
 
+def unlabelled_pronunciations(macros: list[Macro]) -> dict[int, list[Macro]]:
+    """Each head's \\Pronunciation lines without a label, by the head's id."""
+    found: dict[int, list[Macro]] = {}
+    for macro in macros:
+        if macro.name == "Pronunciation" and macro.option is None and macro.parent is not None and macro.arguments:
+            found.setdefault(id(macro.parent), []).append(macro)
+    return found
+
+
+def spelled_by_another(display: str, said: list[Macro], reef: bool) -> bool:
+    """Whether a later \\Pronunciation without a label spells a display out,
+    where the first, the usual one, does not: tìng nari, usually tìn nari. A
+    Reef form is said as its head, so its spelling is held against the Reef
+    reading of each."""
+    for pronunciation in said[1:]:
+        written = pronunciation.arguments[-1]
+        ipa: str | None = pronunciation.source[written.start : written.end]
+        if reef:
+            ipa = reef_ipa(ipa, display)
+        if ipa is not None and spelling_notice(display, expand(ipa, reef=reef), reef) is None:
+            return True
+    return False
+
+
 def ipa_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
     """Notices on the IPA, each with its kind: stress, unusual marks, vowels,
     a spelling its IPA does not spell out, and a headword's or form's syllable
     dots against the hyphenation's syllables. A headword, form or variant is
-    compared with its first \\Pronunciation, a \\Reef form with its own IPA."""
+    compared with its first \\Pronunciation, a \\Reef form with its own IPA;
+    a spelling that a later \\Pronunciation without a label spells out, the
+    usual one standing first, is no notice."""
     affixes = affix_entries(macros)
+    said_of = unlabelled_pronunciations(macros)
     for macro in macros:
         if macro.name in ("Pronunciation", "Reef"):
             yield from ipa_shape_notices(
@@ -3169,7 +3196,10 @@ def ipa_notices(macros: list[Macro]) -> Iterator[tuple[Macro, str, str]]:
         if ipa is None or not ipa.strip():
             continue
         message = spelling_notice(display, ipa, reef)
-        if message is not None:
+        head = macro.parent if reef and macro.option is None else macro
+        if message is not None and not (
+            head is not None and spelled_by_another(display, said_of.get(id(head), []), reef)
+        ):
             yield macro, "spelling", f"\\{macro.name} {message}"
         if macro.name in ("Headword", FORM_MACRO):
             message = syllable_notice(display, ipa)
@@ -3463,13 +3493,15 @@ def check_reef_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
     with a lax ù, as a phrase on a word with a Reef form, or as a headword
     whose \\Etymology names a word with a lax ù, where its own pronunciation
     keeps that syllable. Such a one's Reef form has the lax U too. A Reef
-    form is spelled as Reef says it, its head's
+    form is spelled as Reef says it (or, its IPA derived, as a later
+    \\Pronunciation without a label has its head), its head's
     letters but for ù, d g b, sh and ch, a raised dot between n and g where
     they are two sounds, and keeps no glottal stop between
     different vowels; one between identical vowels, which Reef may leave
     out, stays, \\optP in the IPA."""
     heads = [macro for macro in macros if macro.name in ("Headword", FORM_MACRO, *VARIANTS)]
     reef_of: dict[int, Macro] = {}
+    said_of = unlabelled_pronunciations(macros)
     for macro in macros:
         if macro.name == "Reef" and macro.parent is not None:
             reef_of.setdefault(id(macro.parent), macro)
@@ -3528,7 +3560,9 @@ def check_reef_forms(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
                 differs := reef_stop_spelling(word, REEF_SPELLED_OTHERWISE.get(reef_word, reef_word))
             ) is not None:
                 yield reef, f"\\Reef {reef_word!r} of {word!r} {differs}"
-            elif (message := spelling_notice(reef.arguments[0].text, reef_ipa, True)) is not None:
+            elif (message := spelling_notice(reef.arguments[0].text, reef_ipa, True)) is not None and not (
+                reef.option is None and spelled_by_another(reef.arguments[0].text, said_of.get(id(head), []), True)
+            ):
                 yield reef, f"\\Reef {message}: a Reef form is spelled as Reef says it"
             for said in said_otherwise_in_reef(reef_ipa):
                 if said.startswith(REEF_AE):
