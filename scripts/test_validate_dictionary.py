@@ -7068,6 +7068,9 @@ class LabelFamilyTests(unittest.TestCase):
                 head(r"Tsu'\cp{tey}", r"\Grammar{n.} \Category{male name}"),
                 head(r"\cp{O}langi", r"\Grammar{n.} \Category{clan name}"),
                 head(r"\cp{Mo}'ara", r"\Grammar{n.}", r"\Sense{gathering place.} \Sense{\Category{name} a valley.}"),
+                head(r"\cp{Fran}se", r"\Grammar{uncountable n.} \Category{language name, loan}"),
+                # a common word whose other sense is a name
+                head(r"\cp{se}ze", r"", r"\Sense{\Grammar{n.} a flower.} \Sense{\Grammar{n.} \Category{name} x.}"),
             ),
             [],
         )
@@ -7075,6 +7078,15 @@ class LabelFamilyTests(unittest.TestCase):
         self.assertEqual(len(messages), 1)
         self.assertIn("lower case", messages[0])
         self.assertIn("swotulu", messages[0])
+        # a language's name too, and in a sense
+        for entry in (
+            head(r"\cp{fran}se", r"\Grammar{uncountable n.} \Category{language name}"),
+            head(r"\cp{fran}se", "", r"\Sense{\Grammar{uncountable n.} \Category{language name} x.}"),
+        ):
+            with self.subTest(entry=entry):
+                messages = family_errors(entry)
+                self.assertEqual(len(messages), 1)
+                self.assertIn("lower case", messages[0])
 
     def test_every_affix_is_marked_productive_or_not(self) -> None:
         self.assertEqual(

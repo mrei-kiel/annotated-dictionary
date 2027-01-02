@@ -142,7 +142,7 @@ A rare word the rules don't fit gets its IPA in brackets: `\Reef[pE.E."gi.nUm]{p
 `\Grammar{…}` takes the word type, `\Category{…}` any other label. Only fixed abbreviations work:
 
 - **`\Grammar`:** `n.` `time n.` `pn.` `adj.` `adv.` `vtr.` `vin.` `modal` `adp.` `adp.+` `conj.` `part.` `intj.` `conv.` `inter.` `num.` `ph.` `pref.` `suf.` `inf.`
-- **`\Category`:** `flora` `fauna` `military` `name` `male name` `female name` `clan name` `loan` `coll.` `slang` `vulg.` `derog.` `hon.` `nfp.` (not for people) `ofp.` (only for people) `rn` (Reef only)
+- **`\Category`:** `flora` `fauna` `military` `name` `male name` `female name` `clan name` `language name` `loan` `coll.` `slang` `vulg.` `derog.` `hon.` `nfp.` (not for people) `ofp.` (only for people) `rn` (Reef only)
 
 The Abbreviations chapter explains them all. Several labels are separated by commas: `\Grammar{n., adv.}`
 

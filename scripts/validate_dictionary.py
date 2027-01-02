@@ -371,7 +371,7 @@ VERB_TYPES = {"v.", "vtr.", "vin.", "modal"}
 CATEGORIES = (
     "prod.", "unprod.", "dual", "trial", "pl.",
     "flora", "fauna", "funga", "astr.", "text.", "military",
-    "name", "male name", "female name", "family name", "clan name", "loan",
+    "name", "male name", "female name", "family name", "clan name", "language name", "loan",
     "coll.", "vulg.", "rude", "derog.", "slang", "hon.", "fig.", "proverbial", "nfp.", "ofp.", "rn",
 )
 # The number labels of a \Variant; only irregular number forms are given, so a
@@ -4045,6 +4045,8 @@ PRODUCTIVITY_LABELS = {"prod.", "unprod."}
 SPECIES_CATEGORIES = {"flora", "fauna", "funga"}
 # The categories of a name, which is written with a capital.
 NAME_CATEGORIES = {"name", "male name", "female name", "family name", "clan name"}
+# A language's name has a capital too, but a gloss, not the name itself.
+LANGUAGE_NAME = "language name"
 # A category's row said in words, matched anywhere in a gloss, a note or a
 # use label: beautiful \Note{inner beauty, only for people}; ohe, I (1st
 # person singular; deferential or ceremonial).
@@ -4187,14 +4189,23 @@ def labels_in_words(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
 
 
 def lower_case_names(macros: list[Macro]) -> Iterator[tuple[Macro, str]]:
-    """A headword or form with a name category written in lower case."""
+    """A headword or form with a name category written in lower case, or with
+    a language's, in its head or a sense (Na'vi, the people and the language);
+    another name in a sense may be a common word's (seze, a flower)."""
     for macro in macros:
         head = macro.parent
         if (
             macro.name == "Category"
             and head is not None
+            and head.name == "Sense"
+            and LANGUAGE_NAME in label_list(macro)
+        ):
+            head = head.parent
+        if (
+            macro.name == "Category"
+            and head is not None
             and head.name in DERIVED_ANCHOR
-            and set(label_list(macro)) & NAME_CATEGORIES
+            and set(label_list(macro)) & (NAME_CATEGORIES | {LANGUAGE_NAME})
         ):
             letters = [char for char in spelling(display_of(head)) if char.isalpha()]
             if letters and letters[0].islower():
