@@ -2170,6 +2170,13 @@ class PartTests(unittest.TestCase):
     def test_a_collective_noun_is_a_word_type(self) -> None:
         self.assertEqual(label_errors(kxu(r"\Grammar{collective n.} \Sense{x.}")), [])
 
+    def test_a_time_noun_is_a_word_type(self) -> None:
+        self.assertEqual(label_errors(kxu(r"\Grammar{time n.} \Sense{x.}")), [])
+        self.assertEqual(label_errors(kxu(r"\Grammar{time n., adv.} \Sense{x.}")), [])
+        self.assertEqual(
+            part_errors(kxu(r"\Sense{\Grammar{time n.} x.} \Sense{\Grammar{adv.} y.}")), []
+        )
+
     def test_senses_stand_in_the_order_of_their_word_types(self) -> None:
         self.assertEqual(
             part_errors(
@@ -4658,6 +4665,13 @@ class VariantTests(unittest.TestCase):
 
     def test_short_plural_spelled_like_a_headword_gets_its_redirect(self) -> None:
         self.assertIn(("huru", "kuru", "short pl."), redirects_of(SHORT_PLURAL_ENTRIES))
+
+    def test_a_time_noun_has_a_short_plural(self) -> None:
+        entries = SHORT_PLURAL_ENTRIES.replace(
+            r'\Pronunciation{"ku.Ru} \Grammar{n.}', r'\Pronunciation{"ku.Ru} \Grammar{time n., adv.}'
+        )
+        self.assertNotEqual(entries, SHORT_PLURAL_ENTRIES)
+        self.assertIn(("huru", "kuru", "short pl."), redirects_of(entries))
 
     def test_plural_with_optional_ay_is_an_error(self) -> None:
         entries = ENTRIES.replace(

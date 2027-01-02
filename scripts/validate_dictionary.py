@@ -353,6 +353,7 @@ TRANSLATION_MACROS = ("Example", "Example*", "Literally")
 GRAMMAR = (
     "inter.", "num.", "ord. num.", "pn.",
     "n.", "countable n.", "uncountable n.", "rarely countable n.", "plural n.", "collective n.",
+    "time n.",
     "adj.", "adv.", "v.", "vin.", "vtr.", "modal",
     "adp.", "adp.+", "conj.", "part.", "intj.", "conv.",
     "pref.", "suf.", "inf.", "circumfix", "root", "ph.", "idiom",
@@ -4811,7 +4812,7 @@ def check_declared_redirects(macros: list[Macro]) -> Iterator[tuple[Macro, str]]
             break
 
 
-COUNT_NOUN_TYPES = {"n.", "countable n.", "rarely countable n."}
+COUNT_NOUN_TYPES = {"n.", "countable n.", "rarely countable n.", "time n."}
 
 
 def short_plural(word: str) -> str | None:
